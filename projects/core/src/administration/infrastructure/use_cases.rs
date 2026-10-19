@@ -86,7 +86,7 @@ pub fn users(
     page: u32,
 ) -> Result<Vec<crate::identity::domain::User>, String> {
     admin(s)?;
-    let mut stmt=db.connection.prepare("SELECT id,name,email,platform_admin,active,verified FROM core_users WHERE strpos(lower(name),lower($1))>0 OR strpos(email,lower($1))>0 ORDER BY created_at DESC,id LIMIT 20 OFFSET $2").map_err(error)?;
+    let mut stmt=db.connection.prepare("SELECT id,name,email,platform_admin,active,verified,must_change_password FROM core_users WHERE strpos(lower(name),lower($1))>0 OR strpos(email,lower($1))>0 ORDER BY created_at DESC,id LIMIT 20 OFFSET $2").map_err(error)?;
     let result = stmt
         .query_map(
             params![

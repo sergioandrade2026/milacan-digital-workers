@@ -11,6 +11,8 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub platform_admin: bool,
+    #[serde(default)]
+    pub must_change_password: bool,
     pub active: bool,
     pub verified: bool,
 }

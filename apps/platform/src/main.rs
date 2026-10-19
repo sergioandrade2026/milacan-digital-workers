@@ -74,6 +74,11 @@ fn main() {
             println!("Administrador provisionado.");
             return;
         }
+        numamatsu_core::identity::infrastructure::use_cases::bootstrap_initial_admin(&mut db)
+            .unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
     }
     dioxus::launch(application::App);
 }

@@ -107,6 +107,34 @@ pub fn provision_admin(
     persist_admin(db, &email, password, reset)
 }
 
+/// Bootstrap only an installation with no administrator. Never resets an existing user.
+pub fn bootstrap_initial_admin(db: &mut Database) -> Result<(), String> {
+    let tx = db.connection.transaction().map_err(error)?;
+    let exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM core_users WHERE platform_admin=1)",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if exists {
+        return tx.commit().map_err(error);
+    }
+    let id = secrets::id();
+    let hash = ArgonSecrets.hash("admin")?;
+    let inserted = tx.execute(
+        "INSERT INTO core_users(id,name,email,password_hash,platform_admin,verified,must_change_password) VALUES($1,'Administrador','admin@numamatsu.local',$2,1,1,1) ON CONFLICT(email) DO NOTHING",
+        params![id, hash],
+    ).map_err(error)?;
+    if inserted != 1 {
+        return Err(
+            "O usuário inicial está ocupado. Provisione o administrador pelo comando admin.".into(),
+        );
+    }
+    crate::audit::record(&tx, &id, None, "administrator.bootstrapped", &id)?;
+    tx.commit().map_err(error)
+}
+
 /// Explicit development provisioning; never runs automatically on startup.
 pub fn provision_local_admin(db: &mut Database) -> Result<(), String> {
     let origin = std::env::var("NUMAMATSU_ORIGIN").unwrap_or_default();
@@ -149,7 +177,7 @@ fn persist_admin(
             );
         }
         tx.execute(
-            "UPDATE core_users SET password_hash=$1,active=1,verified=1 WHERE id=$2",
+            "UPDATE core_users SET password_hash=$1,active=1,verified=1,must_change_password=0 WHERE id=$2",
             params![hash, id],
         )
         .map_err(error)?;
@@ -367,6 +395,9 @@ pub fn update_identity(
     if authenticated.user.id != session.user.id {
         return Err("Entre para continuar.".into());
     }
+    if authenticated.user.must_change_password {
+        domain::password(new_password)?;
+    }
     let name = domain::person_name(name, 120, "Nome completo")?;
     let email = domain::email(email)?;
     throttle(db, &format!("credentials:{}", session.user.id), 5)?;
@@ -399,7 +430,7 @@ pub fn update_identity(
         return Err("E-mail indisponível.".into());
     }
     let changed = tx.execute(
-        "UPDATE core_users SET name=$1,email=$2,password_hash=$3 WHERE id=$4 AND password_hash=$5 AND active=1 AND verified=1",
+        "UPDATE core_users SET name=$1,email=$2,password_hash=$3,must_change_password=0 WHERE id=$4 AND password_hash=$5 AND active=1 AND verified=1",
         params![name, email, hash, session.user.id, original_hash],
     )
     .map_err(error)?;

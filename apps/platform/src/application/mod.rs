@@ -20,6 +20,8 @@ pub enum Route {
     #[route("/cadastro")]
     Register {},
     #[end_layout]
+    #[route("/admin/primeiro-acesso")]
+    InitialAdmin {},
     #[route("/recuperar")]
     Recovery {},
     #[route("/confirmar/:token")]
@@ -62,7 +64,7 @@ pub enum Route {
 }
 use crate::accounts::ui::Profile;
 use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, AdminUsers};
-use crate::identity::ui::{Confirm, Login, Recovery, Register, Reset};
+use crate::identity::ui::{Confirm, InitialAdmin, Login, Recovery, Register, Reset};
 use crate::memberships::ui::Team;
 use crate::modules::ui::{AdminModules, Modules};
 use crate::plans::ui::Plans;

@@ -95,3 +95,16 @@ Portfólio e depois tente adquirir o do core: a ordem é core → Portfólio.
 O cliente síncrono executa as operações em workers quando chamado pelo runtime
 de uma thread do SSR; não usar `block_in_place` nesse modo. Os testes incluem
 consultas, transações e liberação da conexão nesse contexto.
+
+## Primeiro acesso administrativo
+
+Na primeira inicialização sem administradores cadastrados, a aplicação cria o
+usuário `admin` com a senha inicial `admin`. Entre em `/entrar` e defina uma senha
+própria imediatamente. Antes dessa troca, o painel e as APIs protegidas ficam
+bloqueados. A nova senha deve ter de 8 a 16 caracteres, com maiúscula, número e
+símbolo. O usuário continua sendo `admin`; a senha inicial deixa de funcionar.
+
+Esse provisionamento não altera administradores existentes, nem reativa contas
+inativas, e nunca redefine a senha a cada deploy. Para recuperar um administrador
+existente, use o comando `server admin EMAIL --reset`, com senha interativa, no
+contêiner da aplicação.

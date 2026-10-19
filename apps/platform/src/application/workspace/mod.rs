@@ -60,6 +60,7 @@ fn AuthorizedShell(session: Session) -> Element {
     let route: Route = use_route();
     let nav = use_navigator();
     let admin = session.user.platform_admin;
+    let must_change_password = session.user.must_change_password;
     let admin_route = matches!(
         route,
         Route::Admin {}
@@ -70,7 +71,9 @@ fn AuthorizedShell(session: Session) -> Element {
             | Route::AdminModules {}
     );
     use_effect(move || {
-        if admin && !admin_route {
+        if must_change_password {
+            nav.replace(Route::InitialAdmin {});
+        } else if admin && !admin_route {
             nav.replace(Route::Admin {});
         }
         if !admin && admin_route {
@@ -79,6 +82,9 @@ fn AuthorizedShell(session: Session) -> Element {
     });
     let mut error = use_signal(String::new);
     let mut busy = use_signal(|| false);
+    if must_change_password {
+        return rsx! { Link { to: Route::InitialAdmin {}, "Defina sua senha para continuar" } };
+    }
     if admin != admin_route {
         return rsx! {
             p { "Abrindo seu espaço…" }

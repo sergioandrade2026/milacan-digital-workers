@@ -610,3 +610,123 @@ fn commercial_attendant_migration_upgrades_existing_basic_versions_without_chang
             .contains(&KEY.to_owned())
     );
 }
+
+#[test]
+fn initial_admin_requires_a_strong_password_and_is_never_reset_on_restart() {
+    use crate::identity::infrastructure::use_cases::{bootstrap_initial_admin, update_identity};
+    let mut db = db();
+    bootstrap_initial_admin(&mut db).unwrap();
+    let token = identity::login(&mut db, "admin", "admin").unwrap();
+    let s = identity::session(&db, &token).unwrap();
+    assert!(s.user.platform_admin && s.user.must_change_password);
+    assert!(crate::authorization::application::admin(&s).is_err());
+    assert!(crate::administration::application::users(&db, &s, "", 0).is_err());
+    bootstrap_initial_admin(&mut db).unwrap();
+    assert!(identity::session(&db, &token).is_ok());
+    for weak in ["", "admin"] {
+        assert!(update_identity(
+            &mut db,
+            &s,
+            &s.user.name,
+            &s.user.email,
+            "admin",
+            weak,
+            &token
+        )
+        .is_err());
+    }
+    let other = identity::login(&mut db, "admin", "admin").unwrap();
+    let next = update_identity(
+        &mut db,
+        &s,
+        &s.user.name,
+        &s.user.email,
+        "admin",
+        PASSWORD,
+        &token,
+    )
+    .unwrap();
+    assert!(identity::session(&db, &token).is_err());
+    assert!(identity::session(&db, &other).is_err());
+    let initialized = identity::session(&db, &next).unwrap();
+    assert!(!initialized.user.must_change_password);
+    assert!(crate::authorization::application::admin(&initialized).is_ok());
+    bootstrap_initial_admin(&mut db).unwrap();
+    assert!(identity::session(&db, &next).is_ok());
+    assert!(identity::login(&mut db, "admin", "admin").is_err());
+    assert!(identity::login(&mut db, "admin", PASSWORD).is_ok());
+    let count: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM core_users WHERE platform_admin=1",
+            params![],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn initial_admin_does_not_replace_an_existing_or_disabled_administrator() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    for active in [true, false] {
+        db.connection
+            .execute(
+                "UPDATE core_users SET active=$1 WHERE id=$2",
+                params![active, ad.user.id],
+            )
+            .unwrap();
+        crate::identity::infrastructure::use_cases::bootstrap_initial_admin(&mut db).unwrap();
+        let count: i64 = db
+            .connection
+            .query_row(
+                "SELECT count(*) FROM core_users WHERE email='admin@numamatsu.local'",
+                params![],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+        let stored =
+            crate::identity::infrastructure::repository::by_id(&db.connection, &ad.user.id)
+                .unwrap()
+                .unwrap();
+        assert_eq!(stored.active, active);
+        assert!(!stored.must_change_password);
+    }
+}
+
+#[test]
+fn concurrent_initial_admin_bootstrap_creates_only_one_user() {
+    let mut db = db();
+    let schema: String = db
+        .connection
+        .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
+        .unwrap();
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = (0..2)
+        .map(|_| {
+            let schema = schema.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let mut db = Database::open(&schema).unwrap();
+                barrier.wait();
+                crate::identity::infrastructure::use_cases::bootstrap_initial_admin(&mut db)
+                    .unwrap();
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    let count: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM core_users WHERE platform_admin=1",
+            params![],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 1);
+    assert!(identity::login(&mut db, "admin", "admin").is_ok());
+}

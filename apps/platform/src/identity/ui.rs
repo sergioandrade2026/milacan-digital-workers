@@ -45,7 +45,9 @@ pub fn Login() -> Element {
                         match r {
                             Ok(Some(s)) => {
                                 nav.replace(
-                                    if s.user.platform_admin {
+                                    if s.user.must_change_password {
+                                        Route::InitialAdmin {}
+                                    } else if s.user.platform_admin {
                                         Route::Admin {}
                                     } else {
                                         Route::Profile {}
@@ -487,6 +489,95 @@ pub fn Reset(token: String) -> Element {
                 }
             }
             Link { to: Route::Login {}, class: "text-link", "Voltar para entrar" }
+        }
+    }
+}
+
+#[component]
+pub fn InitialAdmin() -> Element {
+    let current = use_server_future(super::api::current)?;
+    let loaded = current.suspend()?;
+    let nav = use_navigator();
+    let destination = match loaded() {
+        Ok(Some(s)) if s.user.platform_admin && s.user.must_change_password => None,
+        Ok(Some(s)) if s.user.platform_admin => Some(Route::Admin {}),
+        Ok(Some(_)) => Some(Route::Profile {}),
+        _ => Some(Route::Login {}),
+    };
+    use_effect(move || {
+        if let Some(route) = destination.clone() {
+            nav.replace(route);
+        }
+    });
+    let mut password = use_signal(String::new);
+    let mut confirmation = use_signal(String::new);
+    let mut error = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    if !matches!(loaded(), Ok(Some(s)) if s.user.platform_admin && s.user.must_change_password) {
+        return rsx! { p { "Verificando seu acesso…" } };
+    }
+    rsx! {
+        Frame {
+            title: "Defina sua senha de administrador",
+            description: "Substitua a senha inicial para liberar o painel. Use de 8 a 16 caracteres, com maiúscula, número e símbolo.",
+            form {
+                onsubmit: move |e| {
+                    e.prevent_default();
+                    async move {
+                        error.set(String::new());
+                        if password() != confirmation() {
+                            error.set("As senhas devem ser iguais.".into());
+                            return;
+                        }
+                        busy.set(true);
+                        let result = async {
+                            let csrf = super::api::csrf().await?;
+                            super::api::complete_initial_admin(password(), csrf).await
+                        }.await;
+                        password.set(String::new());
+                        confirmation.set(String::new());
+                        match result {
+                            Ok(_) => {
+                                let _ = document::eval("window.location.replace('/admin')").await;
+                            }
+                            Err(e) => error.set(e.to_string()),
+                        }
+                        busy.set(false);
+                    }
+                },
+                label {
+                    "Nova senha"
+                    input {
+                        r#type: "password",
+                        autocomplete: "new-password",
+                        required: true,
+                        minlength: 8,
+                        maxlength: 16,
+                        pattern: crate::application::forms::PASSWORD_PATTERN,
+                        value: password(),
+                        oninput: move |e| password.set(e.value()),
+                    }
+                }
+                label {
+                    "Confirme a nova senha"
+                    input {
+                        r#type: "password",
+                        autocomplete: "new-password",
+                        required: true,
+                        minlength: 8,
+                        maxlength: 16,
+                        value: confirmation(),
+                        oninput: move |e| confirmation.set(e.value()),
+                    }
+                }
+                numamatsu_ui::Notice { message: error() }
+                button {
+                    class: "button primary full",
+                    r#type: "submit",
+                    disabled: busy(),
+                    if busy() { "Salvando…" } else { "Salvar senha e acessar painel" }
+                }
+            }
         }
     }
 }

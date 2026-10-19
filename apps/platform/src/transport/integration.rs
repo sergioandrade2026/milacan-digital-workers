@@ -70,6 +70,95 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
         ],
     )
     .unwrap();
+    // Exercise the initial administrator through the same HTTP security and API layers.
+    numamatsu_core::identity::infrastructure::use_cases::bootstrap_initial_admin(&mut db).unwrap();
+    let initial = identity::login(&mut db, "admin", "admin").unwrap();
+    let setup_csrf = "b".repeat(64);
+    context(&initial, &setup_csrf)
+        .scope(async {
+            assert!(
+                crate::identity::api::current()
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .user
+                    .must_change_password
+            );
+            assert!(super::security::read().is_err());
+            assert!(super::security::write(&setup_csrf).is_err());
+            assert!(crate::administration::api::users(String::new(), 0)
+                .await
+                .is_err());
+            assert!(crate::identity::api::complete_initial_admin(
+                "StrongSecure123!".into(),
+                "invalid".into()
+            )
+            .await
+            .is_err());
+            assert!(crate::identity::api::complete_initial_admin(
+                "admin".into(),
+                setup_csrf.clone()
+            )
+            .await
+            .is_err());
+        })
+        .await;
+    context("", &setup_csrf)
+        .scope(async {
+            assert!(crate::identity::api::complete_initial_admin(
+                "StrongSecure123!".into(),
+                setup_csrf.clone()
+            )
+            .await
+            .is_err());
+        })
+        .await;
+    let initialized = context(&initial, &setup_csrf)
+        .scope(async {
+            crate::identity::api::complete_initial_admin(
+                "StrongSecure123!".into(),
+                setup_csrf.clone(),
+            )
+            .await
+        })
+        .await
+        .unwrap()
+        .into_response();
+    let setup_cookies: Vec<_> = initialized.headers().get_all("set-cookie").iter().collect();
+    assert_eq!(setup_cookies.len(), 2);
+    let setup_token = setup_cookies
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .find(|v| v.starts_with(&name("session")))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .split_once('=')
+        .unwrap()
+        .1
+        .to_owned();
+    assert!(identity::session(&db, &initial).is_err());
+    assert!(
+        !identity::session(&db, &setup_token)
+            .unwrap()
+            .user
+            .must_change_password
+    );
+    context(&setup_token, &setup_csrf)
+        .scope(async {
+            assert!(super::security::read().is_ok());
+            assert!(crate::administration::api::users(String::new(), 0)
+                .await
+                .is_ok());
+            assert!(crate::identity::api::complete_initial_admin(
+                "AnotherSecure1!".into(),
+                setup_csrf.clone()
+            )
+            .await
+            .is_err());
+        })
+        .await;
     let mut tokens = Vec::new();
     let mut sessions = Vec::new();
     for email in ["alice@example.com", "bob@example.com"] {

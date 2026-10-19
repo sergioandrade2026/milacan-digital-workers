@@ -144,3 +144,11 @@ A aplicação utiliza PostgreSQL hospedado no Supabase para identidade, contas e
 Para solicitar ajuda, descreva a tela, a operação, a mensagem apresentada e o horário aproximado. Não envie credenciais no relato.
 
 </div>
+
+## Primeiro acesso do administrador
+
+Em uma instalação sem administrador, entre com usuário `admin` e senha `admin`.
+O sistema solicita uma senha própria antes de liberar o painel. Use de 8 a 16
+caracteres, com uma letra maiúscula, um número e um símbolo. Após salvar, continue
+usando o usuário `admin` com a nova senha. Deploys não redefinem essa senha nem
+alteram administradores já cadastrados.

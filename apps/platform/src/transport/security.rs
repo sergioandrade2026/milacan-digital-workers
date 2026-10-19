@@ -117,6 +117,11 @@ pub fn read() -> Result<(Database, Session), ServerFnError> {
     }
     let db = Database::configured().map_err(ServerFnError::new)?;
     let s = authenticated(&db, &c)?;
+    if s.user.must_change_password {
+        return Err(ServerFnError::new(
+            "Defina uma nova senha antes de acessar o painel.",
+        ));
+    }
     Ok((db, s))
 }
 pub fn write(csrf: &str) -> Result<(Database, Session), ServerFnError> {
@@ -127,5 +132,10 @@ pub fn write(csrf: &str) -> Result<(Database, Session), ServerFnError> {
     }
     let db = Database::configured().map_err(ServerFnError::new)?;
     let s = authenticated(&db, &c)?;
+    if s.user.must_change_password {
+        return Err(ServerFnError::new(
+            "Defina uma nova senha antes de acessar o painel.",
+        ));
+    }
     Ok((db, s))
 }

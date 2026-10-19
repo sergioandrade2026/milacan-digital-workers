@@ -208,3 +208,36 @@ pub async fn update_identity(
         28800,
     )
 }
+
+#[server]
+pub async fn complete_initial_admin(
+    password: String,
+    csrf: String,
+) -> Result<CookieResponse, ServerFnError> {
+    use crate::transport::security;
+    let c = security::context()?;
+    security::validate(&c, &csrf)?;
+    let mut db =
+        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
+    let s = security::authenticated(&db, &c)?;
+    if !s.user.platform_admin || !s.user.must_change_password {
+        return Err(ServerFnError::new("Configuração inicial indisponível."));
+    }
+    let previous = security::cookie(&c, &security::name("session"));
+    let token = numamatsu_core::identity::infrastructure::use_cases::update_identity(
+        &mut db,
+        &s,
+        &s.user.name,
+        &s.user.email,
+        "admin",
+        &password,
+        &previous,
+    )
+    .map_err(ServerFnError::new)?;
+    use numamatsu_core::identity::ports::Secrets;
+    cookie_response(
+        &token,
+        &numamatsu_core::identity::infrastructure::secrets::ArgonSecrets.token(),
+        28800,
+    )
+}

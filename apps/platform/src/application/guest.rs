@@ -7,7 +7,9 @@ pub fn GuestOnly() -> Element {
     let loaded = current.suspend()?;
     let navigator = use_navigator();
     let destination = match loaded() {
-        Ok(Some(session)) => Some(if session.user.platform_admin {
+        Ok(Some(session)) => Some(if session.user.must_change_password {
+            Route::InitialAdmin {}
+        } else if session.user.platform_admin {
             Route::Admin {}
         } else {
             Route::Profile {}
