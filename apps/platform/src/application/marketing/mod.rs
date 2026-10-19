@@ -144,8 +144,6 @@ pub fn Home() -> Element {
             }
         }
         footer { class: "public-footer",
-            strong { "numamatsu" }
-            p { "Conecte ideias. Organize operações. Construa seu futuro." }
             p { "© 2026 Numamatsu. Todos os direitos reservados." }
         }
     }
