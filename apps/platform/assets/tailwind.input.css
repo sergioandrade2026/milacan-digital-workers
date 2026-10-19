@@ -69,3 +69,34 @@
   .workspace .empty h3 { @apply mb-2 text-base font-semibold text-slate-800; }
   .workspace .empty p { @apply mb-0 text-sm text-slate-500; }
 }
+
+@theme inline {
+  --color-portfolio-accent: var(--accent);
+  --color-portfolio-surface: var(--portfolio-bg);
+  --color-portfolio-ink: var(--portfolio-text);
+}
+
+@layer components {
+  .site-container { @apply mx-auto w-full min-w-0 max-w-7xl px-4 sm:px-6 lg:px-10; }
+  .site-nav-link { @apply inline-flex min-h-11 items-center border-b-2 border-transparent py-3 text-sm font-medium text-portfolio-ink/60 transition-colors hover:text-portfolio-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-portfolio-accent; }
+  .site-nav-active { @apply border-portfolio-accent text-portfolio-accent; }
+  .site-title { @apply font-semibold; overflow-wrap: anywhere; }
+  .site-eyebrow { @apply mb-3 text-[10px] font-semibold tracking-[0.16em] uppercase; }
+  .site-hero { @apply bg-linear-to-br from-portfolio-accent to-navy text-white; }
+  .site-hero .site-eyebrow, .site-hero .site-intro { @apply text-white/75; }
+  .site-panel { @apply rounded-2xl border border-black/10 bg-white p-5 shadow-xs sm:p-8; }
+  .site-catalog-card { @apply rounded-2xl border border-black/10 bg-white shadow-xs transition-shadow hover:shadow-md; }
+  .site-filter { @apply inline-flex min-h-11 items-center justify-center rounded-full border border-black/15 bg-transparent px-4 py-2 text-sm font-medium text-portfolio-ink/70 transition-colors hover:border-portfolio-accent hover:text-portfolio-accent; }
+  .site-filter-active { @apply border-portfolio-accent bg-portfolio-accent text-white hover:text-white; }
+  .site-action { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-portfolio-accent bg-portfolio-accent px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-portfolio-accent; }
+  .site-action-secondary { @apply inline-flex min-h-11 items-center justify-center rounded-xl border border-black/15 bg-white px-5 py-3 text-sm font-medium text-portfolio-ink transition-colors hover:border-portfolio-accent hover:text-portfolio-accent; }
+  .site-thumbnail { @apply size-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white p-1 transition-colors; }
+  .theme-minimal .site-title { @apply font-serif font-normal; }
+  .theme-minimal .site-hero { @apply border-b border-black/10 bg-white bg-none text-portfolio-ink; }
+  .theme-minimal .site-hero .site-eyebrow { @apply text-portfolio-accent; }
+  .theme-minimal .site-hero .site-intro { @apply text-portfolio-ink/65; }
+  .theme-minimal .site-panel { @apply rounded-none border-0 bg-transparent px-0 shadow-none; }
+  .theme-minimal .site-catalog-card { @apply rounded-none border-0 border-b border-black/15 bg-transparent shadow-none; }
+  .theme-minimal .site-catalog-card > div { @apply px-0; }
+  .theme-minimal .site-action, .theme-minimal .site-action-secondary { @apply rounded-none; }
+}

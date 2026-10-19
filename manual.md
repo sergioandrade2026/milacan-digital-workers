@@ -152,3 +152,18 @@ O sistema solicita uma senha própria antes de liberar o painel. Use de 8 a 16
 caracteres, com uma letra maiúscula, um número e um símbolo. Após salvar, continue
 usando o usuário `admin` com a nova senha. Deploys não redefinem essa senha nem
 alteram administradores já cadastrados.
+
+## Páginas dos templates do Portfólio
+
+Os templates Executivo e Minimalista usam o endereço principal `/p/seu-negocio`
+e páginas próprias em `/p/seu-negocio/sobre` e `/p/seu-negocio/contato`. Os textos
+dessas páginas são editados nos campos Sobre e Contato das configurações do
+Portfólio. A marca, o template e a paleta escolhidos são compartilhados por todas
+as páginas.
+
+Cada item publicado tem uma página de detalhes: `/p/seu-negocio/produtos/ID`
+ou `/p/seu-negocio/servicos/ID`. O identificador permanece estável se o nome do
+item mudar. O catálogo leva aos detalhes, que incluem descrição completa, galeria
+de imagens e um link para a página de contato. Preço, estoque e SKU só aparecem
+quando sua exibição é habilitada nas configurações. Itens privados, inativos ou
+portfólios desativados não são acessíveis por links diretos.

@@ -300,6 +300,8 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     assert!(identity::session(&db, &next).is_err());
     identity::logout(&mut db, &tokens[0]).unwrap();
     assert!(identity::session(&db, &tokens[0]).is_err());
+    let admin = identity::session(&db, &setup_token).unwrap();
+    verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
 }
 
 fn fixture_profile(email: &str) -> Profile {
@@ -320,4 +322,194 @@ fn fixture_profile(email: &str) -> Profile {
         region: "SP".into(),
         ..Default::default()
     }
+}
+
+async fn verify_public_portfolio_pages(
+    db: &mut Database,
+    sessions: &[numamatsu_core::identity::domain::Session],
+    admin: &numamatsu_core::identity::domain::Session,
+) {
+    use crate::portfolio::api;
+    use numamatsu_portfolio::{
+        catalog::domain::{Category, Item},
+        publication::domain::Settings,
+    };
+    let mut repo = numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+    let a = sessions[0].account_id.as_deref().unwrap();
+    let b = sessions[1].account_id.as_deref().unwrap();
+    let settings = Settings {
+        slug: "public-first".into(),
+        logo: "Primeiro negócio".into(),
+        about: "Nossa história".into(),
+        contact: "contato@example.com".into(),
+        ..Settings::default()
+    };
+    repo.save_settings(a, settings.clone()).unwrap();
+    repo.save_settings(
+        b,
+        Settings {
+            slug: "public-second".into(),
+            logo: "Segundo negócio".into(),
+            theme: "minimal".into(),
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    for session in sessions {
+        numamatsu_core::module_access::application::toggle(db, session, "portfolio", true).unwrap();
+    }
+    // A valid 1 × 1 PNG exercises the same ownership checks as real uploads.
+    let png = vec![
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2,
+        0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 112, 104, 56, 0, 0,
+        2, 132, 1, 129, 38, 151, 167, 43, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    let mut ids = Vec::new();
+    let mut images = Vec::new();
+    for (account, name, kind, active, published) in [
+        (a, "Produto público", "product", true, true),
+        (a, "Serviço público", "service", true, true),
+        (a, "Item privado", "product", true, false),
+        (a, "Item inativo", "product", false, true),
+        (b, "Produto de outra conta", "product", true, true),
+    ] {
+        if repo.categories(account).unwrap().is_empty() {
+            repo.save_category(
+                account,
+                Category {
+                    name: "Catálogo".into(),
+                    ..Category::default()
+                },
+            )
+            .unwrap();
+        }
+        let category = repo.categories(account).unwrap().remove(0).id;
+        let image = repo.upload(account, None, png.clone(), true).unwrap();
+        ids.push(
+            repo.save_item(
+                account,
+                Item {
+                    name: name.into(),
+                    description: "Descrição completa".into(),
+                    category_id: category,
+                    kind: kind.into(),
+                    active,
+                    published,
+                    images: vec![image.clone()],
+                    price: Some(12345),
+                    stock: Some(7),
+                    sku: format!("PRIVATE-SKU-{}", images.len()),
+                    ..Item::new()
+                },
+                100,
+            )
+            .unwrap(),
+        );
+        images.push(image);
+    }
+    assert_eq!(
+        api::public_settings("public-first".into()).await.unwrap(),
+        settings
+    );
+    let (_, _, catalog) = api::public_site("public-first".into()).await.unwrap();
+    assert_eq!(catalog.len(), 2);
+    assert!(catalog
+        .iter()
+        .all(|i| i.price.is_none() && i.stock.is_none() && i.sku.is_empty()));
+    for (id, kind) in [(&ids[0], "product"), (&ids[1], "service")] {
+        let (_, item) = api::public_item("public-first".into(), id.clone(), kind.into())
+            .await
+            .unwrap();
+        assert_eq!(item.kind, kind);
+        assert!(item.price.is_none() && item.stock.is_none() && item.sku.is_empty());
+    }
+    for id in [&ids[2], &ids[3], &ids[4], "invalid-id"] {
+        assert!(
+            api::public_item("public-first".into(), id.into(), "product".into())
+                .await
+                .is_err()
+        );
+    }
+    assert!(
+        api::public_item("public-first".into(), ids[0].clone(), "service".into())
+            .await
+            .is_err()
+    );
+    assert!(
+        api::public_item("public-first".into(), ids[0].clone(), "invalid".into())
+            .await
+            .is_err()
+    );
+    assert!(api::public_settings("unknown-slug".into()).await.is_err());
+    assert!(
+        api::public_photo("public-first".into(), ids[0].clone(), images[0].clone())
+            .await
+            .unwrap()
+            .preview
+            .starts_with("data:image/jpeg;base64,")
+    );
+    for (item, image) in [
+        (&ids[2], &images[2]),
+        (&ids[0], &images[4]),
+        (&ids[4], &images[4]),
+    ] {
+        assert!(
+            api::public_photo("public-first".into(), item.clone(), image.clone())
+                .await
+                .is_err()
+        );
+    }
+    repo.save_settings(
+        a,
+        Settings {
+            hide_price: false,
+            hide_stock: false,
+            hide_sku: false,
+            ..settings
+        },
+    )
+    .unwrap();
+    let (_, revealed) = api::public_item("public-first".into(), ids[0].clone(), "product".into())
+        .await
+        .unwrap();
+    assert_eq!(revealed.price, Some(12345));
+    assert_eq!(revealed.stock, Some(7));
+    assert_eq!(revealed.sku, "PRIVATE-SKU-0");
+
+    numamatsu_core::module_access::application::toggle(db, &sessions[0], "portfolio", false)
+        .unwrap();
+    assert!(api::public_settings("public-first".into()).await.is_err());
+    assert!(api::public_site("public-first".into()).await.is_err());
+    assert!(
+        api::public_item("public-first".into(), ids[0].clone(), "product".into())
+            .await
+            .is_err()
+    );
+    assert!(
+        api::public_photo("public-first".into(), ids[0].clone(), images[0].clone())
+            .await
+            .is_err()
+    );
+    // A different account remains published.
+    assert!(
+        api::public_item("public-second".into(), ids[4].clone(), "product".into())
+            .await
+            .is_ok()
+    );
+    numamatsu_core::module_access::application::toggle(db, &sessions[0], "portfolio", true)
+        .unwrap();
+    numamatsu_core::module_access::application::global_toggle(db, admin, "portfolio", false)
+        .unwrap();
+    assert!(api::public_settings("public-first".into()).await.is_err());
+    assert!(api::public_settings("public-second".into()).await.is_err());
+    numamatsu_core::module_access::application::global_toggle(db, admin, "portfolio", true)
+        .unwrap();
+    numamatsu_core::module_access::application::toggle(db, &sessions[0], "portfolio", true)
+        .unwrap();
+    numamatsu_core::administration::application::account_state(db, admin, a, false).unwrap();
+    assert!(
+        api::public_item("public-first".into(), ids[0].clone(), "product".into())
+            .await
+            .is_err()
+    );
 }

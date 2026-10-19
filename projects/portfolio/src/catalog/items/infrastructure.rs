@@ -19,6 +19,23 @@ impl Repository {
             .map(|s| serde_json::from_str(s).map_err(error))
             .collect()
     }
+    pub fn item(&self, account: &str, id: &str) -> Result<Item, String> {
+        valid_id(account)?;
+        valid_id(id)?;
+        use numamatsu_storage::OptionalExtension;
+        let data: String = self
+            .connection
+            .query_row(
+                "SELECT data FROM items WHERE account=$1 AND id=$2",
+                params![account, id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(error)?
+            .ok_or("Item indisponível.")?;
+        serde_json::from_str(&data).map_err(error)
+    }
+
     pub fn count(&self, account: &str) -> Result<i64, String> {
         valid_id(account)?;
         self.connection

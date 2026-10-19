@@ -160,6 +160,9 @@ mod tests {
         assert_eq!(repo.count(&other).unwrap(), 0);
         let stored = repo.items(&account).unwrap();
         assert_eq!(stored[0].sku, "SKU1");
+        assert_eq!(repo.item(&account, &stored[0].id).unwrap(), stored[0]);
+        assert!(repo.item(&other, &stored[0].id).is_err());
+        assert!(repo.item(&account, "invalid-id").is_err());
         assert_eq!(stored[0].images, vec![image_ids[0].clone()]);
         repo.connection
             .execute(

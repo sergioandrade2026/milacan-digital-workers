@@ -1,0 +1,338 @@
+use crate::application::Route;
+use dioxus::prelude::*;
+use numamatsu_portfolio::{
+    catalog::domain::{Category, Item},
+    publication::domain::Settings,
+};
+
+fn item_route(slug: &str, item: &Item) -> Route {
+    if item.kind == "service" {
+        Route::PublicService {
+            slug: slug.into(),
+            item: item.id.clone(),
+        }
+    } else {
+        Route::PublicProduct {
+            slug: slug.into(),
+            item: item.id.clone(),
+        }
+    }
+}
+
+#[component]
+fn PortfolioSeo(logo: String, title: String, description: String, path: String) -> Element {
+    let summary: String = description
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(160)
+        .collect();
+    let canonical = format!("https://numamatsu.site{path}");
+    rsx! {
+        document::Title { "{title}" }
+        document::Meta { name: "description", content: summary.clone() }
+        document::Meta { name: "robots", content: "index,follow,max-image-preview:large" }
+        document::Meta { property: "og:site_name", content: logo }
+        document::Meta { property: "og:title", content: title }
+        document::Meta { property: "og:description", content: summary }
+        document::Meta { property: "og:type", content: "website" }
+        document::Meta { property: "og:locale", content: "pt_BR" }
+        document::Meta { property: "og:url", content: canonical.clone() }
+        document::Link { rel: "canonical", href: canonical }
+    }
+}
+
+#[component]
+fn PortfolioFrame(settings: Settings, active: String, children: Element) -> Element {
+    rsx! {
+        div { class: format!("portfolio-site theme-{} palette-{} flex min-h-dvh flex-col", settings.theme, settings.palette),
+            header { class: "border-b border-black/10 bg-white",
+                div { class: "site-container flex flex-col gap-2 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:py-5",
+                    Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "min-w-0 break-words text-xl font-semibold tracking-tight text-portfolio-ink sm:text-2xl", "{settings.logo}" }
+                    nav { class: "flex gap-6", aria_label: "Páginas do Portfólio",
+                        for (key, label, to) in [
+                            ("home", "Início", Route::PublicPortfolio { slug: settings.slug.clone() }),
+                            ("about", "Sobre", Route::PublicAbout { slug: settings.slug.clone() }),
+                            ("contact", "Contato", Route::PublicContact { slug: settings.slug.clone() }),
+                        ] {
+                            Link { to, class: if active == key { "site-nav-link site-nav-active" } else { "site-nav-link" }, "{label}" }
+                        }
+                    }
+                }
+            }
+            div { class: "flex-1", {children} }
+            footer { class: "mt-12 border-t border-black/10 bg-white/60 py-6 sm:mt-20 sm:py-8",
+                div { class: "site-container flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
+                    Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "text-sm font-semibold text-portfolio-ink", "{settings.logo}" }
+                    nav { class: "flex gap-5 text-sm text-portfolio-ink/65", aria_label: "Rodapé do Portfólio",
+                        Link { to: Route::PublicAbout { slug: settings.slug.clone() }, class: "py-2 hover:underline", "Sobre" }
+                        Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "py-2 hover:underline", "Contato" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn PortfolioHero(eyebrow: String, title: String, description: String) -> Element {
+    rsx! {
+        section { class: "site-hero",
+            div { class: "site-container py-10 sm:py-16 lg:py-20",
+                p { class: "site-eyebrow", "{eyebrow}" }
+                h1 { class: "site-title mb-4 max-w-4xl text-3xl leading-tight tracking-tight break-words sm:text-4xl lg:text-5xl", "{title}" }
+                p { class: "site-intro m-0 max-w-2xl text-sm leading-7 sm:text-base", "{description}" }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn PublicPortfolio(slug: String) -> Element {
+    let data = use_server_future(use_reactive((&slug,), |(slug,)| {
+        super::api::public_site(slug)
+    }))?;
+    let loaded = data.suspend()?;
+    match loaded() {
+        Ok((settings, categories, items)) => rsx! {
+            PortfolioFrame { key: "{slug}", settings: settings.clone(), active: "home",
+                PortfolioSeo { logo: settings.logo.clone(), title: format!("{} · Produtos e serviços", settings.logo), description: if settings.about.trim().is_empty() { format!("Conheça os produtos e serviços de {}.", settings.logo) } else { settings.about.clone() }, path: format!("/p/{}", settings.slug) }
+                PortfolioHero { eyebrow: "PRODUTOS E SERVIÇOS", title: settings.logo.clone(), description: format!("Explore nosso catálogo e conheça o que {} oferece.", settings.logo) }
+                PublicCatalog { slug, categories, items }
+            }
+        },
+        Err(_) => rsx! { Unavailable {} },
+    }
+}
+
+#[component]
+fn PublicCatalog(slug: String, categories: Vec<Category>, items: Vec<Item>) -> Element {
+    let mut selected = use_signal(String::new);
+    let visible: Vec<_> = items
+        .iter()
+        .filter(|i| {
+            selected().is_empty()
+                || i.category_id == selected()
+                || i.subcategory_id.as_deref() == Some(selected().as_str())
+        })
+        .collect();
+    rsx! {
+        main { id: "catalogo", class: "site-container py-8 sm:py-12",
+            div { class: "mb-6 flex flex-wrap items-end justify-between gap-3",
+                div {
+                    p { class: "site-eyebrow text-portfolio-accent", "CONHEÇA NOSSO TRABALHO" }
+                    h2 { class: "site-title m-0 text-2xl tracking-tight text-portfolio-ink sm:text-3xl", "Nosso catálogo" }
+                }
+                span { class: "text-xs text-portfolio-ink/60", "{visible.len()} itens" }
+            }
+            nav { class: "mb-7 flex flex-wrap gap-2", aria_label: "Categorias",
+                button { class: if selected().is_empty() { "site-filter site-filter-active" } else { "site-filter" }, aria_pressed: selected().is_empty(), onclick: move |_| selected.set(String::new()), "Todos" }
+                for category in categories {
+                    button { class: if selected() == category.id { "site-filter site-filter-active" } else { "site-filter" }, aria_pressed: selected() == category.id,
+                        onclick: move |_| selected.set(category.id.clone()), "{category.name}"
+                    }
+                }
+            }
+            div { class: "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7",
+                for item in visible.iter() { PublicItemCard { key: "{item.id}", slug: slug.clone(), item: (*item).clone() } }
+            }
+            if items.is_empty() {
+                p { class: "site-panel py-12 text-center text-sm text-portfolio-ink/60", "Novidades em breve." }
+            } else if visible.is_empty() {
+                p { class: "site-panel py-12 text-center text-sm text-portfolio-ink/60", "Nenhum item publicado nesta categoria." }
+            }
+        }
+    }
+}
+
+#[component]
+fn PublicItemCard(slug: String, item: Item) -> Element {
+    let route = item_route(&slug, &item);
+    rsx! {
+        article { class: "site-catalog-card group flex min-w-0 flex-col overflow-hidden",
+            Link { to: route.clone(), aria_label: format!("Ver detalhes de {}", item.name),
+                if let Some(image) = item.images.first() {
+                    PublicPhoto { slug, item: item.id.clone(), image: image.clone(), alt: item.name.clone() }
+                } else {
+                    div { class: "grid aspect-[4/3] place-items-center bg-black/5 text-sm text-portfolio-ink/50", "Sem imagem" }
+                }
+            }
+            div { class: "flex flex-1 flex-col p-5 sm:p-6",
+                p { class: "site-eyebrow text-portfolio-accent", if item.kind == "service" { "SERVIÇO" } else { "PRODUTO" } }
+                h2 { class: "site-title mb-2 text-xl leading-7 tracking-tight break-words text-portfolio-ink",
+                    Link { to: route.clone(), class: "hover:underline", "{item.name}" }
+                }
+                p { class: "mb-5 line-clamp-3 text-sm leading-6 text-portfolio-ink/65", "{item.description}" }
+                if let Some(price) = item.price { p { class: "mb-5 text-lg font-semibold text-portfolio-ink", "R$ {price/100},{price%100:02}" } }
+                Link { to: route, class: "mt-auto inline-flex min-h-11 items-center justify-between gap-3 border-t border-black/10 pt-4 text-sm font-semibold text-portfolio-accent hover:underline",
+                    "Ver detalhes"
+                    numamatsu_ui::Icon { name: "right", class: "size-4" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn PublicAbout(slug: String) -> Element {
+    rsx! { PortfolioInformation { slug, page: "about" } }
+}
+
+#[component]
+pub fn PublicContact(slug: String) -> Element {
+    rsx! { PortfolioInformation { slug, page: "contact" } }
+}
+
+#[component]
+fn PortfolioInformation(slug: String, page: String) -> Element {
+    let data = use_server_future(use_reactive((&slug,), |(slug,)| {
+        super::api::public_settings(slug)
+    }))?;
+    let loaded = data.suspend()?;
+    match loaded() {
+        Ok(settings) => {
+            let about = page == "about";
+            let label = if about { "Sobre" } else { "Contato" };
+            let content = if about {
+                settings.about.clone()
+            } else {
+                settings.contact.clone()
+            };
+            rsx! {
+                PortfolioFrame { settings: settings.clone(), active: page,
+                    PortfolioSeo { logo: settings.logo.clone(), title: format!("{label} · {}", settings.logo), description: if content.trim().is_empty() { format!("{label} — {}", settings.logo) } else { content.clone() }, path: format!("/p/{}/{}", settings.slug, if about { "sobre" } else { "contato" }) }
+                    PortfolioHero { eyebrow: label.to_uppercase(), title: if about { format!("Sobre {}", settings.logo) } else { format!("Fale com {}", settings.logo) }, description: if about { "Conheça um pouco mais sobre nosso trabalho." } else { "Encontre abaixo nossos canais de contato." } }
+                    main { class: "site-container py-8 sm:py-12",
+                        article { class: "site-panel max-w-3xl",
+                            h2 { class: "site-title mb-5 text-xl text-portfolio-ink", if about { "Nossa história" } else { "Informações de contato" } }
+                            if content.trim().is_empty() {
+                                p { class: "m-0 text-sm leading-7 text-portfolio-ink/65", if about { "As informações sobre nosso trabalho serão publicadas em breve." } else { "Os canais de contato serão publicados em breve." } }
+                            } else {
+                                p { class: "m-0 text-base leading-8 whitespace-pre-line break-words text-portfolio-ink/80", "{content}" }
+                            }
+                        }
+                        div { class: "mt-8 flex flex-wrap gap-3",
+                            if about { Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action", "Entre em contato" } }
+                            Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "site-action-secondary", "Explorar catálogo" }
+                        }
+                    }
+                }
+            }
+        }
+        Err(_) => rsx! { Unavailable {} },
+    }
+}
+
+#[component]
+pub fn PublicProduct(slug: String, item: String) -> Element {
+    rsx! { PortfolioItem { slug, item, kind: "product" } }
+}
+
+#[component]
+pub fn PublicService(slug: String, item: String) -> Element {
+    rsx! { PortfolioItem { slug, item, kind: "service" } }
+}
+
+#[component]
+fn PortfolioItem(slug: String, item: String, kind: String) -> Element {
+    let data = use_server_future(use_reactive((&slug, &item, &kind), |(slug, item, kind)| {
+        super::api::public_item(slug, item, kind)
+    }))?;
+    let loaded = data.suspend()?;
+    match loaded() {
+        Ok((settings, item)) => rsx! {
+            PortfolioFrame { key: "{slug}", settings: settings.clone(), active: "home",
+                PortfolioSeo { logo: settings.logo.clone(), title: format!("{} · {}", item.name, settings.logo), description: item.description.clone(), path: format!("/p/{}/{}/{}", settings.slug, if item.kind == "service" { "servicos" } else { "produtos" }, item.id) }
+                main { class: "site-container py-6 sm:py-10 lg:py-14",
+                    nav { class: "mb-7 flex min-w-0 items-center gap-2 text-xs text-portfolio-ink/60", aria_label: "Localização",
+                        Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "inline-flex min-h-11 shrink-0 items-center gap-1 hover:underline",
+                            numamatsu_ui::Icon { name: "left", class: "size-3.5" }
+                            "Catálogo"
+                        }
+                        span { " / " }
+                        span { class: "truncate", "{item.name}" }
+                    }
+                    div { class: "grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14",
+                        ProductGallery { key: "{slug}-{item.id}", slug: slug.clone(), item: item.clone() }
+                        article { class: "min-w-0 lg:py-3",
+                            p { class: "site-eyebrow text-portfolio-accent", if item.kind == "service" { "SERVIÇO" } else { "PRODUTO" } }
+                            h1 { class: "site-title mb-5 text-3xl leading-tight tracking-tight break-words text-portfolio-ink sm:text-4xl", "{item.name}" }
+                            if let Some(price) = item.price { p { class: "mb-5 text-2xl font-semibold text-portfolio-ink", "R$ {price/100},{price%100:02}" } }
+                            p { class: "mb-6 text-base leading-8 whitespace-pre-line break-words text-portfolio-ink/75", "{item.description}" }
+                            if item.stock.is_some() || !item.sku.is_empty() || !item.colors.is_empty() || !item.variants.is_empty() {
+                                dl { class: "mb-7 space-y-4 border-y border-black/10 py-5 text-sm",
+                                    if let Some(stock) = item.stock { div { dt { class: "mb-1 font-semibold", "Estoque" } dd { class: "m-0 text-portfolio-ink/65", "{stock}" } } }
+                                    if !item.sku.is_empty() { div { dt { class: "mb-1 font-semibold", "SKU" } dd { class: "m-0 break-words text-portfolio-ink/65", "{item.sku}" } } }
+                                    if !item.colors.is_empty() { div { dt { class: "mb-1 font-semibold", "Cores" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.colors}" } } }
+                                    if !item.variants.is_empty() { div { dt { class: "mb-1 font-semibold", "Detalhes" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.variants}" } } }
+                                }
+                            }
+                            Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action w-full sm:w-auto", "Entrar em contato" }
+                        }
+                    }
+                }
+            }
+        },
+        Err(_) => rsx! { Unavailable {} },
+    }
+}
+
+#[component]
+fn ProductGallery(slug: String, item: Item) -> Element {
+    let mut selected = use_signal(|| 0usize);
+    rsx! {
+        div { class: "min-w-0",
+            if let Some(image) = item.images.get(selected()).or_else(|| item.images.first()) {
+                PublicPhoto { slug: slug.clone(), item: item.id.clone(), image: image.clone(), alt: format!("{} — imagem {}", item.name, selected()+1), eager: true, class: "aspect-[4/3] w-full rounded-2xl bg-white object-contain ring-1 ring-black/5" }
+            } else {
+                div { class: "grid aspect-[4/3] place-items-center rounded-2xl bg-black/5 text-sm text-portfolio-ink/50", "Sem imagem" }
+            }
+            if item.images.len() > 1 {
+                div { class: "mt-4 flex gap-3 overflow-x-auto p-1", role: "group", aria_label: "Galeria de imagens",
+                    for (index, image) in item.images.iter().enumerate() {
+                        button { class: if selected() == index { "site-thumbnail border-portfolio-accent" } else { "site-thumbnail border-transparent hover:border-black/20" }, aria_label: format!("Ver imagem {}", index+1), aria_pressed: selected() == index, onclick: move |_| selected.set(index),
+                            PublicPhoto { slug: slug.clone(), item: item.id.clone(), image: image.clone(), alt: format!("Miniatura {} de {}", index+1, item.name), class: "aspect-square h-full w-full rounded object-contain" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn PublicPhoto(
+    slug: String,
+    item: String,
+    image: String,
+    alt: String,
+    #[props(default = false)] eager: bool,
+    #[props(default = "aspect-[4/3] w-full bg-white object-contain".into())] class: String,
+) -> Element {
+    let data = use_server_future(use_reactive(
+        (&slug, &item, &image),
+        |(slug, item, image)| super::api::public_photo(slug, item, image),
+    ))?;
+    rsx! {
+        match &*data.read() {
+            Some(Ok(photo)) => rsx! { img { class, src: photo.preview.clone(), alt, loading: if eager { "eager" } else { "lazy" }, decoding: "async" } },
+            _ => rsx! { div { class: "grid place-items-center bg-black/5 {class}", span { class: "p-3 text-center text-xs text-portfolio-ink/50", "Imagem indisponível" } } },
+        }
+    }
+}
+
+#[component]
+fn Unavailable() -> Element {
+    #[cfg(feature = "server")]
+    dioxus::fullstack::FullstackContext::commit_http_status(http::StatusCode::NOT_FOUND, None);
+    rsx! {
+        document::Title { "Página não encontrada" }
+        document::Meta { name: "robots", content: "noindex,nofollow" }
+        main { class: "auth-page",
+            h1 { "Página não encontrada" }
+            p { "Este conteúdo não está disponível no momento." }
+            Link { to: Route::Home {}, class: "button secondary", "Ir para a Numamatsu" }
+        }
+    }
+}

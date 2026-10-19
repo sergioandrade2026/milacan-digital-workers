@@ -30,6 +30,14 @@ pub enum Route {
     Reset { token: String },
     #[route("/p/:slug")]
     PublicPortfolio { slug: String },
+    #[route("/p/:slug/sobre")]
+    PublicAbout { slug: String },
+    #[route("/p/:slug/contato")]
+    PublicContact { slug: String },
+    #[route("/p/:slug/produtos/:item")]
+    PublicProduct { slug: String, item: String },
+    #[route("/p/:slug/servicos/:item")]
+    PublicService { slug: String, item: String },
     #[layout(Shell)]
     #[route("/app")]
     Dashboard {},
@@ -68,7 +76,10 @@ use crate::identity::ui::{Confirm, InitialAdmin, Login, Recovery, Register, Rese
 use crate::memberships::ui::Team;
 use crate::modules::ui::{AdminModules, Modules};
 use crate::plans::ui::Plans;
-use crate::portfolio::ui::{Portfolio, PortfolioSettings, PublicPortfolio};
+use crate::portfolio::public::{
+    PublicAbout, PublicContact, PublicPortfolio, PublicProduct, PublicService,
+};
+use crate::portfolio::ui::{Portfolio, PortfolioSettings};
 #[component]
 pub fn App() -> Element {
     #[cfg(feature = "server")]
@@ -123,7 +134,18 @@ fn PageFrame() -> Element {
 #[component]
 fn Seo() -> Element {
     let route = use_route::<Route>();
-    let public = matches!(route, Route::Home {} | Route::PublicPortfolio { .. });
+    let portfolio = matches!(
+        route,
+        Route::PublicPortfolio { .. }
+            | Route::PublicAbout { .. }
+            | Route::PublicContact { .. }
+            | Route::PublicProduct { .. }
+            | Route::PublicService { .. }
+    );
+    if portfolio {
+        return rsx! {};
+    }
+    let public = matches!(route, Route::Home {});
     rsx! {
         document::Meta { name: "description", content: "Organize seu negócio com segurança e eficiência. Conheça a Numamatsu e dê às suas ideias uma base profissional para crescer." }
         document::Meta { name: "robots", content: if public { "index,follow,max-image-preview:large" } else { "noindex,nofollow" } }

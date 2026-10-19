@@ -28,6 +28,26 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    /// Project only published items and fields that the account explicitly exposes.
+    pub fn public_item(
+        &self,
+        mut item: crate::catalog::domain::Item,
+    ) -> Option<crate::catalog::domain::Item> {
+        if !item.active || !item.published {
+            return None;
+        }
+        if self.hide_price {
+            item.price = None;
+        }
+        if self.hide_stock {
+            item.stock = None;
+        }
+        if self.hide_sku {
+            item.sku.clear();
+        }
+        Some(item)
+    }
+
     pub fn validate(mut self) -> Result<Self, String> {
         use crate::catalog::domain::text;
         if self.slug.len() < 3
@@ -50,5 +70,71 @@ impl Settings {
             return Err("Tema ou paleta inválidos.".into());
         }
         Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::domain::Item;
+
+    #[test]
+    fn public_projection_excludes_private_and_inactive_items() {
+        let settings = Settings::default();
+        let item = Item {
+            price: Some(12345),
+            stock: Some(7),
+            sku: "PRIVATE-SKU".into(),
+            ..Item::new()
+        };
+        let public = settings.public_item(item.clone()).unwrap();
+        assert_eq!(public.price, None);
+        assert_eq!(public.stock, None);
+        assert!(public.sku.is_empty());
+        assert!(settings
+            .public_item(Item {
+                active: false,
+                ..item.clone()
+            })
+            .is_none());
+        assert!(settings
+            .public_item(Item {
+                published: false,
+                ..item
+            })
+            .is_none());
+    }
+
+    #[test]
+    fn each_public_field_requires_its_own_explicit_visibility_setting() {
+        for mask in 0..8 {
+            let settings = Settings {
+                hide_price: mask & 1 == 0,
+                hide_stock: mask & 2 == 0,
+                hide_sku: mask & 4 == 0,
+                ..Settings::default()
+            };
+            let public = settings
+                .public_item(Item {
+                    price: Some(12345),
+                    stock: Some(7),
+                    sku: "SKU1".into(),
+                    ..Item::new()
+                })
+                .unwrap();
+            assert_eq!(
+                public.price,
+                if settings.hide_price {
+                    None
+                } else {
+                    Some(12345)
+                }
+            );
+            assert_eq!(
+                public.stock,
+                if settings.hide_stock { None } else { Some(7) }
+            );
+            assert_eq!(public.sku, if settings.hide_sku { "" } else { "SKU1" });
+        }
     }
 }

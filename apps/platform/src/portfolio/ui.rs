@@ -752,9 +752,15 @@ fn SettingsForm(initial: Settings) -> Element {
                     }
                 }
             }
-            p { class: "public-url",
-                "URL: "
-                code { "/p/{s().slug}" }
+            div { class: "public-url space-y-2",
+                p { class: "m-0 text-sm font-medium", "Páginas do seu Portfólio" }
+                for (label, suffix) in [("Início", ""), ("Sobre", "/sobre"), ("Contato", "/contato")] {
+                    p { class: "m-0 flex flex-wrap gap-x-2 gap-y-1 text-sm",
+                        span { "{label}:" }
+                        code { "/p/{s().slug}{suffix}" }
+                    }
+                }
+                p { class: "m-0 text-xs text-slate-500", "Produtos e serviços publicados ganham uma página própria com todos os detalhes." }
             }
             if !s().slug.is_empty() {
                 a {
@@ -836,141 +842,6 @@ fn SettingsForm(initial: Settings) -> Element {
                 success: message() == "Configurações salvas.",
             }
             button { class: "button primary", disabled: busy(), "Salvar configurações" }
-        }
-    }
-}
-
-#[component]
-pub fn PublicPortfolio(slug: String) -> Element {
-    let request_slug = slug.clone();
-    let data = use_server_future(move || super::api::public_site(request_slug.clone()))?;
-    let mut selected = use_signal(String::new);
-    let loaded = data.suspend()?;
-    match loaded() {
-        Ok((settings, categories, items)) => rsx! {
-            document::Title { "{settings.logo} · Portfólio" }
-            div { class: format!("portfolio-site theme-{} palette-{}", settings.theme, settings.palette),
-                header { class: "portfolio-header",
-                    a { href: format!("/p/{slug}"), class: "brand", "{settings.logo}" }
-                    nav {
-                        a { href: "#catalogo", "Catálogo" }
-                        a { href: "#sobre", "Sobre" }
-                        a { href: "#contato", "Contato" }
-                    }
-                }
-                section { class: "portfolio-hero",
-                    p { class: "eyebrow", "PRODUTOS E SERVIÇOS" }
-                    h1 { "Design, qualidade e possibilidades." }
-                    p { "Conheça o que {settings.logo} oferece." }
-                }
-                main { id: "catalogo", class: "portfolio-content",
-                    nav { class: "module-tabs", aria_label: "Categorias",
-                        button {
-                            class: if selected().is_empty() { "button primary" } else { "button secondary" },
-                            onclick: move |_| selected.set(String::new()),
-                            "Todos"
-                        }
-                        for c in categories {
-                            button {
-                                class: if selected() == c.id { "button primary" } else { "button secondary" },
-                                onclick: {
-                                    let id = c.id.clone();
-                                    move |_| selected.set(id.clone())
-                                },
-                                "{c.name}"
-                            }
-                        }
-                    }
-                    div { class: "catalog-grid",
-                        for item in items
-                            .iter()
-                            .filter(|i| {
-                                selected().is_empty() || i.category_id == selected()
-                                    || i.subcategory_id.as_deref() == Some(selected().as_str())
-                            })
-                        {
-                            article { class: "card product-card",
-                                if let Some(image) = item.images.first() {
-                                    PublicPhoto {
-                                        slug: slug.clone(),
-                                        item: item.id.clone(),
-                                        image: image.clone(),
-                                    }
-                                }
-                                div { class: "product-copy",
-                                    h2 { "{item.name}" }
-                                    p { "{item.description}" }
-                                    if let Some(price) = item.price {
-                                        p { class: "product-price", "R$ {price/100},{price%100:02}" }
-                                    }
-                                    if let Some(stock) = item.stock {
-                                        small { "Estoque: {stock}" }
-                                    }
-                                    if !item.sku.is_empty() {
-                                        small { "SKU: {item.sku}" }
-                                    }
-                                    if !item.colors.is_empty() {
-                                        p { "Cores: {item.colors}" }
-                                    }
-                                    if !item.variants.is_empty() {
-                                        p { "{item.variants}" }
-                                    }
-                                    if item.images.len() > 1 {
-                                        details {
-                                            summary { "Ver mais imagens" }
-                                            div { class: "image-grid",
-                                                for image in item.images.iter().skip(1) {
-                                                    PublicPhoto {
-                                                        slug: slug.clone(),
-                                                        item: item.id.clone(),
-                                                        image: image.clone(),
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if items.is_empty() {
-                        p { class: "muted", "Novidades em breve." }
-                    }
-                    section { id: "sobre", class: "card public-section",
-                        h2 { "Sobre" }
-                        p { "{settings.about}" }
-                    }
-                    section { id: "contato", class: "card public-section",
-                        h2 { "Contato" }
-                        p { "{settings.contact}" }
-                    }
-                }
-                footer { class: "portfolio-footer", "{settings.logo}" }
-            }
-        },
-        Err(_) => {
-            rsx! {
-                main { class: "auth-page",
-                    h1 { "Portfólio indisponível" }
-                    p { "Este endereço não está publicado no momento." }
-                }
-            }
-        }
-    }
-}
-#[component]
-fn PublicPhoto(slug: String, item: String, image: String) -> Element {
-    let data = use_server_future(move || {
-        super::api::public_photo(slug.clone(), item.clone(), image.clone())
-    })?;
-    rsx! {
-        if let Some(Ok(photo)) = &*data.read() {
-            img {
-                class: "product-image",
-                src: photo.preview.clone(),
-                alt: "Produto ou serviço",
-                loading: "lazy",
-            }
         }
     }
 }

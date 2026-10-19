@@ -93,57 +93,79 @@ pub async fn save_settings(settings: Settings, csrf: String) -> Result<(), Serve
     let (_, a, mut r) = access(Some(&csrf))?;
     r.save_settings(&a, settings).map_err(ServerFnError::new)
 }
-#[server]
-pub async fn public_site(
-    slug: String,
-) -> Result<(Settings, Vec<Category>, Vec<Item>), ServerFnError> {
+#[cfg(feature = "server")]
+fn publication(
+    slug: &str,
+) -> Result<
+    (
+        Settings,
+        String,
+        numamatsu_portfolio::infrastructure::database::Repository,
+    ),
+    ServerFnError,
+> {
     let db =
         numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
     let r = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
-    let a = r.account_by_slug(&slug).map_err(ServerFnError::new)?;
-    numamatsu_core::module_registry::public_access(&db, &a, "portfolio")
+    let account = r.account_by_slug(slug).map_err(ServerFnError::new)?;
+    numamatsu_core::module_registry::public_access(&db, &account, "portfolio")
         .map_err(ServerFnError::new)?;
-    let settings = r.settings(&a).map_err(ServerFnError::new)?;
-    let mut items = r.items(&a).map_err(ServerFnError::new)?;
-    items.retain(|i| i.active && i.published);
-    for item in &mut items {
-        if settings.hide_price {
-            item.price = None;
-        }
-        if settings.hide_stock {
-            item.stock = None;
-        }
-        if settings.hide_sku {
-            item.sku.clear();
-        }
-    }
+    let settings = r.settings(&account).map_err(ServerFnError::new)?;
+    Ok((settings, account, r))
+}
+
+#[server]
+pub async fn public_settings(slug: String) -> Result<Settings, ServerFnError> {
+    let (settings, _, _) = publication(&slug)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn public_site(
+    slug: String,
+) -> Result<(Settings, Vec<Category>, Vec<Item>), ServerFnError> {
+    let (settings, account, r) = publication(&slug)?;
+    let items = r
+        .items(&account)
+        .map_err(ServerFnError::new)?
+        .into_iter()
+        .filter_map(|item| settings.public_item(item))
+        .collect();
     Ok((
         settings,
-        r.categories(&a).map_err(ServerFnError::new)?,
+        r.categories(&account).map_err(ServerFnError::new)?,
         items,
     ))
 }
+
+#[server]
+pub async fn public_item(
+    slug: String,
+    item: String,
+    kind: String,
+) -> Result<(Settings, Item), ServerFnError> {
+    if !matches!(kind.as_str(), "product" | "service") {
+        return Err(ServerFnError::new("Item indisponível."));
+    }
+    let (settings, account, r) = publication(&slug)?;
+    let item = settings
+        .public_item(r.item(&account, &item).map_err(ServerFnError::new)?)
+        .filter(|item| item.kind == kind)
+        .ok_or_else(|| ServerFnError::new("Item indisponível."))?;
+    Ok((settings, item))
+}
+
 #[server]
 pub async fn public_photo(
     slug: String,
     item: String,
     image: String,
 ) -> Result<Photo, ServerFnError> {
-    let db =
-        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
-    let r = numamatsu_portfolio::infrastructure::database::Repository::configured()
-        .map_err(ServerFnError::new)?;
-    let a = r.account_by_slug(&slug).map_err(ServerFnError::new)?;
-    numamatsu_core::module_registry::public_access(&db, &a, "portfolio")
-        .map_err(ServerFnError::new)?;
-    if !r
-        .items(&a)
-        .map_err(ServerFnError::new)?
-        .iter()
-        .any(|i| i.id == item && i.active && i.published && i.images.contains(&image))
-    {
+    let (_, account, r) = publication(&slug)?;
+    let visible = r.item(&account, &item).map_err(ServerFnError::new)?;
+    if !visible.active || !visible.published || !visible.images.contains(&image) {
         return Err(ServerFnError::new("Imagem indisponível."));
     }
-    r.photo(&a, &image).map_err(ServerFnError::new)
+    r.photo(&account, &image).map_err(ServerFnError::new)
 }
