@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> a administração agora tem a aba Dashboard para a visão geral e os atalhos de gestão.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> corrigida a exibição das fotos no catálogo e mantida a aparência do formulário durante o envio de imagens.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -123,7 +123,7 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 
 ### Imagens
 
-Use arquivos **PNG, JPEG ou WebP**, com até **5 MB** e **4096 × 4096 pixels** por imagem. Aguarde o envio terminar antes de salvar. Use **Remover imagem** para retirar uma foto do item.
+Use arquivos **PNG, JPEG ou WebP**, com até **5 MB** e **4096 × 4096 pixels** por imagem. Durante o envio, as fotos aparecem no próprio formulário, sem fechar a janela. Aguarde o envio terminar antes de salvar. Use **Remover imagem** para retirar uma foto do item.
 
 ### Editar ou excluir
 

@@ -98,7 +98,7 @@ fn Catalog() -> Element {
                 }
                 div { class: "catalog-grid",
                     for item in items.iter().filter(|i| i.name.to_lowercase().contains(&search().to_lowercase())) {
-                        article { class: "card product-card",
+                        article { key: "{item.id}", class: "card product-card",
                             if let Some(image) = item.images.first() {
                                 Photo { id: image.clone() }
                             }
@@ -211,7 +211,7 @@ fn Catalog() -> Element {
 }
 #[component]
 fn Photo(id: String) -> Element {
-    let data = use_server_future(move || super::api::photo(id.clone()))?;
+    let data = use_resource(use_reactive((&id,), |(id,)| super::api::photo(id)));
     rsx! {
         if let Some(Ok(photo)) = &*data.read() {
             img {
@@ -424,7 +424,7 @@ fn ItemForm(
                         }
                         div { class: "image-grid",
                             for id in item().images {
-                                div { class: "image-tile",
+                                div { key: "{id}", class: "image-tile",
                                     Photo { id: id.clone() }
                                     button {
                                         r#type: "button",
