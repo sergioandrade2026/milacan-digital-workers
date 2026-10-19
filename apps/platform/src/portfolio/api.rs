@@ -122,6 +122,12 @@ pub async fn public_settings(slug: String) -> Result<Settings, ServerFnError> {
 }
 
 #[server]
+pub async fn public_information(slug: String) -> Result<(Settings, String), ServerFnError> {
+    let (settings, account, _) = publication(&slug)?;
+    Ok((settings, account))
+}
+
+#[server]
 pub async fn public_site(
     slug: String,
 ) -> Result<(Settings, Vec<Category>, Vec<Item>), ServerFnError> {

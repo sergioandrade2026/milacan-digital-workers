@@ -16,6 +16,7 @@ pub struct Settings {
     pub characteristics: bool,
     pub price: bool,
     pub stock: bool,
+    pub excluded_items: std::collections::BTreeSet<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -30,6 +31,7 @@ impl Default for Settings {
             characteristics: true,
             price: false,
             stock: false,
+            excluded_items: Default::default(),
         }
     }
 }
@@ -63,6 +65,12 @@ impl Settings {
         for id in &self.categories {
             valid_id(id)?;
         }
+        if self.excluded_items.len() > 100_000 {
+            return Err("Muitos itens selecionados.".into());
+        }
+        for id in &self.excluded_items {
+            valid_id(id)?;
+        }
         self.categories.sort();
         self.categories.dedup();
         Ok(self)
@@ -70,6 +78,7 @@ impl Settings {
     pub fn allows(&self, item: &Item) -> bool {
         item.active
             && item.published
+            && !self.excluded_items.contains(&item.id)
             && (self.all_categories || self.categories.contains(&item.category_id))
     }
     pub fn project(&self, portfolio: &PortfolioSettings, item: &Item) -> Option<CatalogItem> {
@@ -77,6 +86,7 @@ impl Settings {
             return None;
         }
         Some(CatalogItem {
+            uuid: item.id.clone(),
             id: item.display_id().into(),
             name: item.name.clone(),
             kind: item.kind.clone(),
@@ -109,6 +119,7 @@ pub struct ImageRef {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CatalogItem {
+    pub uuid: String,
     pub id: String,
     pub name: String,
     pub kind: String,
@@ -322,6 +333,8 @@ pub struct Status {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Context {
+    #[serde(default)]
+    pub company_id: String,
     pub version: u32,
     pub business: String,
     pub instructions: String,
@@ -348,5 +361,13 @@ pub fn build_context(
             name: category.name.clone(),
         })
         .collect();
-    Context { version: 1, business: portfolio.logo.clone(), instructions: "Use apenas este catálogo autorizado. Informações ausentes estão bloqueadas ou não foram informadas: não invente, não infira estoque ou preços e não encaminhe para terceiros. Consulte novamente antes de responder; não reutilize um contexto antigo.".into(), categories, items }
+    Context { company_id: String::new(), version: 1, business: portfolio.logo.clone(), instructions: "Use apenas este catálogo autorizado. Informações ausentes estão bloqueadas ou não foram informadas: não invente, não infira estoque ou preços e não encaminhe para terceiros. Consulte novamente antes de responder; não reutilize um contexto antigo.".into(), categories, items }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharedItem {
+    pub uuid: String,
+    pub id: String,
+    pub name: String,
+    pub kind: String,
 }

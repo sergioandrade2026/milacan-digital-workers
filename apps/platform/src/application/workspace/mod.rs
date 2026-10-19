@@ -68,6 +68,7 @@ fn AuthorizedShell(session: Session) -> Element {
             | Route::AdminAccounts {}
             | Route::AdminPlans {}
             | Route::AdminTypes {}
+            | Route::AdminAttendant {}
             | Route::AdminModules {}
     );
     use_effect(move || {
@@ -117,7 +118,7 @@ fn AuthorizedShell(session: Session) -> Element {
                 Route::AdminModules {},
                 "Módulos",
                 "modules",
-                matches!(route, Route::AdminModules {}),
+                matches!(route, Route::AdminModules {} | Route::AdminAttendant {}),
             ),
         ]
     } else {
@@ -175,7 +176,7 @@ fn AuthorizedShell(session: Session) -> Element {
     let section = match route {
         Route::Attendant {} => "Atendente Comercial",
         Route::AdminPlans {} | Route::Plans {} => "Planos",
-        Route::AdminModules {} | Route::Modules {} => "Módulos",
+        Route::AdminAttendant {} | Route::AdminModules {} | Route::Modules {} => "Módulos",
         Route::AdminUsers {} => "Usuários",
         Route::AdminTypes {} => "Tipos de conta",
         Route::Admin {} => "Dashboard",

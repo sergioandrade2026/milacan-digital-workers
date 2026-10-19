@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> planos simplificados, contato por WhatsApp no Portfólio e catálogo autorizado para o atendente.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o Atendente Comercial permite escolher os produtos e serviços compartilhados. A conexão com n8n é única e gerenciada pela administração.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -285,7 +285,7 @@ O Atendente Comercial permite consultar produtos e serviços pelo WhatsApp, por 
 3. Cadastre o WhatsApp da empresa em **Portfólio → Site e configurações → WhatsApp de contato**.
 4. Escolha as categorias e informações permitidas.
 5. Marque **Atendimento ativo** e clique em **Salvar configurações**.
-6. Abra **Integração com n8n**, gere uma chave e siga **Como conectar**.
+6. Pronto. A conexão com o n8n é gerenciada pela administração; você não precisa configurar endereços ou chaves.
 
 A plataforma não conecta o WhatsApp automaticamente. O n8n precisa receber as mensagens e enviar as respostas pelo número da empresa.
 
@@ -308,20 +308,23 @@ O n8n recebe o catálogo completo autorizado para usar como contexto do atendent
 
 Mantenha as descrições e características coerentes com as permissões: se não deseja informar preços, não escreva preços dentro desses textos. Você também pode desativar o uso dessas informações.
 
-### Integração com n8n
+### Produtos e serviços compartilhados
 
-- **Gerar / substituir chave:** cria uma chave para sua conta e invalida a anterior. Copie a nova chave na hora e guarde-a nas credenciais do n8n. Ela não será exibida novamente.
-- **Revogar chave:** bloqueia o acesso da conexão que utilizava aquela chave.
-- A chave expira em 90 dias. Gere outra quando necessário e atualize a conexão.
-- **Como conectar:** mostra as instruções para configurar a consulta no n8n.
+Todos os itens começam marcados. Use **Buscar produtos e serviços** para localizar pelo nome ou ID e desmarque aqueles que o atendente não deve conhecer. Clique em **Salvar configurações**.
 
-Não compartilhe a chave em conversas com clientes. Ela permite consultar apenas os itens e informações autorizados da sua conta.
+Um item desmarcado não é enviado ao atendente, nem suas imagens ou informações. Novos itens entram marcados automaticamente. As regras de publicação e categorias continuam valendo.
+
+### Conexão gerenciada pela plataforma
+
+Não é necessário configurar endpoint ou chave na conta do cliente. Os botões do Portfólio acrescentam uma referência à mensagem do WhatsApp para identificar a empresa correta. O ID comercial do item continua sendo exibido normalmente.
+
+A administração configura uma única conexão em **Módulos → Integração única com n8n**. Somente administradores podem gerar, substituir ou revogar a chave da plataforma. Ela não deve ser compartilhada com clientes.
 
 ### Histórico recente
 
 Abra esta opção para consultar os registros. Mostra consultas, bloqueios e alterações dos últimos 7 dias. Não apresenta o texto das mensagens, senhas, chaves ou valores comerciais. Para mudar as configurações e gerenciar a conexão, é necessário ter permissão para gerenciar os módulos da conta.
 
-Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos estão ativos e se a chave ainda é válida. Muitas consultas seguidas podem exigir uma espera de um minuto.
+Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos estão ativos e se os itens desejados estão marcados para compartilhamento. Muitas consultas seguidas podem exigir uma espera de um minuto.
 
 ## 12. Dúvidas e problemas comuns
 

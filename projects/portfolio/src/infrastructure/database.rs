@@ -54,31 +54,35 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
             |r| r.get(0),
         )
         .map_err(error)?;
-    if latest > 1 {
+    if latest > 2 {
         return Err("Banco do Portfólio mais recente que esta aplicação.".into());
     }
-    let sql = include_str!("migrations/postgres/001.sql");
-    let checksum = numamatsu_storage::checksum(sql);
     use numamatsu_storage::OptionalExtension;
-    let stored: Option<String> = tx
-        .query_row(
-            "SELECT checksum FROM portfolio_migrations WHERE version=1",
-            numamatsu_storage::params![],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(error)?;
-    if let Some(stored) = stored {
-        if stored != checksum {
-            return Err("Migração do Portfólio alterada após aplicação.".into());
+    for (version, sql) in [
+        (1_i64, include_str!("migrations/postgres/001.sql")),
+        (2_i64, include_str!("migrations/postgres/002.sql")),
+    ] {
+        let checksum = numamatsu_storage::checksum(sql);
+        let stored: Option<String> = tx
+            .query_row(
+                "SELECT checksum FROM portfolio_migrations WHERE version=$1",
+                numamatsu_storage::params![version],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(error)?;
+        if let Some(stored) = stored {
+            if stored != checksum {
+                return Err("Migração do Portfólio alterada após aplicação.".into());
+            }
+        } else {
+            tx.execute_batch(sql).map_err(error)?;
+            tx.execute(
+                "INSERT INTO portfolio_migrations VALUES($1,$2)",
+                numamatsu_storage::params![version, checksum],
+            )
+            .map_err(error)?;
         }
-    } else {
-        tx.execute_batch(sql).map_err(error)?;
-        tx.execute(
-            "INSERT INTO portfolio_migrations VALUES(1,$1)",
-            numamatsu_storage::params![checksum],
-        )
-        .map_err(error)?;
     }
     tx.commit().map_err(error)
 }
@@ -160,6 +164,32 @@ mod tests {
         assert_eq!(repo.count(&other).unwrap(), 0);
         let stored = repo.items(&account).unwrap();
         assert_eq!(stored[0].sku, "SKU1");
+        assert_eq!(repo.account_by_item_uuid(&stored[0].id).unwrap().0, account);
+        let raw = &stored[0].id;
+        let dashed = format!(
+            "{}-{}-{}-{}-{}",
+            &raw[..8],
+            &raw[8..12],
+            &raw[12..16],
+            &raw[16..20],
+            &raw[20..]
+        );
+        assert_eq!(repo.account_by_item_uuid(&dashed).unwrap().1, *raw);
+        assert!(repo.account_by_item_uuid("SKU1").is_err());
+        let index: String=repo.connection.query_row("SELECT indexdef FROM pg_indexes WHERE schemaname=current_schema() AND indexname='portfolio_items_uuid'",params![],|row|row.get(0)).unwrap();
+        assert!(index.contains("UNIQUE INDEX"));
+        assert!(repo
+            .connection
+            .execute(
+                "INSERT INTO items(account,id,data) VALUES($1,$2,$3)",
+                params![
+                    other,
+                    stored[0].id,
+                    serde_json::to_string(&stored[0]).unwrap()
+                ]
+            )
+            .is_err());
+
         assert_eq!(repo.item(&account, &stored[0].id).unwrap(), stored[0]);
         assert!(repo.item(&other, &stored[0].id).is_err());
         assert!(repo.item(&account, "invalid-id").is_err());

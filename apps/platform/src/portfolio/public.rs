@@ -195,11 +195,11 @@ pub fn PublicContact(slug: String) -> Element {
 #[component]
 fn PortfolioInformation(slug: String, page: String) -> Element {
     let data = use_server_future(use_reactive((&slug,), |(slug,)| {
-        super::api::public_settings(slug)
+        super::api::public_information(slug)
     }))?;
     let loaded = data.suspend()?;
     match loaded() {
-        Ok(settings) => {
+        Ok((settings, account)) => {
             let about = page == "about";
             let label = if about { "Sobre" } else { "Contato" };
             let content = if about {
@@ -221,7 +221,7 @@ fn PortfolioInformation(slug: String, page: String) -> Element {
                             }
                         }
                         if !about {
-                            if let Some(url) = settings.whatsapp_contact_link() {
+                            if let Some(url) = settings.whatsapp_company_link(&account) {
                                 div { class: "site-panel mt-5 max-w-3xl",
                                     h2 { class: "site-title mb-2 text-xl text-portfolio-ink", "WhatsApp" }
                                     p { class: "mb-4 text-base text-portfolio-ink/80", "+{settings.whatsapp}" }
@@ -285,7 +285,7 @@ fn PortfolioItem(slug: String, item: String, kind: String) -> Element {
                                     if !item.variants.is_empty() { div { dt { class: "mb-1 font-semibold", "Detalhes" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.variants}" } } }
                                 }
                             }
-                            if let Some(url) = settings.whatsapp_link(&item.name, item.display_id()) {
+                            if let Some(url) = settings.whatsapp_product_link(&item.name, item.display_id(), &item.id) {
                                 a { href: url, class: "site-action w-full sm:w-auto", "Entrar em contato" }
                             } else {
                                 Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action w-full sm:w-auto", "Entrar em contato" }

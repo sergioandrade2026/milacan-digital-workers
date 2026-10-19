@@ -37,8 +37,26 @@ impl Settings {
             "Olá! Gostaria de tirar dúvidas sobre {item_name} (ID: {item_id})"
         ))
     }
+    pub fn whatsapp_product_link(
+        &self,
+        item_name: &str,
+        item_id: &str,
+        uuid: &str,
+    ) -> Option<String> {
+        self.whatsapp_message(&format!(
+            "Olá! Gostaria de tirar dúvidas sobre {item_name} (ID: {item_id})\nReferência: {uuid}"
+        ))
+    }
+    pub fn whatsapp_company_link(&self, company: &str) -> Option<String> {
+        self.whatsapp_message(&format!(
+            "Olá! Gostaria de obter mais informações.\nEmpresa: {company}"
+        ))
+    }
     pub fn whatsapp_contact_link(&self) -> Option<String> {
-        self.whatsapp_message("Olá! Gostaria de obter mais informações.")
+        self.whatsapp_message(&format!(
+            "Olá! Gostaria de obter mais informações.\nCatálogo: {}",
+            self.slug
+        ))
     }
     fn whatsapp_message(&self, message: &str) -> Option<String> {
         if self.whatsapp.is_empty() {

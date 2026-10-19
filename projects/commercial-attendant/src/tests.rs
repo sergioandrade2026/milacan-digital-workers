@@ -157,3 +157,42 @@ fn enabled_attendant_requires_valid_whatsapp_and_settings_are_validated() {
     .validate()
     .is_err());
 }
+
+#[test]
+fn excluding_an_item_removes_all_information_from_every_projection() {
+    let item = item();
+    let mut settings = Settings::default();
+    let p = Portfolio::default();
+    assert!(settings.project(&p, &item).is_some());
+    settings.excluded_items.insert(item.id.clone());
+    assert!(!settings.allows(&item));
+    assert!(settings.project(&p, &item).is_none());
+    assert!(catalog(
+        &settings,
+        &p,
+        std::slice::from_ref(&item),
+        &Query::default()
+    )
+    .unwrap()
+    .items
+    .is_empty());
+    assert!(
+        build_context(&settings, &p, std::slice::from_ref(&item), &[])
+            .items
+            .is_empty()
+    );
+    let next = Item {
+        id: "c".repeat(32),
+        ..item.clone()
+    };
+    assert!(settings.allows(&next));
+    let old = serde_json::to_value(Settings::default()).unwrap();
+    let mut old = old.as_object().unwrap().clone();
+    old.remove("excluded_items");
+    assert!(
+        serde_json::from_value::<Settings>(serde_json::Value::Object(old))
+            .unwrap()
+            .excluded_items
+            .is_empty()
+    );
+}

@@ -1,13 +1,15 @@
 use dioxus::prelude::*;
-use numamatsu_commercial_attendant::domain::{Category, Overview};
+use numamatsu_commercial_attendant::domain::{Category, Overview, SharedItem};
 #[component]
 pub fn Attendant() -> Element {
     let mut data = use_server_future(super::api::overview)?;
     let categories = use_server_future(super::api::available_categories)?;
+    let items = use_server_future(super::api::shareable_items)?;
+    let items = items.suspend()?;
     let loaded = data.suspend()?;
     let categories = categories.suspend()?;
-    match (loaded(), categories()) {
-        (Ok(overview), Ok(categories)) => rsx! {
+    match (loaded(), categories(), items()) {
+        (Ok(overview), Ok(categories), Ok(items)) => rsx! {
             div { class: "page-heading",
                 p { class: "eyebrow", "ATENDENTE COMERCIAL" }
                 h1 { "Seu catálogo, com acesso controlado." }
@@ -18,6 +20,7 @@ pub fn Attendant() -> Element {
             Configuration {
                 overview,
                 categories,
+                items,
                 onrefresh: move |_| data.restart(),
             }
         },
@@ -47,13 +50,13 @@ fn elapsed(now: i64, then: i64) -> String {
 fn Configuration(
     overview: Overview,
     categories: Vec<Category>,
+    items: Vec<SharedItem>,
     onrefresh: EventHandler<()>,
 ) -> Element {
     let mut settings = use_signal(|| overview.settings.clone());
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
-    let mut secret = use_signal(String::new);
-    let example = "{}";
+    let mut search = use_signal(String::new);
     rsx! {
         div { class: "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]",
             form {
@@ -139,6 +142,62 @@ fn Configuration(
                     p { class: "mt-3 text-sm text-slate-500",
                         "Somente produtos e serviços ativos e publicados entram no atendimento."
                     }
+                    h3 { class: "mt-6", "Produtos e serviços compartilhados" }
+                    p { class: "text-sm text-slate-500",
+                        "Todos começam marcados. Desmarque os itens que o atendente não deve conhecer. Novos itens entram marcados automaticamente."
+                    }
+                    label {
+                        "Buscar produtos e serviços"
+                        input {
+                            r#type: "search",
+                            placeholder: "Nome ou ID",
+                            value: search(),
+                            oninput: move |e| search.set(e.value()),
+                        }
+                    }
+                    div { class: "max-h-80 overflow-y-auto rounded-xl border border-slate-200 p-3",
+                        for item in items
+                            .iter()
+                            .filter(|item| {
+                                item.name.to_lowercase().contains(&search().to_lowercase())
+                                    || item.id.to_lowercase().contains(&search().to_lowercase())
+                            })
+                            .take(100)
+                        {
+                            label {
+                                key: "{item.uuid}",
+                                class: "checkbox-label border-b border-slate-100 py-2 last:border-0",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: !settings().excluded_items.contains(&item.uuid),
+                                    onchange: {
+                                        let uuid = item.uuid.clone();
+                                        move |e| {
+                                            if e.checked() {
+                                                settings.write().excluded_items.remove(&uuid);
+                                            } else {
+                                                settings.write().excluded_items.insert(uuid.clone());
+                                            }
+                                        }
+                                    },
+                                }
+                                span { class: "min-w-0",
+                                    span { class: "block break-words", "{item.name}" }
+                                    small { class: "block break-words",
+                                        if item.kind == "service" {
+                                            "Serviço"
+                                        } else {
+                                            "Produto"
+                                        }
+                                        " · ID: {item.id}"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    p { class: "mt-2 text-xs text-slate-500",
+                        "Mostrando até 100 resultados. Use a busca para encontrar um item específico."
+                    }
                     h3 { class: "mt-6", "Informações permitidas" }
                     p { class: "text-sm text-slate-500",
                         "Nome, ID e tipo identificam o item. Marque as outras informações que o atendente pode usar."
@@ -192,111 +251,6 @@ fn Configuration(
                 }
             }
             div { class: "min-w-0 space-y-5",
-                details { class: "card", open: !secret().is_empty(),
-                    summary { class: "cursor-pointer text-base font-semibold text-slate-800",
-                        "Integração com n8n"
-                    }
-                    p {
-                        "A chave libera somente consultas desta conta. Guarde-a nas credenciais do n8n, nunca em mensagens do WhatsApp."
-                    }
-                    p { class: "mt-3 text-sm font-medium",
-                        if let Some(expiry) = overview.key_expires {
-                            if expiry > overview.observed_at {
-                                "Chave ativa · expira em {(expiry-overview.observed_at+86399)/86400} dias"
-                            } else {
-                                "Chave expirada"
-                            }
-                        } else {
-                            "Nenhuma chave ativa"
-                        }
-                    }
-                    div { class: "actions mt-4",
-                        button {
-                            class: "button primary",
-                            disabled: busy(),
-                            onclick: move |_| async move {
-                                busy.set(true);
-                                let result = async {
-                                    let csrf = crate::identity::api::csrf().await?;
-                                    super::api::rotate(csrf).await
-                                }
-                                    .await;
-                                match result {
-                                    Ok(key) => {
-                                        secret.set(key);
-                                        message.set("Chave gerada. A chave anterior foi invalidada.".into());
-                                        onrefresh.call(());
-                                    }
-                                    Err(e) => message.set(e.to_string()),
-                                }
-                                busy.set(false);
-                            },
-                            "Gerar / substituir chave"
-                        }
-                        button {
-                            class: "button danger",
-                            disabled: busy() || overview.key_expires.is_none(),
-                            onclick: move |_| async move {
-                                busy.set(true);
-                                let result = async {
-                                    let csrf = crate::identity::api::csrf().await?;
-                                    super::api::revoke(csrf).await
-                                }
-                                    .await;
-                                match result {
-                                    Ok(()) => {
-                                        secret.set(String::new());
-                                        message.set("Chave revogada.".into());
-                                        onrefresh.call(());
-                                    }
-                                    Err(e) => message.set(e.to_string()),
-                                }
-                                busy.set(false);
-                            },
-                            "Revogar chave"
-                        }
-                    }
-                    if !secret().is_empty() {
-                        label { class: "mt-4",
-                            "Copie a chave agora. Ela não será exibida novamente."
-                            textarea {
-                                readonly: true,
-                                rows: 3,
-                                value: secret(),
-                                class: "break-all",
-                            }
-                        }
-                    }
-                    details { class: "mt-5 text-sm",
-                        summary { class: "cursor-pointer font-medium text-indigo-700", "Como conectar" }
-                        ol { class: "mt-3 list-decimal space-y-2 pl-5 text-slate-600",
-                            li { "Salve as configurações e ative o atendimento." }
-                            li {
-                                "No n8n, configure uma requisição HTTP POST com autenticação Bearer usando sua chave."
-                            }
-                            li {
-                                "Use o endereço abaixo para obter o catálogo completo autorizado. O n8n recebe o JSON e descompacta a resposta automaticamente."
-                            }
-                            li {
-                                "Use o JSON como contexto do seu atendente. Consulte novamente antes de responder; informações bloqueadas não aparecem no contexto."
-                            }
-                        }
-                        label { class: "mt-3",
-                            "Endereço"
-                            input {
-                                readonly: true,
-                                value: "https://numamatsu.site/api/v1/attendant/context",
-                            }
-                        }
-                        label {
-                            "Exemplo do corpo JSON"
-                            textarea { readonly: true, rows: 5, value: example }
-                        }
-                        p { class: "mt-3 text-xs",
-                            "Cada chave permite até 60 consultas por minuto. A troca ou revogação bloqueia a chave anterior. Este módulo não conecta nem envia mensagens ao WhatsApp por conta própria: use a conexão já existente no n8n."
-                        }
-                    }
-                }
                 details { class: "card",
                     summary { class: "cursor-pointer text-base font-semibold text-slate-800",
                         "Histórico recente"

@@ -30,30 +30,73 @@ impl Repository {
         )
         .map_err(error)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS attendant_migrations(version BIGINT PRIMARY KEY, checksum TEXT NOT NULL)").map_err(error)?;
-        let sql = include_str!("001.sql");
-        let checksum = numamatsu_storage::checksum(sql);
-        let stored: Option<String> = tx
+        for (version, sql) in [
+            (1_i64, include_str!("001.sql")),
+            (2_i64, include_str!("002.sql")),
+        ] {
+            let checksum = numamatsu_storage::checksum(sql);
+            let stored: Option<String> = tx
+                .query_row(
+                    "SELECT checksum FROM attendant_migrations WHERE version=$1",
+                    params![version],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(error)?;
+            if let Some(stored) = stored {
+                if stored != checksum {
+                    return Err("Migração do Atendente Comercial incompatível.".into());
+                }
+            } else {
+                tx.execute_batch(sql).map_err(error)?;
+                tx.execute(
+                    "INSERT INTO attendant_migrations VALUES($1,$2)",
+                    params![version, checksum],
+                )
+                .map_err(error)?;
+            }
+        }
+        tx.commit().map_err(error)?;
+        Ok(Self { connection })
+    }
+    pub fn rotate_service(&mut self) -> Result<String, String> {
+        use rand::RngCore;
+        let mut bytes = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut bytes);
+        let token = format!(
+            "nms_{}",
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        self.connection.execute("INSERT INTO attendant_service_key VALUES('n8n',$1,$2,$3) ON CONFLICT(id) DO UPDATE SET digest=excluded.digest,created=excluded.created,expires=excluded.expires",params![digest(&token),now(),now()+90*86400]).map_err(error)?;
+        Ok(token)
+    }
+    pub fn service_expiry(&self) -> Result<Option<i64>, String> {
+        self.connection
             .query_row(
-                "SELECT checksum FROM attendant_migrations WHERE version=1",
+                "SELECT expires FROM attendant_service_key WHERE id='n8n'",
                 params![],
                 |r| r.get(0),
             )
             .optional()
-            .map_err(error)?;
-        if let Some(stored) = stored {
-            if stored != checksum {
-                return Err("Migração do Atendente Comercial incompatível.".into());
-            }
-        } else {
-            tx.execute_batch(sql).map_err(error)?;
-            tx.execute(
-                "INSERT INTO attendant_migrations VALUES(1,$1)",
-                params![checksum],
+            .map_err(error)
+    }
+    pub fn revoke_service(&mut self) -> Result<(), String> {
+        self.connection
+            .execute(
+                "DELETE FROM attendant_service_key WHERE id='n8n'",
+                params![],
             )
             .map_err(error)?;
+        Ok(())
+    }
+    pub fn authenticate_service(&self, token: &str) -> Result<bool, String> {
+        if token.len() != 68
+            || !token.starts_with("nms_")
+            || !token[4..].bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Ok(false);
         }
-        tx.commit().map_err(error)?;
-        Ok(Self { connection })
+        self.connection.query_row("SELECT EXISTS(SELECT 1 FROM attendant_service_key WHERE id='n8n' AND digest=$1 AND expires>$2)",params![digest(token),now()],|r|r.get(0)).map_err(error)
     }
     pub fn settings(&self, account: &str) -> Result<Settings, String> {
         let data: Option<String> = self
@@ -177,6 +220,14 @@ mod tests {
             Repository::open(numamatsu_storage::test_connection("attendant").unwrap()).unwrap();
         let a = "a".repeat(32);
         let b = "b".repeat(32);
+        let service = r.rotate_service().unwrap();
+        assert!(r.authenticate_service(&service).unwrap());
+        assert!(r.authenticate(&service).is_err());
+        let replacement = r.rotate_service().unwrap();
+        assert!(!r.authenticate_service(&service).unwrap());
+        assert!(r.authenticate_service(&replacement).unwrap());
+        r.revoke_service().unwrap();
+        assert!(!r.authenticate_service(&replacement).unwrap());
         let key = r.rotate(&a).unwrap();
         assert_eq!(r.authenticate(&key).unwrap(), a);
         let stored: String = r

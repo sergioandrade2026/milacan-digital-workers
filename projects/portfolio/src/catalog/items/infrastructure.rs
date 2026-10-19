@@ -42,6 +42,18 @@ impl Repository {
             .map_err(error)
     }
 
+    pub fn account_by_item_uuid(&self, uuid: &str) -> Result<(String, String), String> {
+        let id = normalize_uuid(uuid)?;
+        use numamatsu_storage::OptionalExtension;
+        let account: Option<String> = self
+            .connection
+            .query_row("SELECT account FROM items WHERE id=$1", params![id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(error)?;
+        Ok((account.ok_or("Item indisponível.")?, id))
+    }
     pub fn count(&self, account: &str) -> Result<i64, String> {
         valid_id(account)?;
         self.connection
@@ -163,5 +175,16 @@ impl Repository {
             .collect::<Result<Vec<_>, _>>()
             .map_err(error)?;
         Ok(rows)
+    }
+}
+
+pub fn normalize_uuid(value: &str) -> Result<String, String> {
+    if value.len() == 36 && [8, 13, 18, 23].iter().all(|&i| value.as_bytes()[i] == b'-') {
+        let id: String = value.chars().filter(|&c| c != '-').collect();
+        valid_id(&id)?;
+        Ok(id.to_ascii_lowercase())
+    } else {
+        valid_id(value)?;
+        Ok(value.to_ascii_lowercase())
     }
 }

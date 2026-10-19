@@ -65,6 +65,8 @@ pub enum Route {
     AdminPlans {},
     #[route("/admin/tipos")]
     AdminTypes {},
+    #[route("/admin/atendente-comercial")]
+    AdminAttendant {},
     #[route("/admin/modulos")]
     AdminModules {},
     #[end_layout]
@@ -74,6 +76,7 @@ pub enum Route {
 }
 use crate::accounts::ui::Profile;
 use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, AdminUsers};
+use crate::attendant::admin::AdminAttendant;
 use crate::attendant::ui::Attendant;
 use crate::identity::ui::{Confirm, InitialAdmin, Login, Recovery, Register, Reset};
 use crate::memberships::ui::Team;

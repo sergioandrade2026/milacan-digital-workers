@@ -582,6 +582,7 @@ async fn verify_attendant(
         .unwrap();
     let full: Context = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(full.items.len(), 2);
+    assert_eq!(full.company_id, a);
     assert!(full
         .items
         .iter()
@@ -610,6 +611,99 @@ async fn verify_attendant(
         .await
         .unwrap();
     assert_eq!(foreign.items.len(), 1);
+    let service = repo.rotate_service().unwrap();
+    for (uuid, expected) in [
+        (&catalog.items[0].uuid, 2_usize),
+        (&foreign.items[0].uuid, 1_usize),
+    ] {
+        let response = integration_context(&service)
+            .scope(api::product_context(uuid.clone()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK);
+        let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+            .await
+            .unwrap();
+        let response: Context = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(response.items.len(), expected);
+        assert!(response.items.iter().any(|item| &item.uuid == uuid));
+    }
+    assert_eq!(
+        integration_context(&key)
+            .scope(api::product_context(foreign.items[0].uuid.clone()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        integration_context("invalid")
+            .scope(api::product_context(catalog.items[0].uuid.clone()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
+    let response = integration_context(&service)
+        .scope(api::site_context("public-first".into()))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), http::StatusCode::OK);
+    assert_eq!(
+        integration_context(&service)
+            .scope(api::company_context(a.into()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::OK
+    );
+    assert_eq!(
+        integration_context(&key)
+            .scope(api::company_context(b.into()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::NOT_FOUND
+    );
+    let hidden_uuid = catalog.items[0].uuid.clone();
+    repo.save(
+        a,
+        Settings {
+            excluded_items: [hidden_uuid.clone()].into_iter().collect(),
+            ..settings.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        integration_context(&service)
+            .scope(api::product_context(hidden_uuid.clone()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::NOT_FOUND
+    );
+    let other_uuid = catalog.items[1].uuid.clone();
+    let response = integration_context(&service)
+        .scope(api::product_context(other_uuid))
+        .await
+        .unwrap();
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+        .await
+        .unwrap();
+    let response: Context = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(response.items.len(), 1);
+    assert!(!response.items.iter().any(|item| item.uuid == hidden_uuid));
+    repo.save(a, settings.clone()).unwrap();
+    repo.revoke_service().unwrap();
+    assert_eq!(
+        integration_context(&service)
+            .scope(api::product_context(catalog.items[0].uuid.clone()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
+
     let forbidden = integration_context(&key)
         .scope(api::catalog(Query {
             id: foreign.items[0].id.clone(),
@@ -763,6 +857,14 @@ async fn verify_attendant(
     portfolio.save_settings(a, contact).unwrap();
     let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
     let csrf = "b".repeat(64);
+    assert!(context(&login, &csrf)
+        .scope(api::rotate_service(csrf.clone()))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(api::service_connection())
+        .await
+        .is_err());
     assert!(context(&login, &csrf)
         .scope(api::save(settings.clone(), "invalid".into()))
         .await

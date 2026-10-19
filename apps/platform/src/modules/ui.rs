@@ -31,6 +31,7 @@ fn ModuleList(global: bool) -> Element {
             h1 { if global { "Módulos da plataforma" } else { "Seus módulos" } }
             p { if global { "Controle quais módulos ficam disponíveis para os clientes." } else { "Ative os recursos incluídos no seu plano." } }
         }
+        if global { Link { to: crate::application::Route::AdminAttendant {}, class: "button secondary mb-5", "Integração única com n8n" } }
         numamatsu_ui::Notice {
             message: message(),
             success: matches!(

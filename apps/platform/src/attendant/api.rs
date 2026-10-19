@@ -103,13 +103,21 @@ fn integration(operation: &str) -> Result<Integration, ServerFnError> {
         .and_then(|h| h.strip_prefix("Bearer "))
         .map(str::to_owned)
         .ok_or_else(|| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?;
-    let mut repo = Repository::configured().map_err(ServerFnError::new)?;
+    let repo = Repository::configured().map_err(ServerFnError::new)?;
     let account = repo.authenticate(&token).map_err(|_| {
         failure(
             http::StatusCode::UNAUTHORIZED,
             "Credencial inválida ou expirada.",
         )
     })?;
+    integration_for(operation, repo, account)
+}
+#[cfg(feature = "server")]
+fn integration_for(
+    operation: &str,
+    mut repo: Repository,
+    account: String,
+) -> Result<Integration, ServerFnError> {
     repo.take_request(&account).map_err(|_| {
         failure(
             http::StatusCode::TOO_MANY_REQUESTS,
@@ -234,40 +242,41 @@ pub async fn media(
     Ok(photo)
 }
 
-/// Full authorized context. HTTP content negotiation handles gzip transparently in n8n.
 #[cfg(feature = "server")]
-#[post("/api/v1/attendant/context")]
-pub async fn context_bundle() -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+fn context_data(integration: Integration) -> Result<(Vec<u8>, bool), ServerFnError> {
+    let request = crate::transport::security::context()?;
+    let accept = request
+        .parts_mut()
+        .headers
+        .get(http::header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let categories = integration
+        .catalog
+        .categories(&integration.account)
+        .map_err(ServerFnError::new)?;
+    let mut context = numamatsu_commercial_attendant::domain::build_context(
+        &integration.settings,
+        &integration.portfolio,
+        &integration.items,
+        &categories,
+    );
+    context.company_id = integration.account.clone();
+    let gzip = numamatsu_commercial_attendant::infrastructure::context::accepts_gzip(&accept);
+    let bytes = numamatsu_commercial_attendant::infrastructure::context::encode(&context, gzip)
+        .map_err(ServerFnError::new)?;
+    integration
+        .repo
+        .record(&integration.account, "context", "ok")
+        .map_err(ServerFnError::new)?;
+    Ok((bytes, gzip))
+}
+#[cfg(feature = "server")]
+fn context_response(
+    result: Result<(Vec<u8>, bool), ServerFnError>,
+) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
     use dioxus::server::axum::{body::Body, response::Response};
-    let result = (|| -> Result<(Vec<u8>, bool), ServerFnError> {
-        let request = crate::transport::security::context()?;
-        let accept = request
-            .parts_mut()
-            .headers
-            .get(http::header::ACCEPT_ENCODING)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_owned();
-        let integration = integration("context")?;
-        let categories = integration
-            .catalog
-            .categories(&integration.account)
-            .map_err(ServerFnError::new)?;
-        let context = numamatsu_commercial_attendant::domain::build_context(
-            &integration.settings,
-            &integration.portfolio,
-            &integration.items,
-            &categories,
-        );
-        let gzip = numamatsu_commercial_attendant::infrastructure::context::accepts_gzip(&accept);
-        let bytes = numamatsu_commercial_attendant::infrastructure::context::encode(&context, gzip)
-            .map_err(ServerFnError::new)?;
-        integration
-            .repo
-            .record(&integration.account, "context", "ok")
-            .map_err(ServerFnError::new)?;
-        Ok((bytes, gzip))
-    })();
     let (status, bytes, gzip) = match result {
         Ok((bytes, gzip)) => (http::StatusCode::OK, bytes, gzip),
         Err(error) => {
@@ -300,4 +309,152 @@ pub async fn context_bundle() -> Result<dioxus::server::axum::response::Response
     Ok(builder
         .body(Body::from(bytes))
         .expect("static response headers are valid"))
+}
+
+#[cfg(feature = "server")]
+#[post("/api/v1/attendant/context")]
+pub async fn context_bundle() -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    context_response(integration("context").and_then(context_data))
+}
+#[cfg(feature = "server")]
+fn resolve_context(
+    product: Option<&str>,
+    slug: Option<&str>,
+    company: Option<&str>,
+) -> Result<(Vec<u8>, bool), ServerFnError> {
+    let context = crate::transport::security::context()?;
+    let token = context
+        .parts_mut()
+        .headers
+        .get(http::header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+        .map(str::to_owned)
+        .ok_or_else(|| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?;
+    let repo = Repository::configured().map_err(ServerFnError::new)?;
+    let service = repo
+        .authenticate_service(&token)
+        .map_err(ServerFnError::new)?;
+    let scope = if service {
+        None
+    } else {
+        Some(
+            repo.authenticate(&token)
+                .map_err(|_| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?,
+        )
+    };
+    let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    let (account, uuid) = if let Some(product) = product {
+        let (account, id) = catalog
+            .account_by_item_uuid(product)
+            .map_err(|_| failure(http::StatusCode::NOT_FOUND, "Catálogo indisponível."))?;
+        (account, Some(id))
+    } else if let Some(company) = company {
+        let account = numamatsu_portfolio::catalog::items::infrastructure::normalize_uuid(company)
+            .map_err(|_| failure(http::StatusCode::NOT_FOUND, "Catálogo indisponível."))?;
+        (account, None)
+    } else {
+        let slug = slug
+            .filter(|slug| slug.len() <= 60)
+            .ok_or_else(|| failure(http::StatusCode::NOT_FOUND, "Catálogo indisponível."))?;
+        (
+            catalog
+                .account_by_slug(slug)
+                .map_err(|_| failure(http::StatusCode::NOT_FOUND, "Catálogo indisponível."))?,
+            None,
+        )
+    };
+    if scope.as_ref().is_some_and(|scope| scope != &account) {
+        return Err(failure(
+            http::StatusCode::NOT_FOUND,
+            "Catálogo indisponível.",
+        ));
+    }
+    let integration = integration_for("context", repo, account)?;
+    if let Some(uuid) = uuid {
+        if !integration
+            .items
+            .iter()
+            .any(|item| item.id == uuid && integration.settings.allows(item))
+        {
+            integration
+                .repo
+                .record(&integration.account, "context", "blocked")
+                .map_err(ServerFnError::new)?;
+            return Err(failure(
+                http::StatusCode::NOT_FOUND,
+                "Catálogo indisponível.",
+            ));
+        }
+    }
+    context_data(integration)
+}
+#[cfg(feature = "server")]
+#[post("/api/v1/attendant/context/{product_id}")]
+pub async fn product_context(
+    product_id: String,
+) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    context_response(resolve_context(Some(&product_id), None, None))
+}
+#[cfg(feature = "server")]
+#[post("/api/v1/attendant/context/site/{slug}")]
+pub async fn site_context(
+    slug: String,
+) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    context_response(resolve_context(None, Some(&slug), None))
+}
+
+#[server]
+pub async fn shareable_items() -> Result<Vec<SharedItem>, ServerFnError> {
+    let (a, _) = management(None, false)?;
+    let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    Ok(catalog
+        .items(&a)
+        .map_err(ServerFnError::new)?
+        .into_iter()
+        .map(|item| SharedItem {
+            uuid: item.id.clone(),
+            id: item.display_id().into(),
+            name: item.name,
+            kind: item.kind,
+        })
+        .collect())
+}
+#[cfg(feature = "server")]
+fn service_management(csrf: Option<&str>) -> Result<Repository, ServerFnError> {
+    let (_, session) = if let Some(csrf) = csrf {
+        crate::transport::security::write(csrf)?
+    } else {
+        crate::transport::security::read()?
+    };
+    numamatsu_core::authorization::application::admin(&session).map_err(ServerFnError::new)?;
+    Repository::configured().map_err(ServerFnError::new)
+}
+#[server]
+pub async fn service_connection() -> Result<Option<i64>, ServerFnError> {
+    service_management(None)?
+        .service_expiry()
+        .map_err(ServerFnError::new)
+}
+#[server]
+pub async fn rotate_service(csrf: String) -> Result<String, ServerFnError> {
+    service_management(Some(&csrf))?
+        .rotate_service()
+        .map_err(ServerFnError::new)
+}
+#[server]
+pub async fn revoke_service(csrf: String) -> Result<(), ServerFnError> {
+    service_management(Some(&csrf))?
+        .revoke_service()
+        .map_err(ServerFnError::new)
+}
+
+#[cfg(feature = "server")]
+#[post("/api/v1/attendant/context/company/{company_id}")]
+pub async fn company_context(
+    company_id: String,
+) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    context_response(resolve_context(None, None, Some(&company_id)))
 }
