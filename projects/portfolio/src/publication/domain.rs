@@ -6,6 +6,8 @@ pub struct Settings {
     pub logo: String,
     pub about: String,
     pub contact: String,
+    #[serde(default)]
+    pub whatsapp: String,
     pub theme: String,
     pub palette: String,
     pub hide_price: bool,
@@ -19,6 +21,7 @@ impl Default for Settings {
             logo: String::new(),
             about: String::new(),
             contact: String::new(),
+            whatsapp: String::new(),
             theme: "executive".into(),
             palette: "graphite".into(),
             hide_price: true,
@@ -28,6 +31,24 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn whatsapp_link(&self, item_name: &str) -> Option<String> {
+        if self.whatsapp.is_empty() {
+            return None;
+        }
+        let message = format!("Olá! Gostaria de tirar dúvidas sobre {item_name}");
+        let encoded: String = message
+            .bytes()
+            .map(|byte| {
+                if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                    char::from(byte).to_string()
+                } else {
+                    format!("%{byte:02X}")
+                }
+            })
+            .collect();
+        Some(format!("https://wa.me/{}?text={encoded}", self.whatsapp))
+    }
+
     /// Project only published items and fields that the account explicitly exposes.
     pub fn public_item(
         &self,
@@ -64,6 +85,23 @@ impl Settings {
         self.logo = text(&self.logo, 100, "Marca", true)?;
         self.about = text(&self.about, 6000, "Sobre", false)?;
         self.contact = text(&self.contact, 2000, "Contato", false)?;
+        if self.whatsapp.len() > 40
+            || self
+                .whatsapp
+                .chars()
+                .any(|c| !c.is_ascii_digit() && !"+()- ".contains(c))
+        {
+            return Err("Informe um WhatsApp válido com código do país e DDD.".into());
+        }
+        self.whatsapp = self.whatsapp.chars().filter(char::is_ascii_digit).collect();
+        if !self.whatsapp.is_empty()
+            && (!(8..=15).contains(&self.whatsapp.len()) || self.whatsapp.starts_with('0'))
+        {
+            return Err(
+                "Informe um WhatsApp válido com código do país e DDD. Exemplo: 5511999999999."
+                    .into(),
+            );
+        }
         if !matches!(self.theme.as_str(), "executive" | "minimal")
             || !matches!(self.palette.as_str(), "graphite" | "ocean" | "champagne")
         {
@@ -77,6 +115,40 @@ impl Settings {
 mod tests {
     use super::*;
     use crate::catalog::domain::Item;
+
+    #[test]
+    fn whatsapp_normalizes_phone_and_encodes_item_message() {
+        let settings = Settings {
+            slug: "loja".into(),
+            logo: "Loja".into(),
+            whatsapp: "+55 (11) 99999-9999".into(),
+            ..Settings::default()
+        }
+        .validate()
+        .unwrap();
+        assert_eq!(settings.whatsapp, "5511999999999");
+        assert_eq!(settings.whatsapp_link("Mesa & café #1"), Some("https://wa.me/5511999999999?text=Ol%C3%A1%21%20Gostaria%20de%20tirar%20d%C3%BAvidas%20sobre%20Mesa%20%26%20caf%C3%A9%20%231".into()));
+        assert!(Settings::default().whatsapp_link("Serviço").is_none());
+        for phone in [
+            "123",
+            "05511999999999",
+            "5511999999999&text=outro",
+            "1234567890123456",
+        ] {
+            assert!(Settings {
+                whatsapp: phone.into(),
+                ..settings.clone()
+            }
+            .validate()
+            .is_err());
+        }
+        let mut old = serde_json::to_value(&settings).unwrap();
+        old.as_object_mut().unwrap().remove("whatsapp");
+        assert_eq!(
+            serde_json::from_value::<Settings>(old).unwrap().whatsapp,
+            ""
+        );
+    }
 
     #[test]
     fn public_projection_excludes_private_and_inactive_items() {

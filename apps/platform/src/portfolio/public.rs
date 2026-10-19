@@ -268,7 +268,11 @@ fn PortfolioItem(slug: String, item: String, kind: String) -> Element {
                                     if !item.variants.is_empty() { div { dt { class: "mb-1 font-semibold", "Detalhes" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.variants}" } } }
                                 }
                             }
-                            Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action w-full sm:w-auto", "Entrar em contato" }
+                            if let Some(url) = settings.whatsapp_link(&item.name) {
+                                a { href: url, class: "site-action w-full sm:w-auto", "Entrar em contato" }
+                            } else {
+                                Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action w-full sm:w-auto", "Entrar em contato" }
+                            }
                         }
                     }
                 }

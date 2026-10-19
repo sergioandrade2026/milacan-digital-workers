@@ -48,3 +48,7 @@ Deve existir **`manual.md` na raiz**, destinado a **usuários da plataforma e fu
 ## Navegação administrativa
 
 A rota `/admin` é a Dashboard, com aba própria e subtítulo Administração › Dashboard. A aba Clientes fica selecionada somente em Clientes, Usuários e Tipos de conta. Dashboard, Clientes, Planos e Módulos devem permanecer acessíveis pelo menu.
+
+## Contato dos itens do Portfólio
+
+Em Site e configurações, o cliente pode cadastrar o WhatsApp internacional (código do país, DDD e número). O botão Entrar em contato nos detalhes de produtos e serviços abre `wa.me` com a mensagem “Olá! Gostaria de tirar dúvidas sobre <nome do item>”, codificada para URL. Sem número cadastrado, mantém o destino na página Contato. O campo é opcional e compatível com configurações anteriores.

@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> corrigida a exibição das fotos no catálogo e mantida a aparência do formulário durante o envio de imagens.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o botão Entrar em contato dos produtos e serviços pode abrir o WhatsApp com uma mensagem sobre o item escolhido.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -160,6 +160,7 @@ Configure a apresentação que seus visitantes verão.
 | Paleta profissional | Escolha **Grafite**, **Oceano** ou **Champagne**. |
 | Sobre | Escreva a apresentação da sua empresa ou do seu trabalho. |
 | Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
+| WhatsApp para produtos e serviços | Informe código do país, DDD e número, como 5511999999999. O botão Entrar em contato abre esse WhatsApp. Sem número, ele abre a página Contato. |
 | Ocultar preços | Marcado: os preços não aparecem para visitantes. |
 | Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
 | Ocultar SKU | Marcado: os códigos internos não aparecem para visitantes. |
@@ -179,7 +180,7 @@ Os dois templates têm as mesmas páginas:
 - **Início:** apresenta a marca e o catálogo. O visitante pode filtrar por categoria e abrir **Ver detalhes**.
 - **Sobre:** mostra o texto de apresentação preenchido nas configurações.
 - **Contato:** mostra as informações de contato preenchidas nas configurações.
-- **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre a página Contato.
+- **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre o WhatsApp configurado com a mensagem “Olá! Gostaria de tirar dúvidas sobre” seguida do nome do produto ou serviço. A mensagem fica pronta para o visitante enviar. Se não houver WhatsApp configurado, abre a página Contato.
 
 As páginas dos itens são criadas automaticamente quando eles são publicados. Todas usam a marca, o template e a paleta escolhidos. Não é necessário cadastrar cada página separadamente.
 

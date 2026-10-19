@@ -810,6 +810,17 @@ fn SettingsForm(initial: Settings) -> Element {
                     oninput: move |e| s.write().contact = e.value(),
                 }
             }
+            label {
+                "WhatsApp para produtos e serviços"
+                input {
+                    r#type: "tel",
+                    maxlength: 40,
+                    placeholder: "5511999999999",
+                    value: s().whatsapp,
+                    oninput: move |e| s.write().whatsapp = e.value(),
+                }
+                small { "Informe o código do país, DDD e número. Exemplo: 5511999999999. O botão Entrar em contato abrirá uma conversa sobre o item escolhido. Sem número, ele abre a página Contato." }
+            }
             fieldset {
                 legend { "Privacidade dos dados" }
                 label { class: "checkbox-label",
