@@ -52,3 +52,7 @@ A rota `/admin` é a Dashboard, com aba própria e subtítulo Administração �
 ## Contato dos itens do Portfólio
 
 Em Site e configurações, o cliente pode cadastrar o WhatsApp internacional (código do país, DDD e número). O botão Entrar em contato nos detalhes de produtos e serviços abre `wa.me` com a mensagem “Olá! Gostaria de tirar dúvidas sobre <nome do item>”, codificada para URL. Sem número cadastrado, mantém o destino na página Contato. O campo é opcional e compatível com configurações anteriores.
+
+## Catálogo público por categoria
+
+Na página inicial dos templates Executivo e Minimalista, substituir os filtros em tags por seções de categorias principais com itens publicados. Cada seção usa lista horizontal responsiva com rolagem própria, incluindo itens das subcategorias vinculados à categoria principal. Categorias vazias não aparecem.

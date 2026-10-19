@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o botão Entrar em contato dos produtos e serviços pode abrir o WhatsApp com uma mensagem sobre o item escolhido.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> a página inicial do Portfólio agora apresenta uma lista horizontal para cada categoria principal.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -177,7 +177,7 @@ Por exemplo, ao escolher o endereço `minha-loja`, a página principal será **h
 
 Os dois templates têm as mesmas páginas:
 
-- **Início:** apresenta a marca e o catálogo. O visitante pode filtrar por categoria e abrir **Ver detalhes**.
+- **Início:** apresenta a marca e o catálogo. Cada categoria principal reúne seus itens e os de suas subcategorias em uma lista horizontal. Deslize a lista para os lados para ver mais itens e clique em **Ver detalhes** para abrir um deles. Categorias sem itens publicados não aparecem.
 - **Sobre:** mostra o texto de apresentação preenchido nas configurações.
 - **Contato:** mostra as informações de contato preenchidas nas configurações.
 - **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre o WhatsApp configurado com a mensagem “Olá! Gostaria de tirar dúvidas sobre” seguida do nome do produto ou serviço. A mensagem fica pronta para o visitante enviar. Se não houver WhatsApp configurado, abre a página Contato.

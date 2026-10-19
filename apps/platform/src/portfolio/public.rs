@@ -108,39 +108,51 @@ pub fn PublicPortfolio(slug: String) -> Element {
 
 #[component]
 fn PublicCatalog(slug: String, categories: Vec<Category>, items: Vec<Item>) -> Element {
-    let mut selected = use_signal(String::new);
-    let visible: Vec<_> = items
+    let groups: Vec<_> = categories
         .iter()
-        .filter(|i| {
-            selected().is_empty()
-                || i.category_id == selected()
-                || i.subcategory_id.as_deref() == Some(selected().as_str())
+        .filter(|category| category.parent_id.is_none())
+        .map(|category| {
+            let category_items: Vec<_> = items
+                .iter()
+                .filter(|item| item.category_id == category.id)
+                .cloned()
+                .collect();
+            (category, category_items)
         })
+        .filter(|(_, category_items)| !category_items.is_empty())
         .collect();
     rsx! {
-        main { id: "catalogo", class: "site-container py-8 sm:py-12",
-            div { class: "mb-6 flex flex-wrap items-end justify-between gap-3",
+        main { id: "catalogo", class: "site-container min-w-0 py-8 sm:py-12",
+            div { class: "mb-8 flex flex-wrap items-end justify-between gap-3",
                 div {
                     p { class: "site-eyebrow text-portfolio-accent", "CONHEÇA NOSSO TRABALHO" }
                     h2 { class: "site-title m-0 text-2xl tracking-tight text-portfolio-ink sm:text-3xl", "Nosso catálogo" }
                 }
-                span { class: "text-xs text-portfolio-ink/60", "{visible.len()} itens" }
+                span { class: "text-xs text-portfolio-ink/60", if items.len() == 1 { "1 item" } else { "{items.len()} itens" } }
             }
-            nav { class: "mb-7 flex flex-wrap gap-2", aria_label: "Categorias",
-                button { class: if selected().is_empty() { "site-filter site-filter-active" } else { "site-filter" }, aria_pressed: selected().is_empty(), onclick: move |_| selected.set(String::new()), "Todos" }
-                for category in categories {
-                    button { class: if selected() == category.id { "site-filter site-filter-active" } else { "site-filter" }, aria_pressed: selected() == category.id,
-                        onclick: move |_| selected.set(category.id.clone()), "{category.name}"
+            div { class: "min-w-0 space-y-10 sm:space-y-14",
+                for (category, category_items) in groups {
+                    section { key: "{category.id}", class: "min-w-0", aria_label: category.name.clone(),
+                        div { class: "mb-4 flex flex-wrap items-baseline justify-between gap-2",
+                            h2 { class: "site-title m-0 text-xl tracking-tight text-portfolio-ink sm:text-2xl", "{category.name}" }
+                            span { class: "text-xs text-portfolio-ink/60", if category_items.len() == 1 { "1 item" } else { "{category_items.len()} itens · Deslize para ver mais" } }
+                        }
+                        div {
+                            class: "grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-4 overflow-x-auto overscroll-x-contain rounded-sm px-1 pt-1 pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-portfolio-accent sm:auto-cols-[45%] sm:gap-5 lg:auto-cols-[31%] lg:gap-6",
+                            role: "region",
+                            aria_label: format!("Itens de {}", category.name),
+                            tabindex: 0,
+                            for item in category_items {
+                                div { key: "{item.id}", class: "flex min-w-0 snap-start *:w-full",
+                                    PublicItemCard { slug: slug.clone(), item }
+                                }
+                            }
+                        }
                     }
                 }
             }
-            div { class: "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7",
-                for item in visible.iter() { PublicItemCard { key: "{item.id}", slug: slug.clone(), item: (*item).clone() } }
-            }
             if items.is_empty() {
                 p { class: "site-panel py-12 text-center text-sm text-portfolio-ink/60", "Novidades em breve." }
-            } else if visible.is_empty() {
-                p { class: "site-panel py-12 text-center text-sm text-portfolio-ink/60", "Nenhum item publicado nesta categoria." }
             }
         }
     }
@@ -160,7 +172,7 @@ fn PublicItemCard(slug: String, item: Item) -> Element {
             }
             div { class: "flex flex-1 flex-col p-5 sm:p-6",
                 p { class: "site-eyebrow text-portfolio-accent", if item.kind == "service" { "SERVIÇO" } else { "PRODUTO" } }
-                h2 { class: "site-title mb-2 text-xl leading-7 tracking-tight break-words text-portfolio-ink",
+                h3 { class: "site-title mb-2 text-xl leading-7 tracking-tight break-words text-portfolio-ink",
                     Link { to: route.clone(), class: "hover:underline", "{item.name}" }
                 }
                 p { class: "mb-5 line-clamp-3 text-sm leading-6 text-portfolio-ink/65", "{item.description}" }
