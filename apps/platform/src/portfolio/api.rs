@@ -93,6 +93,38 @@ pub async fn save_settings(settings: Settings, csrf: String) -> Result<(), Serve
     let (_, a, mut r) = access(Some(&csrf))?;
     r.save_settings(&a, settings).map_err(ServerFnError::new)
 }
+#[server]
+pub async fn apply_appearance(
+    theme: String,
+    palette: String,
+    csrf: String,
+) -> Result<(), ServerFnError> {
+    let (_, account, mut repo) = access(Some(&csrf))?;
+    repo.apply_appearance(&account, &theme, &palette)
+        .map_err(ServerFnError::new)
+}
+#[server]
+pub async fn preview_site(
+    theme: String,
+    palette: String,
+) -> Result<(Settings, Vec<Category>, Vec<Item>), ServerFnError> {
+    let (_, account, repo) = access(None)?;
+    Settings::validate_appearance(&theme, &palette).map_err(ServerFnError::new)?;
+    let mut settings = repo.settings(&account).map_err(ServerFnError::new)?;
+    settings.theme = theme;
+    settings.palette = palette;
+    let items = repo
+        .items(&account)
+        .map_err(ServerFnError::new)?
+        .into_iter()
+        .filter_map(|item| settings.public_item(item))
+        .collect();
+    Ok((
+        settings,
+        repo.categories(&account).map_err(ServerFnError::new)?,
+        items,
+    ))
+}
 #[cfg(feature = "server")]
 fn publication(
     slug: &str,

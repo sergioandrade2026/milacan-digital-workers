@@ -38,6 +38,8 @@ pub enum Route {
     PublicProduct { slug: String, item: String },
     #[route("/p/:slug/servicos/:item")]
     PublicService { slug: String, item: String },
+    #[route("/portfolio-preview/:theme/:palette")]
+    PortfolioPreview { theme: String, palette: String },
     #[layout(Shell)]
     #[route("/app")]
     Dashboard {},
@@ -83,16 +85,17 @@ use crate::memberships::ui::Team;
 use crate::modules::ui::{AdminModules, Modules};
 use crate::plans::ui::Plans;
 use crate::portfolio::public::{
-    PublicAbout, PublicContact, PublicPortfolio, PublicProduct, PublicService,
+    PortfolioPreview, PublicAbout, PublicContact, PublicPortfolio, PublicProduct, PublicService,
 };
 use crate::portfolio::ui::{Portfolio, PortfolioSettings};
 #[component]
 pub fn App() -> Element {
     #[cfg(feature = "server")]
     if let Some(c) = dioxus::fullstack::FullstackContext::current() {
+        let preview = c.parts_mut().uri.path().starts_with("/portfolio-preview/");
         c.add_response_header(
             http::header::X_FRAME_OPTIONS,
-            http::HeaderValue::from_static("DENY"),
+            http::HeaderValue::from_static(if preview { "SAMEORIGIN" } else { "DENY" }),
         );
         c.add_response_header(
             http::header::X_CONTENT_TYPE_OPTIONS,
@@ -104,9 +107,11 @@ pub fn App() -> Element {
         );
         c.add_response_header(
             http::header::CONTENT_SECURITY_POLICY,
-            http::HeaderValue::from_static(
-                "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
-            ),
+            http::HeaderValue::from_static(if preview {
+                "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'"
+            } else {
+                "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+            }),
         );
         c.add_response_header(
             http::header::HeaderName::from_static("permissions-policy"),

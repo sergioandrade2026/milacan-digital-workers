@@ -708,12 +708,21 @@ fn Configuration() -> Element {
 }
 #[component]
 fn SettingsForm(initial: Settings) -> Element {
+    let mut applied = use_signal(|| (initial.theme.clone(), initial.palette.clone()));
+    let mut ready = use_signal(|| !initial.slug.is_empty() && !initial.logo.is_empty());
+    let mut revision = use_signal(|| 0_u32);
     let mut s = use_signal(|| initial);
     let mut message = use_signal(String::new);
     let mut busy = use_signal(|| false);
     rsx! {
+        super::templates::TemplateGallery {
+            key: "{revision()}",
+            settings: s,
+            applied,
+            ready: ready(),
+        }
         form {
-            class: "card",
+            class: "card mt-6",
             onsubmit: move |e| {
                 e.prevent_default();
                 async move {
@@ -724,7 +733,12 @@ fn SettingsForm(initial: Settings) -> Element {
                     }
                         .await;
                     match r {
-                        Ok(()) => message.set("Configurações salvas.".into()),
+                        Ok(()) => {
+                            message.set("Configurações salvas.".into());
+                            ready.set(true);
+                            applied.set((s().theme, s().palette));
+                            revision.set(revision() + 1);
+                        }
                         Err(e) => message.set(e.to_string()),
                     }
                     busy.set(false);
@@ -762,7 +776,9 @@ fn SettingsForm(initial: Settings) -> Element {
                         code { "/p/{s().slug}{suffix}" }
                     }
                 }
-                p { class: "m-0 text-xs text-slate-500", "Produtos e serviços publicados ganham uma página própria com todos os detalhes." }
+                p { class: "m-0 text-xs text-slate-500",
+                    "Produtos e serviços publicados ganham uma página própria com todos os detalhes."
+                }
             }
             if !s().slug.is_empty() {
                 a {
@@ -771,27 +787,6 @@ fn SettingsForm(initial: Settings) -> Element {
                     rel: "noopener",
                     class: "button secondary",
                     "Abrir Portfólio"
-                }
-            }
-            div { class: "form-grid",
-                label {
-                    "Template"
-                    select {
-                        value: s().theme,
-                        onchange: move |e| s.write().theme = e.value(),
-                        option { value: "executive", "Executivo" }
-                        option { value: "minimal", "Minimalista" }
-                    }
-                }
-                label {
-                    "Paleta profissional"
-                    select {
-                        value: s().palette,
-                        onchange: move |e| s.write().palette = e.value(),
-                        option { value: "graphite", "Grafite · branco e preto" }
-                        option { value: "ocean", "Oceano · azul e ciano" }
-                        option { value: "champagne", "Champagne · areia e dourado" }
-                    }
                 }
             }
             label {
@@ -821,7 +816,9 @@ fn SettingsForm(initial: Settings) -> Element {
                     value: s().whatsapp,
                     oninput: move |e| s.write().whatsapp = e.value(),
                 }
-                small { "Informe o código do país, DDD e número. Exemplo: 5511999999999. Aparece na página Contato e nos botões de WhatsApp dos produtos e serviços." }
+                small {
+                    "Informe o código do país, DDD e número. Exemplo: 5511999999999. Aparece na página Contato e nos botões de WhatsApp dos produtos e serviços."
+                }
             }
             fieldset {
                 legend { "Privacidade dos dados" }

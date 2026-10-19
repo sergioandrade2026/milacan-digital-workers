@@ -460,6 +460,72 @@ async fn verify_public_portfolio_pages(
                 .is_err()
         );
     }
+    {
+        let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
+        let csrf = "a".repeat(64);
+        assert!(context("", "")
+            .scope(api::preview_site("minimal".into(), "ocean".into()))
+            .await
+            .is_err());
+        let before = repo.settings(a).unwrap();
+        let other = repo.settings(b).unwrap();
+        let (draft, _, preview) = context(&login, &csrf)
+            .scope(api::preview_site("minimal".into(), "ocean".into()))
+            .await
+            .unwrap();
+        assert_eq!(draft.theme, "minimal");
+        assert_eq!(draft.palette, "ocean");
+        assert_eq!(preview.len(), 2);
+        assert!(preview
+            .iter()
+            .all(|item| item.id == ids[0] || item.id == ids[1]));
+        assert_eq!(repo.settings(a).unwrap(), before);
+        assert!(context(&login, &csrf)
+            .scope(api::apply_appearance(
+                "minimal".into(),
+                "ocean".into(),
+                "invalid".into()
+            ))
+            .await
+            .is_err());
+        assert!(context(&login, &csrf)
+            .scope(api::apply_appearance(
+                "invalid".into(),
+                "ocean".into(),
+                csrf.clone()
+            ))
+            .await
+            .is_err());
+        assert!(context(&login, &csrf)
+            .scope(api::preview_site("minimal".into(), "invalid".into()))
+            .await
+            .is_err());
+        context(&login, &csrf)
+            .scope(api::apply_appearance(
+                "minimal".into(),
+                "ocean".into(),
+                csrf,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            repo.settings(a).unwrap(),
+            Settings {
+                theme: "minimal".into(),
+                palette: "ocean".into(),
+                ..before.clone()
+            }
+        );
+        assert_eq!(repo.settings(b).unwrap(), other);
+        assert_eq!(
+            api::public_settings("public-first".into())
+                .await
+                .unwrap()
+                .palette,
+            "ocean"
+        );
+        repo.save_settings(a, before).unwrap();
+    }
     repo.save_settings(
         a,
         Settings {

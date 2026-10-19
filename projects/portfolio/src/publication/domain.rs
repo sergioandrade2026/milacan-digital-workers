@@ -88,6 +88,14 @@ impl Settings {
         Some(item)
     }
 
+    pub fn validate_appearance(theme: &str, palette: &str) -> Result<(), String> {
+        if !matches!(theme, "executive" | "minimal")
+            || !matches!(palette, "graphite" | "ocean" | "champagne")
+        {
+            return Err("Tema ou paleta inválidos.".into());
+        }
+        Ok(())
+    }
     pub fn validate(mut self) -> Result<Self, String> {
         use crate::catalog::domain::text;
         if self.slug.len() < 3
@@ -121,11 +129,7 @@ impl Settings {
                     .into(),
             );
         }
-        if !matches!(self.theme.as_str(), "executive" | "minimal")
-            || !matches!(self.palette.as_str(), "graphite" | "ocean" | "champagne")
-        {
-            return Err("Tema ou paleta inválidos.".into());
-        }
+        Self::validate_appearance(&self.theme, &self.palette)?;
         Ok(self)
     }
 }

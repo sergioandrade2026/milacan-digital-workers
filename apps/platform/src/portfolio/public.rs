@@ -103,7 +103,12 @@ pub fn PublicPortfolio(slug: String) -> Element {
 }
 
 #[component]
-fn PublicCatalog(slug: String, categories: Vec<Category>, items: Vec<Item>) -> Element {
+fn PublicCatalog(
+    slug: String,
+    categories: Vec<Category>,
+    items: Vec<Item>,
+    #[props(default = false)] preview: bool,
+) -> Element {
     let groups: Vec<_> = categories
         .iter()
         .filter(|category| category.parent_id.is_none())
@@ -140,7 +145,7 @@ fn PublicCatalog(slug: String, categories: Vec<Category>, items: Vec<Item>) -> E
                             tabindex: 0,
                             for item in category_items {
                                 div { key: "{item.id}", class: "flex min-w-0 snap-start *:w-full",
-                                    PublicItemCard { slug: slug.clone(), item }
+                                    PublicItemCard { slug: slug.clone(), item, preview }
                                 }
                             }
                         }
@@ -155,13 +160,13 @@ fn PublicCatalog(slug: String, categories: Vec<Category>, items: Vec<Item>) -> E
 }
 
 #[component]
-fn PublicItemCard(slug: String, item: Item) -> Element {
+fn PublicItemCard(slug: String, item: Item, #[props(default = false)] preview: bool) -> Element {
     let route = item_route(&slug, &item);
     rsx! {
         article { class: "site-catalog-card group flex min-w-0 flex-col overflow-hidden",
             Link { to: route.clone(), aria_label: format!("Ver detalhes de {}", item.name),
                 if let Some(image) = item.images.first() {
-                    PublicPhoto { slug, item: item.id.clone(), image: image.clone(), alt: item.name.clone() }
+                    if preview { PreviewPhoto { image: image.clone(), alt:item.name.clone() } } else { PublicPhoto { slug, item: item.id.clone(), image: image.clone(), alt: item.name.clone() } }
                 } else {
                     div { class: "grid aspect-[4/3] place-items-center bg-black/5 text-sm text-portfolio-ink/50", "Sem imagem" }
                 }
@@ -354,6 +359,188 @@ fn Unavailable() -> Element {
             h1 { "Página não encontrada" }
             p { "Este conteúdo não está disponível no momento." }
             Link { to: Route::Home {}, class: "button secondary", "Ir para a Numamatsu" }
+        }
+    }
+}
+
+/// Private visual proof using the same components/styles as the published home page.
+#[component]
+pub fn PortfolioPreview(theme: String, palette: String) -> Element {
+    let data = use_server_future(use_reactive((&theme, &palette), |(theme, palette)| {
+        super::api::preview_site(theme, palette)
+    }))?;
+    let loaded = data.suspend()?;
+    rsx! {
+        document::Title { "Pré-visualização do Portfólio" }
+        document::Meta { name: "robots", content: "noindex,nofollow" }
+        match loaded() {
+            Ok((mut settings, mut categories, mut items)) => {
+                let example = items.is_empty();
+                if settings.logo.trim().is_empty() {
+                    settings.logo = "Sua marca".into();
+                }
+                if example {
+                    categories = vec![
+                        Category {
+                            id: "preview-example".into(),
+                            name: "Peças e experiências".into(),
+                            parent_id: None,
+                        },
+                    ];
+                    items = [
+                        (
+                            "Peça autoral",
+                            "Design que traz personalidade para o seu espaço.",
+                            "vase",
+                        ),
+                        (
+                            "Mesa de trabalho",
+                            "Detalhes pensados para o seu dia a dia.",
+                            "desk",
+                        ),
+                    ]
+                        .into_iter()
+                        .map(|(name, description, art)| Item {
+                            id: format!("preview-{art}"),
+                            name: name.into(),
+                            description: description.into(),
+                            category_id: "preview-example".into(),
+                            kind: "product".into(),
+                            active: true,
+                            published: true,
+                            images: vec![format!("preview-art-{art}")],
+                            ..Item::default()
+                        })
+                        .collect();
+                }
+                rsx! {
+                    if example {
+                        p { class: "m-0 bg-slate-100 px-4 py-2 text-center text-xs text-slate-500",
+                            "Exemplo ilustrativo · Seus produtos e serviços aparecerão aqui"
+                        }
+                    }
+                    div { inert: true,
+                        PortfolioFrame { settings: settings.clone(), active: "home",
+                            PortfolioHero {
+                                eyebrow: "PRODUTOS E SERVIÇOS",
+                                title: settings.logo.clone(),
+                                description: format!("Explore nosso catálogo e conheça o que {} oferece.", settings.logo),
+                            }
+                            PublicCatalog {
+                                slug: settings.slug,
+                                categories,
+                                items,
+                                preview: true,
+                            }
+                        }
+                    }
+                }
+            }
+            Err(_) => rsx! {
+                main { class: "p-6 text-center text-sm text-slate-500",
+                    "Entre na sua conta para visualizar este template."
+                }
+            },
+        }
+    }
+}
+#[component]
+fn PreviewPhoto(image: String, alt: String) -> Element {
+    if image.starts_with("preview-art-") {
+        return rsx! {
+            ExampleArt { desk: image.ends_with("desk"), alt }
+        };
+    }
+    let data = use_server_future(use_reactive((&image,), |(image,)| super::api::photo(image)))?;
+    rsx! {
+        match &*data.read() {
+            Some(Ok(photo)) => rsx! {
+                img {
+                    src: photo.preview.clone(),
+                    alt,
+                    class: "aspect-[4/3] w-full bg-white object-contain",
+                    decoding: "async",
+                }
+            },
+            _ => rsx! {
+                div { class: "grid aspect-[4/3] place-items-center bg-black/5 text-xs text-portfolio-ink/50",
+                    "Carregando imagem…"
+                }
+            },
+        }
+    }
+}
+#[component]
+fn ExampleArt(desk: bool, alt: String) -> Element {
+    rsx! {
+        svg {
+            view_box: "0 0 400 300",
+            role: "img",
+            "aria-label": alt,
+            class: "aspect-[4/3] w-full bg-portfolio-surface",
+            ellipse {
+                cx: "200",
+                cy: "253",
+                rx: "108",
+                ry: "14",
+                fill: "var(--accent)",
+                opacity: ".08",
+            }
+            if desk {
+                path {
+                    d: "M112 140 L112 245 M284 140 L284 245 M118 238 L112 245 M278 238 L284 245",
+                    stroke: "var(--portfolio-text)",
+                    stroke_width: "12",
+                    stroke_linecap: "round",
+                }
+                path {
+                    d: "M80 122 L270 104 L320 140 L120 163 Z",
+                    fill: "var(--accent)",
+                    opacity: ".85",
+                }
+                path {
+                    d: "M120 163 L320 140 L320 151 L120 174 L80 133 L80 122 Z",
+                    fill: "var(--accent)",
+                }
+            } else {
+                path {
+                    d: "M200 139 Q175 87 146 68 M199 143 Q214 84 248 48 M200 147 L203 48",
+                    fill: "none",
+                    stroke: "var(--accent)",
+                    stroke_width: "5",
+                    opacity: ".7",
+                }
+                ellipse {
+                    cx: "153",
+                    cy: "77",
+                    rx: "30",
+                    ry: "12",
+                    transform: "rotate(30 153 77)",
+                    fill: "var(--accent)",
+                    opacity: ".65",
+                }
+                ellipse {
+                    cx: "239",
+                    cy: "67",
+                    rx: "31",
+                    ry: "12",
+                    transform: "rotate(-42 239 67)",
+                    fill: "var(--accent)",
+                    opacity: ".45",
+                }
+                path {
+                    d: "M160 143 Q136 180 150 228 Q153 248 200 250 Q247 248 250 228 Q264 180 240 143 Z",
+                    fill: "var(--accent)",
+                    opacity: ".8",
+                }
+                ellipse {
+                    cx: "200",
+                    cy: "143",
+                    rx: "40",
+                    ry: "10",
+                    fill: "var(--accent)",
+                }
+            }
         }
     }
 }

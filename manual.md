@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> os administradores agora configuram a conexão oficial do WhatsApp e do n8n diretamente no dashboard. Os clientes continuam apenas autorizando seu próprio WhatsApp.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o Portfólio agora possui uma galeria visual de templates, com teste de paletas em tempo real e prévia para celular e computador antes de aplicar.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -158,8 +158,11 @@ Configure a apresentação que seus visitantes verão.
 | Nome da marca | Nome exibido nas páginas do Portfólio. |
 | Endereço do Portfólio | Parte final do seu endereço público. Use letras minúsculas sem acentos, números e hífens, de 3 a 60 caracteres. O endereço deve estar disponível. |
 | Páginas do seu Portfólio | Mostra os endereços de Início, Sobre e Contato. |
-| Template | Escolha o modelo **Executivo** ou **Minimalista**. |
-| Paleta profissional | Escolha **Grafite**, **Oceano** ou **Champagne**. |
+| Galeria de templates | Compare as prévias de **Executivo** e **Minimalista**. Clique em **Personalizar** para abrir o modelo. |
+| Paletas de cores | Na janela do template, escolha **Grafite**, **Oceano** ou **Champagne** e veja a prévia mudar imediatamente. |
+| Celular / Computador | Mostra como o template se adapta a cada tamanho de tela. |
+| Aplicar template | Salva somente o template e a paleta no Portfólio. Não salva outros campos que você ainda esteja editando. |
+| Cancelar / Fechar pré-visualização | Fecha a janela sem alterar o visual publicado. |
 | Sobre | Escreva a apresentação da sua empresa ou do seu trabalho. |
 | Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
 | WhatsApp de contato | Informe código do país, DDD e número, como 5511999999999. O número aparece na página Contato. Nela, o botão abre uma conversa com pedido geral de informações. Nos itens, a mensagem inclui nome e ID. |
@@ -167,6 +170,10 @@ Configure a apresentação que seus visitantes verão.
 | Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
 | Salvar configurações | Grava as alterações. |
 | Abrir Portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
+
+A galeria usa os produtos e imagens publicados da sua conta. Se o catálogo estiver vazio, mostra exemplos ilustrativos. O modelo em uso recebe a indicação **Em uso**. Em telas maiores, as prévias ficam lado a lado; no celular, ficam uma abaixo da outra.
+
+Você pode experimentar qualquer paleta sem alterar seu site. Clique em **Aplicar template** para confirmar; as alterações entram em uso no Portfólio. Se ainda não cadastrou o site, salve primeiro o nome e o endereço no formulário abaixo da galeria.
 
 Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
 
