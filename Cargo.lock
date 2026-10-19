@@ -2559,6 +2559,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "numamatsu-commercial-attendant"
+version = "0.1.0"
+dependencies = [
+ "numamatsu-contracts",
+]
+
+[[package]]
 name = "numamatsu-contracts"
 version = "0.1.0"
 dependencies = [
@@ -2570,6 +2577,7 @@ name = "numamatsu-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "numamatsu-commercial-attendant",
  "numamatsu-contracts",
  "numamatsu-storage",
  "rand 0.8.8",
@@ -2584,6 +2592,7 @@ dependencies = [
  "dioxus",
  "dioxus-ssr",
  "http",
+ "numamatsu-commercial-attendant",
  "numamatsu-contracts",
  "numamatsu-core",
  "numamatsu-portfolio",

@@ -66,6 +66,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
         &[
             numamatsu_portfolio::registration::manifest(),
             numamatsu_wms::registration::manifest(),
+            numamatsu_commercial_attendant::registration::manifest(),
         ],
     )
     .unwrap();

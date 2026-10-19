@@ -10,6 +10,7 @@ numamatsu-contracts.workspace = true
 numamatsu-ui.workspace = true
 numamatsu-portfolio.workspace = true
 numamatsu-wms.workspace = true
+numamatsu-commercial-attendant.workspace = true
 rpassword = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 [features]

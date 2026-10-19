@@ -140,6 +140,7 @@ fn db() -> Database {
     crate::module_registry::register(
         &mut db,
         &[
+            numamatsu_commercial_attendant::registration::manifest(),
             ModuleManifest {
                 key: "portfolio".into(),
                 name: "Portfolio".into(),
@@ -495,4 +496,117 @@ fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
         params![a.user.id, "not-an-account"],
     );
     assert!(foreign.is_err());
+}
+
+#[test]
+fn commercial_attendant_basic_controls_are_isolated_and_respect_admin_availability() {
+    const KEY: &str = "commercial-attendant";
+    let mut db = db();
+    let ad = admin(&mut db);
+    let (_, a) = customer(&mut db, "attendant-a@example.com");
+    let (_, b) = customer(&mut db, "attendant-b@example.com");
+    let state = |db: &Database, session: &crate::identity::domain::Session| {
+        modules::list(db, session)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.manifest.key == KEY)
+            .unwrap()
+    };
+    let initial = state(&db, &a);
+    assert_eq!(initial.manifest.name, "Atendente Comercial");
+    assert!(initial.manifest.available && initial.globally_enabled && initial.entitled);
+    assert!(!initial.enabled);
+    assert!(plans::list(&db)
+        .unwrap()
+        .iter()
+        .find(|p| p.key == "basic")
+        .unwrap()
+        .modules
+        .contains(&KEY.to_owned()));
+    assert!(state(&db, &ad).globally_enabled);
+    assert!(modules::global_toggle(&mut db, &a, KEY, false).is_err());
+    let mut restricted = a.clone();
+    restricted.permissions.clear();
+    assert!(modules::toggle(&mut db, &restricted, KEY, true).is_err());
+
+    modules::toggle(&mut db, &a, KEY, true).unwrap();
+    assert!(state(&db, &a).usable());
+    assert!(!state(&db, &b).enabled);
+    modules::toggle(&mut db, &a, KEY, false).unwrap();
+    assert!(!state(&db, &a).enabled);
+    modules::toggle(&mut db, &a, KEY, true).unwrap();
+    modules::global_toggle(&mut db, &ad, KEY, false).unwrap();
+    assert!(!state(&db, &a).enabled);
+    assert!(!state(&db, &ad).globally_enabled);
+    assert!(modules::toggle(&mut db, &a, KEY, true).is_err());
+    crate::module_registry::register(
+        &mut db,
+        &[numamatsu_commercial_attendant::registration::manifest()],
+    )
+    .unwrap();
+    assert!(!state(&db, &ad).globally_enabled);
+    modules::global_toggle(&mut db, &ad, KEY, true).unwrap();
+    assert!(!state(&db, &a).enabled);
+    modules::toggle(&mut db, &a, KEY, true).unwrap();
+    assert!(state(&db, &a).usable());
+
+    // Availability alone must not grant access to accounts on another plan.
+    crate::subscriptions::admin_assign(&mut db, &ad, b.account_id.as_deref().unwrap(), "pro")
+        .unwrap();
+    assert!(!state(&db, &b).entitled);
+    assert!(modules::toggle(&mut db, &b, KEY, true).is_err());
+}
+
+#[test]
+fn commercial_attendant_migration_upgrades_existing_basic_versions_without_changing_limits() {
+    const KEY: &str = "commercial-attendant";
+    let mut db = db();
+    // Model a database from before the additive migration, with a customized Basic version.
+    db.connection
+        .execute_batch(
+            "DELETE FROM core_plan_modules WHERE module_key='commercial-attendant';
+             DELETE FROM core_migrations WHERE feature='plans' AND version=3;
+             INSERT INTO core_plan_versions VALUES('basic',2,3,250,1);
+             INSERT INTO core_plan_modules VALUES('basic',2,'portfolio');",
+        )
+        .unwrap();
+    let (_, a) = customer(&mut db, "existing-basic@example.com");
+    let previous = crate::subscriptions::get(&db, a.account_id.as_deref().unwrap()).unwrap();
+    let schema: String = db
+        .connection
+        .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
+        .unwrap();
+    drop(db);
+    let db = Database::open(&schema).unwrap();
+    let upgraded = crate::subscriptions::get(&db, a.account_id.as_deref().unwrap()).unwrap();
+    assert_eq!(upgraded.plan.version, previous.plan.version);
+    assert_eq!(upgraded.plan.max_members, 3);
+    assert_eq!(upgraded.plan.max_items, 250);
+    assert_eq!(upgraded.plan.max_domains, 1);
+    assert_eq!(upgraded.updated_at, previous.updated_at);
+    for version in [1, 2] {
+        let plan =
+            crate::plans::infrastructure::get(&db.connection, "basic", Some(version)).unwrap();
+        assert!(plan.modules.contains(&KEY.to_owned()));
+        assert!(plan.modules.contains(&"portfolio".to_owned()));
+    }
+    assert!(modules::list(&db, &a)
+        .unwrap()
+        .iter()
+        .any(|m| m.manifest.key == KEY && m.entitled && !m.enabled));
+    // Subsequent startups must respect later administrator edits to the plan.
+    db.connection
+        .execute(
+            "DELETE FROM core_plan_modules WHERE module_key=$1",
+            params![KEY],
+        )
+        .unwrap();
+    drop(db);
+    let db = Database::open(&schema).unwrap();
+    assert!(
+        !crate::plans::infrastructure::get(&db.connection, "basic", None)
+            .unwrap()
+            .modules
+            .contains(&KEY.to_owned())
+    );
 }

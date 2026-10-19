@@ -20,6 +20,7 @@ fn main() {
             &[
                 numamatsu_portfolio::registration::manifest(),
                 numamatsu_wms::registration::manifest(),
+                numamatsu_commercial_attendant::registration::manifest(),
             ],
         )
         .unwrap_or_else(|e| {
