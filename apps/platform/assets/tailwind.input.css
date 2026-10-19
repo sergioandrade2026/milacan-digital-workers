@@ -1,3 +1,71 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @source "../../../projects/ui/src";
+
+@theme {
+  --color-navy: #091326;
+  --color-brand: #4338ca;
+}
+
+@layer components {
+  .dashboard-nav-link {
+    @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap text-slate-400 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 lg:gap-3;
+  }
+  .dashboard-nav-active {
+    @apply bg-linear-to-r from-indigo-600 to-blue-600 text-white shadow-sm hover:text-white;
+  }
+  .dashboard-tabs { @apply mb-6 flex gap-5 overflow-x-auto border-b border-slate-200 sm:gap-7; }
+  .dashboard-tab { @apply inline-flex min-h-11 shrink-0 items-center border-b-2 border-transparent px-0.5 pb-3 text-sm font-medium whitespace-nowrap text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800; }
+  .dashboard-tab-active { @apply border-brand text-brand hover:border-brand hover:text-brand; }
+  .workspace .page-heading { @apply mb-6 max-w-3xl; }
+  .workspace .page-heading h1 { @apply mb-2 text-2xl leading-tight font-semibold tracking-tight text-balance text-slate-900 sm:text-3xl; }
+  .workspace .page-heading p { @apply mb-0 max-w-2xl text-sm leading-6 text-slate-500; }
+  .workspace .page-heading .eyebrow { @apply mb-2 text-[10px] font-semibold tracking-[0.16em] text-indigo-600; }
+  .workspace .card { @apply min-w-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6; }
+  .workspace .card h2 { @apply mb-1 text-lg leading-7 font-semibold tracking-tight text-slate-800; }
+  .workspace .card h3 { @apply text-base font-semibold text-slate-800; }
+  .workspace .card p { @apply text-sm leading-6 text-slate-500; }
+  .workspace .card p:last-child { @apply mb-0; }
+  .workspace .stack { @apply grid gap-4; }
+  .workspace .row-heading { @apply mb-5 gap-4; }
+  .workspace .row-heading > div { @apply min-w-0; }
+  .workspace .row-heading p { @apply break-words; }
+  .workspace .badge { @apply max-w-full rounded-full border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[11px] leading-4 font-medium text-indigo-700; }
+  .workspace label { @apply text-sm font-medium text-slate-600; }
+  .workspace input:not([type="checkbox"]), .workspace select, .workspace textarea {
+    @apply min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-base text-slate-800 shadow-xs transition-colors outline-none placeholder:text-slate-400 focus:border-indigo-400 focus:ring-3 focus:ring-indigo-500/10 disabled:bg-slate-50 disabled:text-slate-400 sm:text-sm;
+  }
+  .workspace .checkbox-label { @apply min-h-11 gap-2.5 text-sm font-normal text-slate-600; }
+  .workspace .checkbox-label input { @apply size-4.5 min-h-0 shrink-0 rounded border-slate-300 accent-brand; }
+  .workspace .button { @apply min-h-11 rounded-xl px-4 py-2.5 text-sm leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-40; }
+  .workspace .button.primary { @apply border-brand bg-brand bg-none text-white shadow-sm hover:border-indigo-800 hover:bg-indigo-800; }
+  .workspace .button.secondary { @apply border-slate-200 bg-white text-slate-600 shadow-xs hover:bg-slate-50 hover:text-slate-900; }
+  .workspace .button.danger { @apply border-rose-200 bg-rose-50 text-rose-700 shadow-none hover:bg-rose-100; }
+  .workspace form > .button.primary:not(.full) { @apply w-full sm:w-auto; }
+  .workspace .actions { @apply gap-3; }
+  .workspace .inline-form { @apply grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:flex xl:flex-wrap; }
+  .workspace .inline-form label { @apply min-w-0; }
+  .workspace .inline-form .button { @apply w-full xl:w-auto; }
+  .workspace .form-grid, .workspace .permission-grid { @apply grid grid-cols-1 gap-x-5 sm:grid-cols-2; }
+  .workspace .feature-grid, .workspace .summary-grid { @apply grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3; }
+  .workspace .plan-grid { @apply grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3; }
+  .workspace .plan-grid:has(> .card:only-child) { @apply grid-cols-1 justify-start sm:max-w-lg; }
+  .workspace .navigation-card { @apply transition-colors hover:border-indigo-300 hover:bg-indigo-50/30; }
+  .workspace .navigation-card span { @apply mt-4 inline-block text-sm font-medium text-brand; }
+  .workspace .module-list { @apply py-0; }
+  .workspace .module-row { @apply grid grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 border-slate-100 py-5 sm:grid-cols-[48px_minmax(0,1fr)_auto_auto] sm:gap-x-4 sm:py-6; }
+  .workspace .module-icon { @apply col-start-1 row-start-1 h-10 min-w-0 rounded-xl bg-indigo-50 text-xl text-indigo-600 sm:h-12; }
+  .workspace .module-copy { @apply col-start-2 row-start-1 min-w-0; }
+  .workspace .module-copy h2 { @apply text-base leading-6; }
+  .workspace .module-copy p { @apply mt-1 mb-3 text-sm leading-6; }
+  .workspace .module-row > .switch { @apply col-start-3 row-start-1; }
+  .workspace .module-row > .icon-button, .workspace .module-removal { @apply col-start-2 row-start-2 sm:col-start-4 sm:row-start-1; }
+  .workspace .icon-button { @apply inline-flex size-11 items-center justify-center rounded-xl border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50; }
+  .workspace .modal-backdrop { @apply z-50 bg-navy/60 p-3 backdrop-blur-sm sm:p-6; }
+  .workspace .modal { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6; }
+  .workspace .notice { @apply rounded-xl border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800; }
+  .workspace .notice.success { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+  .workspace .empty { @apply rounded-2xl border-slate-200 bg-white px-5 py-12 text-center; }
+  .workspace .empty h3 { @apply mb-2 text-base font-semibold text-slate-800; }
+  .workspace .empty p { @apply mb-0 text-sm text-slate-500; }
+}

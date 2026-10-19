@@ -90,140 +90,160 @@ fn AuthorizedShell(session: Session) -> Element {
             p { "Abrindo seu espaço…" }
         };
     }
+    let mut links = if admin {
+        vec![
+            (
+                Route::AdminAccounts {},
+                "Clientes",
+                "users",
+                matches!(
+                    route,
+                    Route::AdminAccounts {}
+                        | Route::AdminUsers {}
+                        | Route::AdminTypes {}
+                        | Route::Admin {}
+                ),
+            ),
+            (
+                Route::AdminPlans {},
+                "Planos",
+                "plans",
+                matches!(route, Route::AdminPlans {}),
+            ),
+            (
+                Route::AdminModules {},
+                "Módulos",
+                "modules",
+                matches!(route, Route::AdminModules {}),
+            ),
+        ]
+    } else {
+        vec![
+            (
+                Route::Profile {},
+                "Meu perfil",
+                "profile",
+                matches!(route, Route::Profile {} | Route::Dashboard {}),
+            ),
+            (
+                Route::Plans {},
+                "Planos",
+                "plans",
+                matches!(route, Route::Plans {}),
+            ),
+            (
+                Route::Modules {},
+                "Módulos",
+                "modules",
+                matches!(route, Route::Modules {}),
+            ),
+        ]
+    };
+    if !admin && session.permissions.contains(&Permission::PortfolioUse) {
+        if let Some(Ok(items)) = &*modules.read() {
+            if items
+                .iter()
+                .any(|m| m.manifest.key == "portfolio" && m.usable())
+            {
+                links.push((
+                    Route::Portfolio {},
+                    "Portfólio",
+                    "modules",
+                    matches!(route, Route::Portfolio {} | Route::PortfolioSettings {}),
+                ));
+            }
+        }
+    }
+    let section = match route {
+        Route::AdminPlans {} | Route::Plans {} => "Planos",
+        Route::AdminModules {} | Route::Modules {} => "Módulos",
+        Route::AdminUsers {} => "Usuários",
+        Route::AdminTypes {} => "Tipos de conta",
+        Route::Admin {} | Route::AdminAccounts {} => "Clientes",
+        Route::Portfolio {} | Route::PortfolioSettings {} => "Portfólio",
+        _ => "Meu perfil",
+    };
+    let initial = session
+        .user
+        .name
+        .chars()
+        .next()
+        .unwrap_or('U')
+        .to_uppercase()
+        .to_string();
     rsx! {
-            div { class: if admin { "workspace admin-workspace" } else { "workspace client-workspace" },
-                aside { class: "sidebar",
-                    Link { to: Route::Home {}, class: "brand",
+        div { class: if admin {
+            "workspace admin-workspace min-h-dvh bg-slate-50 text-slate-800 lg:grid lg:grid-cols-[256px_minmax(0,1fr)]"
+        } else {
+            "workspace client-workspace min-h-dvh bg-slate-50 text-slate-800 lg:grid lg:grid-cols-[256px_minmax(0,1fr)]"
+        },
+            a { href: "#main-content", class: "sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3 focus:text-indigo-700", "Ir para o conteúdo" }
+            aside { class: "flex min-w-0 flex-col bg-navy px-4 py-4 text-slate-300 sm:px-6 lg:sticky lg:top-0 lg:h-dvh lg:px-5 lg:py-7",
+                div { class: "flex items-center justify-between gap-3",
+                    Link { to: Route::Home {}, class: "inline-flex items-center gap-2.5 text-xl font-bold tracking-tight text-white",
+                        span { class: "grid size-9 place-items-center rounded-xl bg-white/10 text-cyan-300 ring-1 ring-white/10",
+                            numamatsu_ui::Icon { name: "brand" }
+                        }
                         "numamatsu"
-                        span { class: "brand-dot", "●" }
+                        span { class: "-ml-2 text-cyan-400", "·" }
                     }
-                    p { class: "sidebar-label",
-                        if admin {
-                            "GESTÃO DA PLATAFORMA"
-                        } else {
-                            "MEU ESPAÇO"
-                        }
+                    button {
+                        class: "inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:opacity-50",
+                        title: "Sair da conta",
+                        aria_label: "Sair da conta",
+                        disabled: busy(),
+                        onclick: move |_| async move {
+                            busy.set(true);
+                            let result = async {
+                                let csrf = crate::identity::api::csrf().await?;
+                                crate::identity::api::logout(csrf).await.map(|_| ())
+                            }.await;
+                            match result {
+                                Ok(()) => { let _ = document::eval("window.location.replace('/entrar')").await; }
+                                Err(e) => { error.set(e.to_string()); busy.set(false); }
+                            }
+                        },
+                        numamatsu_ui::Icon { name: "logout" }
                     }
-                    nav { aria_label: "Navegação principal",
-                        if admin {
-                            Link {
-                                to: Route::AdminAccounts {},
-                                class: if matches!(
-        route,
-        Route::AdminAccounts {}
-        | Route::AdminUsers {}
-        | Route::AdminTypes {}
-        | Route::Admin {}
-    ) { "active" } else { "" },
-                                "Clientes"
-                            }
-                            Link {
-                                to: Route::AdminPlans {},
-                                class: if matches!(route, Route::AdminPlans {}) { "active" } else { "" },
-                                "Planos"
-                            }
-                            Link {
-                                to: Route::AdminModules {},
-                                class: if matches!(route, Route::AdminModules {}) { "active" } else { "" },
-                                "Módulos"
-                            }
-                        } else {
-                            Link {
-                                to: Route::Profile {},
-                                class: if matches!(route, Route::Profile {} | Route::Dashboard {}) { "active" } else { "" },
-                                "Meu perfil"
-                            }
-                            Link {
-                                to: Route::Plans {},
-                                class: if matches!(route, Route::Plans {}) { "active" } else { "" },
-                                "Planos"
-                            }
-                            Link {
-                                to: Route::Modules {},
-                                class: if matches!(route, Route::Modules {}) { "active" } else { "" },
-                                "Módulos"
-                            }
-                            if let Some(Ok(items)) = &*modules.read() {
-                                for m in items
-                                    .iter()
-                                    .filter(|m| {
-                                        m.usable()
-                                            && session
-                                                .permissions
-                                                .contains(
-                                                    &if m.manifest.key == "portfolio" {
-                                                        Permission::PortfolioUse
-                                                    } else {
-                                                        Permission::WmsUse
-                                                    },
-                                                )
-                                    })
-                                {
-                                    if m.manifest.key == "portfolio" {
-                                        Link {
-                                            to: Route::Portfolio {},
-                                            class: if matches!(route, Route::Portfolio {} | Route::PortfolioSettings {}) { "active module-navigation" } else { "module-navigation" },
-                                            "Portfólio"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    div { class: "sidebar-bottom",
-                        small { "Numamatsu" }
-                        button {
-                            class: "button secondary",
-                            disabled: busy(),
-                            onclick: move |_| async move {
-                                busy.set(true);
-                                let result = async {
-                                    let csrf = crate::identity::api::csrf().await?;
-                                    crate::identity::api::logout(csrf).await.map(|_| ())
-                                }
-                                    .await;
-                                match result {
-                                    Ok(()) => {
-                                        let _ = document::eval("window.location.replace('/entrar')").await;
-                                    }
-                                    Err(e) => {
-                                        error.set(e.to_string());
-                                        busy.set(false);
-                                    }
-                                }
-                            },
-                            if busy() {
-                                "Saindo…"
-                            } else {
-                                "Sair"
-                            }
+                }
+                p { class: "mt-10 mb-3 hidden px-3 text-[10px] font-semibold tracking-[0.16em] text-slate-500 uppercase lg:block",
+                    if admin { "Gestão da plataforma" } else { "Meu espaço" }
+                }
+                nav { class: "-mx-1 mt-4 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:mt-0 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:p-0", aria_label: "Navegação principal",
+                    for (to, label, icon, selected) in links {
+                        Link { to, class: if selected { "dashboard-nav-link dashboard-nav-active" } else { "dashboard-nav-link" },
+                            numamatsu_ui::Icon { name: icon }
+                            "{label}"
                         }
                     }
                 }
-                div { class: "workspace-body",
-                    header { class: "workspace-header",
-                        div {
-                            strong {
-                                if admin {
-                                    "Numamatsu"
-                                } else {
-                                    "{session.user.name}"
-                                }
-                            }
-                            small {
-                                if admin {
-                                    "Central de administração"
-                                } else {
-                                    "Seu negócio conectado"
-                                }
-                            }
+                div { class: "mt-auto hidden items-center gap-3 border-t border-white/10 px-2 pt-5 lg:flex",
+                    span { class: "grid size-10 shrink-0 place-items-center rounded-full bg-indigo-400/15 text-sm font-semibold text-indigo-200", "{initial}" }
+                    div { class: "min-w-0",
+                        p { class: "m-0 truncate text-sm font-medium text-slate-200", "{session.user.name}" }
+                        p { class: "m-0 text-xs leading-5 text-slate-500",
+                            if admin { "Administrador" } else { "Conta do cliente" }
                         }
-                    }
-                    main { class: "workspace-main",
-                        numamatsu_ui::Notice { message: error() }
-                        Outlet::<Route> {}
                     }
                 }
             }
+            div { class: "min-w-0",
+                header { class: "flex min-h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white px-4 py-3 sm:px-6 lg:min-h-20 lg:px-8",
+                    div { class: "flex min-w-0 items-center gap-2 text-sm",
+                        span { class: "text-slate-400", if admin { "Administração" } else { "Meu espaço" } }
+                        numamatsu_ui::Icon { name: "right", class: "size-3.5 text-slate-300" }
+                        span { class: "truncate font-medium text-slate-700", "{section}" }
+                    }
+                    span { class: "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-100",
+                        numamatsu_ui::Icon { name: if admin { "shield" } else { "profile" }, class: "size-3.5" }
+                        if admin { "Admin" } else { "Cliente" }
+                    }
+                }
+                main { id: "main-content", class: "dashboard-content mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10",
+                    numamatsu_ui::Notice { message: error() }
+                    Outlet::<Route> {}
+                }
+            }
         }
+    }
 }

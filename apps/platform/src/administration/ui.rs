@@ -11,9 +11,9 @@ pub fn Admin() -> Element {
     rsx! {
         div { class: "page-heading",
             p { class: "eyebrow", "ADMINISTRAÇÃO" }
-            h1 { "Uma plataforma. Muitas possibilidades." }
+            h1 { "Visão geral" }
             p {
-                "Gerencie identidades, contas e regras de acesso. Os dados operacionais permanecem nos projetos de cada módulo."
+                "Acompanhe seus clientes, organize os planos e controle os módulos da plataforma."
             }
         }
         div { class: "feature-grid",
@@ -41,53 +41,86 @@ pub fn Admin() -> Element {
     }
 }
 #[component]
+fn ClientTabs(active: &'static str) -> Element {
+    rsx! {
+        nav { class: "dashboard-tabs", aria_label: "Gestão de clientes",
+            for (key, label, to) in [
+                ("clients", "Clientes", Route::AdminAccounts {}),
+                ("users", "Usuários", Route::AdminUsers {}),
+                ("types", "Tipos de conta", Route::AdminTypes {}),
+            ] {
+                Link { to, class: if active == key { "dashboard-tab dashboard-tab-active" } else { "dashboard-tab" }, "{label}" }
+            }
+        }
+    }
+}
+
+#[component]
 pub fn AdminUsers() -> Element {
     let mut search = use_signal(String::new);
     let mut page = use_signal(|| 0u32);
     let mut data = use_server_future(move || super::api::users(search(), page()))?;
+    let count = data
+        .read()
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .map(Vec::len);
     rsx! {
         div { class: "page-heading",
-            p { class: "eyebrow", "IDENTIDADES" }
+            p { class: "eyebrow", "IDENTIDADES E ACESSOS" }
             h1 { "Usuários da plataforma" }
+            p { "Gerencie os usuários e mantenha os acessos da sua plataforma em dia." }
         }
-        label { class: "search",
-            "Buscar por nome ou e-mail"
-            input {
-                r#type: "search",
-                maxlength: 120,
-                value: search(),
-                oninput: move |e| {
-                    search.set(e.value());
-                    page.set(0);
-                },
+        ClientTabs { active: "users" }
+        div { class: "mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+            label { class: "m-0 w-full sm:max-w-md",
+                span { class: "sr-only", "Buscar por nome ou e-mail" }
+                span { class: "relative block",
+                    span { class: "pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400",
+                        numamatsu_ui::Icon { name: "search", class: "size-4.5" }
+                    }
+                    input {
+                        class: "pl-11",
+                        r#type: "search",
+                        placeholder: "Buscar por nome ou e-mail…",
+                        maxlength: 120,
+                        value: search(),
+                        oninput: move |e| { search.set(e.value()); page.set(0); },
+                    }
+                }
+            }
+            if let Some(n) = count {
+                span { class: "shrink-0 text-xs text-slate-500", aria_live: "polite",
+                    if n == 1 { "1 usuário nesta página" } else { "{n} usuários nesta página" }
+                }
             }
         }
         match &*data.read() {
             Some(Ok(users)) => rsx! {
                 div { class: "stack",
+                    if users.is_empty() {
+                        numamatsu_ui::Empty {
+                            title: "Nenhum usuário encontrado",
+                            description: "Tente buscar por outro nome ou e-mail.",
+                        }
+                    }
                     for user in users {
-                        UserCard { user: user.clone(), onchange: move |_| data.restart() }
+                        UserCard { key: "{user.id}", user: user.clone(), onchange: move |_| data.restart() }
                     }
                 }
                 Pager {
                     page,
                     onnext: move |_| page += 1,
-                    onprevious: move |_| {
-                        let n = page().saturating_sub(1);
-                        page.set(n);
-                    },
+                    onprevious: move |_| { let n = page().saturating_sub(1); page.set(n); },
                     has_next: users.len() == 20,
                 }
             },
-            Some(Err(e)) => rsx! {
-                numamatsu_ui::Notice { message: e.to_string() }
-            },
-            None => rsx! {
-                p { "Carregando usuários…" }
-            },
+            Some(Err(e)) => rsx! { numamatsu_ui::Notice { message: e.to_string() } },
+            None => rsx! { p { class: "py-8 text-center text-sm text-slate-500", role: "status", "Carregando usuários…" } },
         }
     }
 }
+
 #[component]
 fn Pager(
     page: Signal<u32>,
@@ -96,19 +129,21 @@ fn Pager(
     has_next: bool,
 ) -> Element {
     rsx! {
-        div { class: "actions pagination",
+        nav { class: "mt-6 flex items-center justify-between gap-2 border-t border-slate-200/80 pt-5 sm:justify-end sm:gap-4", aria_label: "Paginação",
+            span { class: "order-2 text-xs font-medium text-slate-500 sm:order-first", "Página {page()+1}" }
             button {
-                class: "button secondary",
+                class: "button secondary gap-1.5 px-3",
                 disabled: page() == 0,
                 onclick: move |_| onprevious.call(()),
+                numamatsu_ui::Icon { name: "left", class: "size-4" }
                 "Anterior"
             }
-            span { "Página {page()+1}" }
             button {
-                class: "button secondary",
+                class: "button secondary order-3 gap-1.5 px-3",
                 disabled: !has_next,
                 onclick: move |_| onnext.call(()),
                 "Próxima"
+                numamatsu_ui::Icon { name: "right", class: "size-4" }
             }
         }
     }
@@ -119,22 +154,30 @@ fn UserCard(user: User, onchange: EventHandler<()>) -> Element {
     let mut verified = use_signal(|| user.verified);
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
+    let initials = user
+        .name
+        .split_whitespace()
+        .take(2)
+        .filter_map(|part| part.chars().next())
+        .collect::<String>()
+        .to_uppercase();
     rsx! {
         article { class: "card",
-            div { class: "row-heading",
-                div {
-                    h2 { "{user.name}" }
-                    p { "{user.email}" }
-                }
-                span { class: "badge",
-                    if user.platform_admin {
-                        "Administrador da plataforma"
-                    } else {
-                        "Cliente"
+            div { class: "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
+                div { class: "flex min-w-0 items-center gap-3.5",
+                    span { class: "grid size-11 shrink-0 place-items-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-600 ring-1 ring-inset ring-indigo-100", "{initials}" }
+                    div { class: "min-w-0",
+                        h2 { class: "m-0 text-base font-semibold leading-6 text-slate-800", "{user.name}" }
+                        p { class: "m-0 break-all text-sm leading-6 text-slate-500", "{user.email}" }
                     }
                 }
+                span { class: "badge self-start gap-1.5",
+                    numamatsu_ui::Icon { name: if user.platform_admin { "shield" } else { "profile" }, class: "size-3.5" }
+                    if user.platform_admin { "Administrador" } else { "Cliente" }
+                }
             }
-            div { class: "actions",
+            div { class: "mt-5 flex flex-col gap-4 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between",
+                div { class: "flex flex-wrap items-center gap-x-5 gap-y-1",
                 label { class: "checkbox-label",
                     input {
                         r#type: "checkbox",
@@ -151,8 +194,9 @@ fn UserCard(user: User, onchange: EventHandler<()>) -> Element {
                     }
                     "E-mail confirmado"
                 }
+                }
                 button {
-                    class: "button primary",
+                    class: "button primary w-full sm:w-auto",
                     disabled: busy(),
                     onclick: move |_| {
                         let id = user.id.clone();
@@ -173,7 +217,7 @@ fn UserCard(user: User, onchange: EventHandler<()>) -> Element {
                             busy.set(false);
                         }
                     },
-                    "Salvar alterações"
+                    if busy() { "Salvando…" } else { "Salvar alterações" }
                 }
             }
             numamatsu_ui::Notice {
@@ -202,13 +246,10 @@ pub fn AdminAccounts() -> Element {
     rsx! {
         div { class: "page-heading",
             p { class: "eyebrow", "CONTAS" }
-            h1 { "Clientes da Numamatsu" }
-            div { class: "module-tabs",
-                Link { to: Route::AdminAccounts {}, class: "button primary", "Clientes" }
-                Link { to: Route::AdminUsers {}, class: "button secondary", "Identidades e acessos" }
-                Link { to: Route::AdminTypes {}, class: "button secondary", "Tipos de conta" }
-            }
+            h1 { "Clientes" }
+            p { "Acompanhe as contas, os planos e os dados dos seus clientes." }
         }
+        ClientTabs { active: "clients" }
         match &*data.read() {
             Some(Ok(accounts)) => rsx! {
                 div { class: "stack",
@@ -367,9 +408,10 @@ pub fn AdminPlans() -> Element {
     rsx! {
         div { class: "page-heading",
             p { class: "eyebrow", "PLANOS" }
-            h1 { "Regras claras para cada etapa" }
+            h1 { "Planos da plataforma" }
+            p { "Defina limites, módulos e disponibilidade para cada plano." }
             button {
-                class: "button primary",
+                class: "button primary mt-4",
                 onclick: move |_| selected.set(Some(PlanDraft::default())),
                 "Criar plano"
             }
@@ -612,6 +654,7 @@ pub fn AdminTypes() -> Element {
             p { class: "eyebrow", "TIPOS DE CONTA" }
             h1 { "Individual ou organização" }
         }
+        ClientTabs { active: "types" }
         match &*data.read() {
             Some(Ok(types)) => rsx! {
                 div { class: "stack",

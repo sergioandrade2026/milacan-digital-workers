@@ -28,7 +28,8 @@ fn ModuleList(global: bool) -> Element {
     rsx! {
         div { class: "page-heading",
             p { class: "eyebrow", "APLICAÇÕES" }
-            h1 { "Módulos que acompanham seu negócio." }
+            h1 { if global { "Módulos da plataforma" } else { "Seus módulos" } }
+            p { if global { "Controle quais módulos ficam disponíveis para os clientes." } else { "Ative os recursos incluídos no seu plano." } }
         }
         numamatsu_ui::Notice {
             message: message(),
@@ -45,11 +46,7 @@ fn ModuleList(global: bool) -> Element {
                     for m in items {
                         div { class: "module-row",
                             div { class: "module-icon",
-                                if m.manifest.key == "portfolio" {
-                                    "◈"
-                                } else {
-                                    "▦"
-                                }
+                                numamatsu_ui::Icon { name: "modules", class: "size-5 sm:size-6" }
                             }
                             div { class: "module-copy",
                                 h2 { "{m.manifest.name}" }
@@ -112,14 +109,14 @@ fn ModuleList(global: bool) -> Element {
                                     class: "icon-button configure-module",
                                     title: "Configurar Portfólio",
                                     aria_label: "Configurar Portfólio",
-                                    "⚙"
+                                    numamatsu_ui::Icon { name: "settings", class: "size-5" }
                                 }
                             } else if !global {
                                 button {
                                     class: "icon-button",
                                     disabled: true,
-                                    title: "Ative um módulo disponível para configurar",
-                                    "⚙"
+                                    title: if m.usable() { "Configuração em desenvolvimento" } else { "Ative um módulo disponível para configurar" },
+                                    numamatsu_ui::Icon { name: "settings", class: "size-5" }
                                 }
                             }
                             if global {
