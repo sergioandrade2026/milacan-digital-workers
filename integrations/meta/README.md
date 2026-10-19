@@ -7,28 +7,24 @@ A integração foi preparada no código, mas não está conectada a um aplicativ
 1. Acesse https://developers.facebook.com/apps/ e crie um aplicativo empresarial com o caso de uso/produto WhatsApp. Vincule o portfólio empresarial da Numamatsu e faça a configuração de teste da Cloud API. Os nomes das telas podem variar.
 2. Para atender empresas clientes, configure **Facebook Login for Business / WhatsApp Embedded Signup** como provedor de tecnologia. Conclua a verificação empresarial, revisão do aplicativo e acesso avançado exigidos pela Meta. Desenvolvimento e números de teste não substituem essa aprovação. Consulte https://developers.facebook.com/docs/whatsapp/embedded-signup/.
 3. Cadastre `numamatsu.site` como domínio e origem HTTPS permitida para o SDK. Configure política de privacidade, exclusão de dados e os demais requisitos do aplicativo. Crie uma configuração de Embedded Signup que emita código de autorização e conceda `whatsapp_business_management` e `whatsapp_business_messaging`, com acesso ao WABA escolhido. Habilite os eventos de sessão versão 3.
-4. Configure as variáveis abaixo no arquivo privado `app.env` da plataforma na EC2. Não cadastre segredos no Portfólio, em commits, mensagens ou no fluxo exportado. A chave de criptografia precisa permanecer estável entre deploys; sua perda impede recuperar credenciais armazenadas.
-5. Importe o modelo do n8n e configure sua autenticação conforme `../n8n/README.md`. Ative o fluxo de produção.
-6. Cadastre na Meta o callback **https://numamatsu.site/api/v1/attendant/meta/webhook**, com o token de verificação correspondente. Assine o campo `messages` do objeto `whatsapp_business_account`. O servidor valida o desafio GET e a assinatura HMAC-SHA256 do corpo original POST. O recebimento da Meta acontece na plataforma, não diretamente no n8n.
-7. Reinicie a aplicação para carregar as variáveis. Na conta de teste, abra Atendente Comercial → Conectar WhatsApp e conclua o cadastro/validação do número na janela oficial da Meta. A plataforma troca o código no servidor, valida o aplicativo, permissões e WABA, confirma que o número está verificado, registra o telefone para Cloud API e assina o WABA para receber eventos.
-8. Teste com dois clientes, enviando mensagens sem ID de produto. Confirme isolamento, exclusões, campos bloqueados, desconexão e módulo desligado. Somente após isso libere clientes externos e configure o agente real e o envio de respostas.
+4. No dashboard da Numamatsu, abra **Administração → Módulos → WhatsApp oficial e n8n**. Preencha **ID do aplicativo Meta**, **ID da configuração de cadastro**, **Versão da API** e **Segredo do aplicativo Meta**. Os IDs e o segredo vêm do aplicativo da Meta, não do número de WhatsApp do cliente.
+5. Importe o modelo no n8n conforme `../n8n/README.md`, ative-o e cole sua URL de produção no campo **URL de produção do fluxo n8n**. Use **Gerar novo token** para a **Chave de recebimento do n8n**, copie o novo valor e configure-o na credencial Header Auth do Webhook, com nome `x-numamatsu-webhook-key`.
+6. No painel, gere o **Token de verificação da Meta** e copie-o. Cadastre na Meta o **Endereço de recebimento na Meta** mostrado pelo app, normalmente **https://numamatsu.site/api/v1/attendant/meta/webhook**, com esse mesmo token. Assine o campo `messages` do objeto `whatsapp_business_account`. Grave primeiro os valores no app para que a Meta consiga verificar o callback; se alterar um token existente, coordene a atualização dos dois lados.
+7. Marque **Integração ativa** e clique em **Salvar configuração**. As mudanças entram em vigor nas próximas requisições; não é necessário alterar arquivos de ambiente ou reiniciar a aplicação. O servidor valida o desafio GET e a assinatura HMAC-SHA256 do POST original. O recebimento da Meta acontece na plataforma, não diretamente no n8n.
+8. Na conta de teste, abra Atendente Comercial → Conectar WhatsApp e conclua o cadastro/validação do número na janela oficial. O app troca o código no servidor, valida aplicativo, permissões e WABA, confirma o número verificado, registra o telefone para Cloud API e assina os eventos do WABA.
+9. Teste com dois clientes, enviando mensagens sem ID de produto. Confirme isolamento, exclusões, campos bloqueados, desconexão e integração pausada. Configure também o agente e o envio de respostas no fluxo real antes de liberar consumidores.
 
-## Variáveis privadas do servidor
+## Configuração e proteção
 
-| Variável | Conteúdo |
-|---|---|
-| `META_APP_ID` | ID público do aplicativo empresarial |
-| `META_SIGNUP_CONFIG_ID` | ID público da configuração de Embedded Signup |
-| `META_GRAPH_VERSION` | Versão da Graph API; padrão `v23.0`, revisar com o aplicativo |
-| `META_APP_SECRET` | Segredo do aplicativo, somente no servidor |
-| `META_VERIFY_TOKEN` | Segredo aleatório de ao menos 32 caracteres usado para verificar o callback |
-| `META_TOKEN_ENCRYPTION_KEY` | Chave aleatória de 32 bytes representada por 64 caracteres hexadecimais, usada em AES-256-GCM |
-| `NUMAMATSU_N8N_WEBHOOK_URL` | URL de produção HTTPS do Webhook importado em `n8n.numamatsu.site` |
-| `NUMAMATSU_N8N_WEBHOOK_KEY` | Segredo aleatório de ao menos 32 caracteres, igual ao Header Auth do Webhook n8n |
+Somente administradores da plataforma, com primeiro acesso concluído, podem ler ou salvar esta tela. Escritas e geração de tokens exigem sessão e CSRF. O DTO de leitura contém somente campos públicos e indicadores de segredo cadastrado; nenhum segredo persistido é enviado ao navegador, inclusive no HTML SSR. Os campos secretos ficam vazios ao reabrir. Vazio mantém o valor mais recente, sob bloqueio transacional para evitar restaurar um segredo antigo durante salvamentos concorrentes. Um valor preenchido o substitui. Os botões de mostrar revelam apenas valores novos digitados ou gerados na sessão atual.
 
-`openssl rand -hex 32` permite gerar cada segredo localmente. Grave os valores somente no gerenciador de segredos/arquivo privado apropriado. Não substitua chaves de criptografia existentes ao atualizar o aplicativo. O deploy lê `app.env` e não o sobrescreve.
+A migração Atendente 004 armazena a configuração global cifrada com AES-256-GCM em `attendant_integration_config`. O app gera automaticamente uma chave privada em `NUMAMATSU_DATA_DIR/private-integrations/meta-encryption.key`, com diretório 0700 e arquivo 0600, publicado atomicamente. No contêiner atual, o arquivo fica no volume persistente `/data/core/private-integrations/`. Inclua essa pasta no backup privado, separadamente do banco; perder a chave impede abrir a configuração e as credenciais de WhatsApp. A chave não fica no dashboard, no banco ou no Git. O app não cria outra chave se já houver dados cifrados e a original estiver indisponível.
 
-Sem configuração completa, o aplicativo continua funcionando; a tela mostra que a conexão oficial está em preparação. Isso é disponibilidade de configuração, não comprovação de que as credenciais funcionam na Meta.
+Compatibilidade: as antigas variáveis Meta/n8n servem como fallback somente até o primeiro salvamento no dashboard. Depois, o registro cifrado é a fonte principal, inclusive quando pausado. Se a instalação já usava `META_TOKEN_ENCRYPTION_KEY`, mantenha essa chave no servidor: ela continua protegendo os dados existentes e não pode ser removida sem uma migração de chaves. Instalações novas não precisam dessas variáveis para configurar a integração.
+
+**Integração ativa** desligada pausa conexão, callbacks e contexto das empresas sem apagar os vínculos. Trocar o ID do aplicativo é impedido enquanto houver WhatsApps vinculados; desconecte-os antes da troca para não reutilizar autorizações de outro aplicativo. A URL do n8n aceita somente HTTPS em `n8n.numamatsu.site/webhook/`, porta 443, sem usuário, senha, query ou fragmento. Não há chamadas externas durante o salvamento; salvar não comprova aprovação/credenciais válidas na Meta.
+
+Sem configuração completa, o aplicativo continua funcionando; a tela do cliente informa que a conexão oficial está em preparação. A integração ainda não está conectada à Meta ou ao n8n real nesta etapa.
 
 ## Identidade e contexto sem parâmetros
 

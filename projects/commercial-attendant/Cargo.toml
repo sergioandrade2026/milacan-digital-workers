@@ -13,6 +13,7 @@ rand = { workspace = true, optional = true }
 flate2 = { version = "1", optional = true }
 hmac = { version = "0.12", optional = true }
 aes-gcm = { version = "0.10", optional = true }
+url = { version = "2", optional = true }
 [features]
 default = []
-server = ["dep:numamatsu-storage", "dep:sha2", "dep:rand", "dep:flate2", "dep:hmac", "dep:aes-gcm", "numamatsu-portfolio/server"]
+server = ["dep:numamatsu-storage", "dep:sha2", "dep:rand", "dep:flate2", "dep:hmac", "dep:aes-gcm", "dep:url", "numamatsu-portfolio/server"]

@@ -1,44 +1,336 @@
 use dioxus::prelude::*;
+use numamatsu_commercial_attendant::meta::{IntegrationInput, IntegrationOverview};
+
 #[server]
-pub async fn meta_ready() -> Result<bool, ServerFnError> {
-    super::api::service_management(None)?;
-    Ok(super::meta::server::Config::load().is_ok())
+pub async fn integration_configuration() -> Result<(IntegrationOverview, String), ServerFnError> {
+    let repo = super::api::service_management(None)?;
+    use numamatsu_commercial_attendant::infrastructure::integration;
+    let stored = repo.integration_config().map_err(ServerFnError::new)?;
+    let saved = stored.is_some();
+    let mut data = stored.unwrap_or_else(integration::legacy);
+    if !saved && integration::validate(data.clone()).is_err() {
+        data.enabled = false;
+    }
+    Ok((
+        data.redacted(saved),
+        format!(
+            "{}/api/v1/attendant/meta/webhook",
+            crate::transport::security::origin()
+        ),
+    ))
+}
+#[server]
+pub async fn save_configuration(data: IntegrationInput, csrf: String) -> Result<(), ServerFnError> {
+    let mut repo = super::api::service_management(Some(&csrf))?;
+    repo.save_integration_config(data)
+        .map_err(ServerFnError::new)
+}
+#[server]
+pub async fn generate_secret(csrf: String) -> Result<String, ServerFnError> {
+    super::api::service_management(Some(&csrf))?;
+    Ok(numamatsu_commercial_attendant::infrastructure::meta::random())
 }
 #[component]
 pub fn AdminAttendant() -> Element {
-    let status = use_server_future(meta_ready)?;
-    let loaded = status.suspend()?;
+    let mut config = use_server_future(integration_configuration)?;
+    let loaded = config.suspend()?;
     rsx! {
         div { class: "page-heading",
             p { class: "eyebrow", "INTEGRAÇÃO DA PLATAFORMA" }
             h1 { "WhatsApp oficial · Meta e n8n" }
             p {
-                "Um único n8n atende todas as empresas. Cada cliente autoriza seu próprio WhatsApp pela Meta."
+                "Configure uma vez para a Numamatsu. Cada cliente autoriza seu próprio WhatsApp; o app identifica a empresa e prepara o contexto automaticamente."
             }
         }
-        section { class: "card max-w-2xl",
-            h2 { "Conexão oficial" }
-            p { class: "mt-3",
-                if loaded() == Ok(true) {
-                    "Configuração do servidor disponível. A validação final ocorre ao conectar cada WhatsApp."
-                } else {
-                    "Aguardando a configuração do aplicativo empresarial na Meta."
+        match loaded() {
+            Ok((overview, callback)) => rsx! {
+                ConfigurationForm { overview, callback, onrefresh: move |_| config.restart() }
+            },
+            Err(_) => rsx! {
+                numamatsu_ui::Empty {
+                    title: "Configuração indisponível",
+                    description: "Entre como administrador da plataforma para gerenciar esta integração.",
+                }
+            },
+        }
+    }
+}
+#[component]
+fn ConfigurationForm(
+    overview: IntegrationOverview,
+    callback: String,
+    onrefresh: EventHandler<()>,
+) -> Element {
+    let mut enabled = use_signal(|| overview.enabled);
+    let mut app_id = use_signal(|| overview.app_id.clone());
+    let mut config_id = use_signal(|| overview.config_id.clone());
+    let mut version = use_signal(|| overview.version.clone());
+    let mut n8n_url = use_signal(|| overview.n8n_url.clone());
+    let mut app_secret = use_signal(String::new);
+    let mut verify_token = use_signal(String::new);
+    let mut n8n_key = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut message = use_signal(String::new);
+    let mut success = use_signal(|| false);
+    rsx! {
+        form {
+            class: "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]",
+            onsubmit: move |event| async move {
+                event.prevent_default();
+                busy.set(true);
+                message.set(String::new());
+                success.set(false);
+                let input = IntegrationInput {
+                    enabled: enabled(),
+                    app_id: app_id(),
+                    config_id: config_id(),
+                    version: version(),
+                    n8n_url: n8n_url(),
+                    app_secret: app_secret(),
+                    verify_token: verify_token(),
+                    n8n_key: n8n_key(),
+                };
+                let result = async {
+                    let csrf = crate::identity::api::csrf().await?;
+                    save_configuration(input, csrf).await
+                }
+                    .await;
+                match result {
+                    Ok(()) => {
+                        app_secret.set(String::new());
+                        verify_token.set(String::new());
+                        n8n_key.set(String::new());
+                        message
+                            .set(
+                                "Configuração salva. As alterações já estão em uso pelo app."
+                                    .into(),
+                            );
+                        success.set(true);
+                        onrefresh.call(());
+                    }
+                    Err(e) => message.set(e.to_string()),
+                }
+                busy.set(false);
+            },
+            div { class: "min-w-0 space-y-5",
+                section { class: "card min-w-0",
+                    div { class: "flex flex-wrap items-center justify-between gap-3",
+                        h2 { "Aplicativo da Meta" }
+                        span { class: "badge",
+                            if overview.saved {
+                                "Configuração salva"
+                            } else {
+                                "Preparação pendente"
+                            }
+                        }
+                    }
+                    p { class: "mt-3 text-sm text-slate-500",
+                        "Copie os dados do aplicativo empresarial e da configuração de cadastro na Meta. Salvar aqui não substitui a autorização e a aprovação exigidas pela Meta."
+                    }
+                    fieldset { disabled: busy(), class: "mt-5 min-w-0",
+                        label {
+                            "ID do aplicativo Meta"
+                            input {
+                                r#type: "text",
+                                inputmode: "numeric",
+                                required: true,
+                                maxlength: 32,
+                                value: app_id(),
+                                oninput: move |e| app_id.set(e.value()),
+                            }
+                        }
+                        label {
+                            "ID da configuração de cadastro"
+                            input {
+                                r#type: "text",
+                                inputmode: "numeric",
+                                required: true,
+                                maxlength: 32,
+                                value: config_id(),
+                                oninput: move |e| config_id.set(e.value()),
+                            }
+                        }
+                        label {
+                            "Versão da API"
+                            input {
+                                r#type: "text",
+                                required: true,
+                                maxlength: 16,
+                                placeholder: "v23.0",
+                                value: version(),
+                                oninput: move |e| version.set(e.value()),
+                            }
+                        }
+                        SecretField {
+                            label: "Segredo do aplicativo Meta",
+                            value: app_secret,
+                            configured: overview.app_secret_set,
+                            generate: false,
+                            busy,
+                            onerror: move |error| {
+                                success.set(false);
+                                message.set(error);
+                            },
+                        }
+                    }
+                }
+                section { class: "card min-w-0",
+                    h2 { "Recebimento na Meta" }
+                    p { class: "mt-3 text-sm text-slate-500",
+                        "Cadastre este endereço como callback do WhatsApp na Meta e use o mesmo token de verificação informado abaixo."
+                    }
+                    label { class: "mt-5",
+                        "Endereço de recebimento na Meta"
+                        input {
+                            r#type: "text",
+                            readonly: true,
+                            value: callback,
+                            class: "min-w-0 text-sm",
+                        }
+                    }
+                    SecretField {
+                        label: "Token de verificação da Meta",
+                        value: verify_token,
+                        configured: overview.verify_token_set,
+                        generate: true,
+                        busy,
+                        onerror: move |error| {
+                            success.set(false);
+                            message.set(error);
+                        },
+                    }
+                    p { class: "text-sm text-slate-500",
+                        "Ao gerar um token, copie-o para a Meta antes de salvar. O valor não será exibido novamente depois de salvo."
+                    }
                 }
             }
-            ol { class: "mt-5 list-decimal space-y-3 pl-5 text-slate-600",
-                li {
-                    "Crie o aplicativo empresarial com o produto WhatsApp e configure a autorização das empresas pela Meta."
+            div { class: "min-w-0 space-y-5",
+                section { class: "card min-w-0",
+                    h2 { "Conexão com o n8n" }
+                    p { class: "mt-3 text-sm text-slate-500",
+                        "Importe o fluxo padrão no n8n e informe a URL de produção. O contexto e a identificação da empresa são preparados pelo app."
+                    }
+                    fieldset { disabled: busy(), class: "mt-5 min-w-0",
+                        label {
+                            "URL de produção do fluxo n8n"
+                            input {
+                                r#type: "url",
+                                required: true,
+                                maxlength: 2048,
+                                placeholder: "https://n8n.numamatsu.site/webhook/numamatsu-whatsapp",
+                                value: n8n_url(),
+                                oninput: move |e| n8n_url.set(e.value()),
+                            }
+                        }
+                        SecretField {
+                            label: "Chave de recebimento do n8n",
+                            value: n8n_key,
+                            configured: overview.n8n_key_set,
+                            generate: true,
+                            busy,
+                            onerror: move |error| {
+                                success.set(false);
+                                message.set(error);
+                            },
+                        }
+                    }
+                    p { class: "text-sm text-slate-500",
+                        "Use a mesma chave na autenticação do fluxo n8n, no campo x-numamatsu-webhook-key. Ao gerar uma nova chave, atualize o n8n antes de salvar."
+                    }
                 }
-                li { "Configure as credenciais do servidor e o recebimento seguro de mensagens no n8n." }
-                li {
-                    "Após a preparação, cada cliente poderá clicar em Conectar WhatsApp no Atendente Comercial."
+                section { class: "card min-w-0",
+                    h2 { "Disponibilidade" }
+                    label { class: "checkbox-label mt-4",
+                        input {
+                            r#type: "checkbox",
+                            checked: enabled(),
+                            disabled: busy(),
+                            onchange: move |e| enabled.set(e.checked()),
+                        }
+                        "Integração ativa"
+                    }
+                    p { class: "mt-3 text-sm text-slate-500",
+                        "Desative e salve para pausar a conexão de todas as empresas. As configurações e os vínculos dos clientes são mantidos."
+                    }
+                    p { class: "mt-4 text-sm text-slate-500",
+                        "Campos secretos vazios mantêm o valor cadastrado. O app protege os segredos automaticamente; não é necessário configurar arquivos ou reiniciar o servidor."
+                    }
+                    button {
+                        class: "button primary mt-5 w-full sm:w-auto",
+                        r#type: "submit",
+                        disabled: busy(),
+                        if busy() {
+                            "Salvando…"
+                        } else {
+                            "Salvar configuração"
+                        }
+                    }
+                    numamatsu_ui::Notice { message: message(), success: success() }
                 }
             }
-            p { class: "mt-5 text-sm text-slate-500",
-                "O número cadastrado no Portfólio é apenas um contato público. Somente a autorização confirmada pela Meta vincula um WhatsApp à conta. Um número não pode atender duas contas ao mesmo tempo."
+        }
+    }
+}
+#[component]
+fn SecretField(
+    label: String,
+    mut value: Signal<String>,
+    configured: bool,
+    generate: bool,
+    mut busy: Signal<bool>,
+    onerror: EventHandler<String>,
+) -> Element {
+    let mut visible = use_signal(|| false);
+    rsx! {
+        div { class: "mb-5 min-w-0",
+            label {
+                "{label}"
+                input {
+                    r#type: if visible() { "text" } else { "password" },
+                    autocomplete: "new-password",
+                    maxlength: 4096,
+                    disabled: busy(),
+                    value: value(),
+                    placeholder: if configured { "Já cadastrado; deixe vazio para manter" } else { "Ainda não cadastrado" },
+                    oninput: move |e| value.set(e.value()),
+                }
             }
-            p { class: "mt-3 text-sm text-slate-500",
-                "O catálogo é solicitado sem parâmetros de produto ou empresa. A credencial temporária de cada evento identifica exclusivamente a conta autorizada. A chave global antiga não é aceita nesse fluxo."
+            div { class: "flex flex-wrap gap-2",
+                button {
+                    r#type: "button",
+                    class: "button secondary text-sm",
+                    disabled: busy() || value().is_empty(),
+                    onclick: move |_| visible.set(!visible()),
+                    if visible() {
+                        "Ocultar novo valor"
+                    } else {
+                        "Mostrar novo valor"
+                    }
+                }
+                if generate {
+                    button {
+                        r#type: "button",
+                        class: "button secondary text-sm",
+                        disabled: busy(),
+                        onclick: move |_| async move {
+                            busy.set(true);
+                            let result = async {
+                                let csrf = crate::identity::api::csrf().await?;
+                                generate_secret(csrf).await
+                            }
+                                .await;
+                            match result {
+                                Ok(secret) => {
+                                    value.set(secret);
+                                    visible.set(true);
+                                }
+                                Err(e) => onerror.call(e.to_string()),
+                            }
+                            busy.set(false);
+                        },
+                        "Gerar novo token"
+                    }
+                }
             }
         }
     }

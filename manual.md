@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o Atendente Comercial agora tem conexão oficial com o WhatsApp pela Meta, com autorização do número de cada empresa. A liberação depende da preparação pela administração.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> os administradores agora configuram a conexão oficial do WhatsApp e do n8n diretamente no dashboard. Os clientes continuam apenas autorizando seu próprio WhatsApp.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -273,6 +273,29 @@ Controle quais ferramentas a plataforma libera para os clientes, incluindo **Por
 - **Remover:** solicita confirmação para retirar o módulo de todos os planos e desativá-lo nas contas. Os cadastros existentes são preservados.
 
 Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu WhatsApp pela Meta.
+
+### WhatsApp oficial e n8n
+
+Em **Administração → Módulos**, clique em **WhatsApp oficial e n8n**. Esta configuração é única para a Numamatsu; os clientes não preenchem esses campos.
+
+| Campo ou opção | Como usar |
+| --- | --- |
+| ID do aplicativo Meta | Copie o identificador do aplicativo empresarial criado na Meta. |
+| ID da configuração de cadastro | Copie o identificador da configuração que permite conectar os WhatsApps dos clientes. |
+| Versão da API | Informe a versão indicada para o aplicativo, como v23.0. |
+| Segredo do aplicativo Meta | Copie o segredo do aplicativo. Ao reabrir a página, deixe vazio para manter o valor cadastrado. |
+| Endereço de recebimento na Meta | Copie o endereço exibido e cadastre-o no WhatsApp da Meta. Este campo não é editável. |
+| Token de verificação da Meta | Informe ou gere um token e cadastre o mesmo valor na Meta. |
+| URL de produção do fluxo n8n | Cole o endereço do fluxo ativo em n8n.numamatsu.site. Não use o endereço de teste. |
+| Chave de recebimento do n8n | Informe ou gere uma chave e use o mesmo valor na autenticação do fluxo n8n. |
+| Gerar novo token | Preenche um novo valor. Copie-o para o serviço correspondente antes de salvar. |
+| Mostrar novo valor / Ocultar novo valor | Mostra ou esconde somente o valor digitado ou gerado agora. Não revela valores salvos anteriormente. |
+| Integração ativa | Marcado: permite a conexão oficial. Desmarcado e salvo: pausa a integração de todas as empresas, preservando seus vínculos. |
+| Salvar configuração | Grava os dados e aplica as mudanças, sem reiniciar a plataforma. |
+
+Os segredos não voltam preenchidos ao abrir a página. Um campo secreto vazio mantém o valor cadastrado; preenchê-lo substitui esse valor. Ao trocar um token, atualize também a Meta ou o n8n. O aplicativo da Meta não pode ser trocado enquanto houver WhatsApps vinculados.
+
+Salvar esta página não cria nem aprova o aplicativo na Meta e não ativa o fluxo no n8n. Conclua essas etapas nos respectivos serviços e teste a conexão antes de liberar os clientes.
 
 ## 11. Atendente Comercial
 

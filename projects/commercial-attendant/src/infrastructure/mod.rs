@@ -1,4 +1,5 @@
 pub mod context;
+pub mod integration;
 pub mod meta;
 use crate::domain::{Event, Overview, Settings};
 use numamatsu_storage::{params, Connection, OptionalExtension};
@@ -35,6 +36,7 @@ impl Repository {
             (1_i64, include_str!("001.sql")),
             (2_i64, include_str!("002.sql")),
             (3_i64, include_str!("003.sql")),
+            (4_i64, include_str!("004.sql")),
         ] {
             let checksum = numamatsu_storage::checksum(sql);
             let stored: Option<String> = tx

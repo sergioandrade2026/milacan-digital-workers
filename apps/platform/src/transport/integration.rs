@@ -302,7 +302,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     assert!(identity::session(&db, &tokens[0]).is_err());
     let admin = identity::session(&db, &setup_token).unwrap();
     verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
-    verify_attendant(&mut db, &sessions, &admin).await;
+    verify_attendant(&mut db, &sessions, &admin, &setup_token, &setup_csrf).await;
 }
 
 fn fixture_profile(email: &str) -> Profile {
@@ -527,6 +527,8 @@ async fn verify_attendant(
     db: &mut Database,
     sessions: &[numamatsu_core::identity::domain::Session],
     admin: &numamatsu_core::identity::domain::Session,
+    admin_token: &str,
+    admin_csrf: &str,
 ) {
     use crate::attendant::api;
     use numamatsu_commercial_attendant::{domain::*, infrastructure::Repository};
@@ -740,6 +742,98 @@ async fn verify_attendant(
                 .as_ref(),
             b"1234"
         );
+        {
+            use crate::attendant::admin as settings_api;
+            use numamatsu_commercial_attendant::meta::IntegrationInput;
+            let admin_request = || context(admin_token, admin_csrf);
+            assert!(context("", "")
+                .scope(settings_api::integration_configuration())
+                .await
+                .is_err());
+            assert!(admin_request()
+                .scope(settings_api::generate_secret("invalid".into()))
+                .await
+                .is_err());
+            let generated = admin_request()
+                .scope(settings_api::generate_secret(admin_csrf.into()))
+                .await
+                .unwrap();
+            assert_eq!(generated.len(), 64);
+            let (overview, _) = admin_request()
+                .scope(settings_api::integration_configuration())
+                .await
+                .unwrap();
+            assert!(overview.app_secret_set);
+            assert!(!overview.saved);
+            let input = IntegrationInput {
+                enabled: true,
+                app_id: overview.app_id,
+                config_id: overview.config_id,
+                version: "v24.0".into(),
+                n8n_url: overview.n8n_url,
+                ..IntegrationInput::default()
+            };
+            assert!(admin_request()
+                .scope(settings_api::save_configuration(
+                    input.clone(),
+                    "invalid".into()
+                ))
+                .await
+                .is_err());
+            admin_request()
+                .scope(settings_api::save_configuration(
+                    input.clone(),
+                    admin_csrf.into(),
+                ))
+                .await
+                .unwrap();
+            let (saved, _) = admin_request()
+                .scope(settings_api::integration_configuration())
+                .await
+                .unwrap();
+            assert!(saved.saved);
+            assert_eq!(saved.version, "v24.0");
+            let json = serde_json::to_string(&saved).unwrap();
+            for secret in [
+                "fixture-app-secret",
+                "fixture-verify-token-at-least-32-characters",
+                "fixture-n8n-token-at-least-32-characters",
+            ] {
+                assert!(!json.contains(secret));
+            }
+            assert_eq!(
+                crate::attendant::meta::server::Config::load()
+                    .unwrap()
+                    .secret,
+                "fixture-app-secret"
+            );
+            assert!(admin_request()
+                .scope(settings_api::save_configuration(
+                    IntegrationInput {
+                        n8n_url: "https://evil.test/webhook/a".into(),
+                        ..input.clone()
+                    },
+                    admin_csrf.into()
+                ))
+                .await
+                .is_err());
+            admin_request()
+                .scope(settings_api::save_configuration(
+                    IntegrationInput {
+                        enabled: false,
+                        ..input.clone()
+                    },
+                    admin_csrf.into(),
+                ))
+                .await
+                .unwrap();
+            assert!(crate::attendant::meta::server::Config::load().is_err());
+            admin_request()
+                .scope(settings_api::save_configuration(input, admin_csrf.into()))
+                .await
+                .unwrap();
+            assert!(crate::attendant::meta::server::Config::load().is_ok());
+        }
     }
     let compressed = integration_context(&key);
     compressed.parts_mut().headers.insert(
@@ -1019,6 +1113,21 @@ async fn verify_attendant(
     portfolio.save_settings(a, contact).unwrap();
     let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
     let csrf = "b".repeat(64);
+    assert!(context(&login, &csrf)
+        .scope(crate::attendant::admin::integration_configuration())
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(crate::attendant::admin::save_configuration(
+            numamatsu_commercial_attendant::meta::IntegrationInput::default(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(crate::attendant::admin::generate_secret(csrf.clone()))
+        .await
+        .is_err());
     assert!(context(&login, &csrf)
         .scope(api::rotate_service(csrf.clone()))
         .await

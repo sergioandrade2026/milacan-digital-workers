@@ -63,18 +63,27 @@ pub(crate) mod server {
     }
     impl Config {
         pub fn load() -> Result<Self, ServerFnError> {
-            fn var(name: &str) -> Result<String, ServerFnError> {
-                std::env::var(name).ok().filter(|v|!v.trim().is_empty()).ok_or_else(||ServerFnError::new("A conexão oficial do WhatsApp ainda não foi configurada pela administração."))
+            use numamatsu_commercial_attendant::infrastructure::integration;
+            let repo = Repository::configured().map_err(ServerFnError::new)?;
+            let settings = repo
+                .integration_config()
+                .map_err(ServerFnError::new)?
+                .unwrap_or_else(integration::legacy);
+            if !settings.enabled {
+                return Err(ServerFnError::new(
+                    "A integração oficial está pausada pela administração.",
+                ));
             }
+            let settings = integration::validate(settings).map_err(ServerFnError::new)?;
             let c = Self {
-                app_id: var("META_APP_ID")?,
-                config_id: var("META_SIGNUP_CONFIG_ID")?,
-                version: std::env::var("META_GRAPH_VERSION").unwrap_or("v23.0".into()),
-                secret: var("META_APP_SECRET")?,
-                verify_token: var("META_VERIFY_TOKEN")?,
-                encryption_key: var("META_TOKEN_ENCRYPTION_KEY")?,
-                n8n_url: var("NUMAMATSU_N8N_WEBHOOK_URL")?,
-                n8n_key: var("NUMAMATSU_N8N_WEBHOOK_KEY")?,
+                app_id: settings.app_id,
+                config_id: settings.config_id,
+                version: settings.version,
+                secret: settings.app_secret,
+                verify_token: settings.verify_token,
+                encryption_key: repo.integration_master_key().map_err(ServerFnError::new)?,
+                n8n_url: settings.n8n_url,
+                n8n_key: settings.n8n_key,
             };
             let url = reqwest::Url::parse(&c.n8n_url)
                 .map_err(|_| ServerFnError::new("Endereço da integração inválido."))?;

@@ -111,4 +111,6 @@ contêiner da aplicação.
 
 ## WhatsApp oficial da Meta
 
-Consulte [o guia de preparação](../integrations/meta/README.md). As variáveis da Meta e do recebimento n8n ficam no `app.env` privado, carregado pelo Compose. Sem elas, a conexão fica indisponível na interface, sem impedir o restante da plataforma. O deploy não cria aplicativo Meta, não importa/ativa fluxo no n8n e não adiciona esses segredos automaticamente.
+Configure os campos em **Administração → Módulos → WhatsApp oficial e n8n**; consulte [o guia de preparação](../integrations/meta/README.md). Os segredos ficam cifrados no banco, e o app gera sua chave de proteção em `/data/core/private-integrations/meta-encryption.key`, no volume persistente. Preserve esse arquivo e inclua-o no backup privado; o deploy não o substitui. Em instalações que já utilizavam `META_TOKEN_ENCRYPTION_KEY`, preserve a variável existente até uma migração de chaves.
+
+Não é necessário editar `app.env` ou reiniciar para salvar os dados da integração. Sem configuração completa, o restante da plataforma continua funcionando. Criar/aprovar o aplicativo Meta e importar/ativar o fluxo n8n ainda são etapas externas; o deploy não as executa automaticamente.

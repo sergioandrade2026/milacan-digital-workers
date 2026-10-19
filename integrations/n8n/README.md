@@ -5,8 +5,8 @@ O n8n em `https://n8n.numamatsu.site` recebe eventos já validados pela platafor
 ## Preparar o fluxo
 
 1. Importe `atendente-comercial.json`. Ele vem desativado e sem segredos.
-2. No Webhook **Receber evento verificado**, escolha uma credencial Header Auth: nome `x-numamatsu-webhook-key`, valor igual a `NUMAMATSU_N8N_WEBHOOK_KEY` no servidor. Nunca retire essa autenticação.
-3. Ative o fluxo e configure sua URL de produção em `NUMAMATSU_N8N_WEBHOOK_URL`. Não use a URL de teste.
+2. No Webhook **Receber evento verificado**, escolha uma credencial Header Auth: nome `x-numamatsu-webhook-key`, valor igual ao campo **Chave de recebimento do n8n** no dashboard do administrador. Nunca retire essa autenticação.
+3. Ative o fluxo e cole sua URL de produção em **URL de produção do fluxo n8n** no dashboard. Não use a URL de teste.
 4. **Solicitar Contexto Service** já chama o endereço fixo abaixo com a credencial temporária recebida no evento. Não configure uma chave global neste nó e não procure IDs na mensagem.
 5. Use a saída desse nó como contexto do seu agente. A mensagem original está em `$('Receber evento verificado').first().json.body.message`. `event_id` permite impedir execuções duplicadas; `company_id` é informação do evento autenticado, não parâmetro para selecionar o catálogo.
 6. O nó final apenas confirma o recebimento do modelo. Antes de usar com consumidores, conecte seu agente/fluxo real e estabeleça persistência e idempotência por `event_id` antes de confirmar sucesso. O exemplo não envia respostas ao WhatsApp nem configura um agente de IA.
