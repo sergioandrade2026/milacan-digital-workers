@@ -188,14 +188,23 @@ impl r2d2::HandleError<postgres::Error> for ConnectionErrors {
 type Pooled = r2d2::PooledConnection<Manager>;
 static POOL: OnceLock<r2d2::Pool<Manager>> = OnceLock::new();
 pub struct Connection {
-    client: RefCell<Pooled>,
+    client: RefCell<Option<Pooled>>,
     lock_scope: String,
 }
-fn blocking<T>(operation: impl FnOnce() -> T) -> T {
-    if tokio::runtime::Handle::try_current().is_ok() {
-        tokio::task::block_in_place(operation)
-    } else {
-        operation()
+fn blocking<T: Send>(operation: impl FnOnce() -> T + Send) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(operation)
+        }
+        Ok(_) => {
+            // Dioxus SSR uses a current-thread runtime. A scoped worker allows
+            // the synchronous PostgreSQL driver to run its own runtime there.
+            std::thread::scope(|scope| match scope.spawn(operation).join() {
+                Ok(value) => value,
+                Err(panic) => std::panic::resume_unwind(panic),
+            })
+        }
+        Err(_) => operation(),
     }
 }
 fn pool() -> Result<&'static r2d2::Pool<Manager>> {
@@ -265,29 +274,33 @@ impl Connection {
             client.batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema}; SET search_path TO {schema}; SET statement_timeout TO '30s'; SET lock_timeout TO '15s';"))
         })?;
         Ok(Self {
-            client: RefCell::new(client),
+            client: RefCell::new(Some(client)),
             lock_scope: "core".into(),
         })
     }
     pub fn execute_batch(&self, sql: &str) -> Result<()> {
-        Ok(blocking(|| self.client.borrow_mut().batch_execute(sql))?)
+        let mut guard = self.client.borrow_mut();
+        let client: &mut Client = guard.as_mut().ok_or(Error::NoRows)?;
+        Ok(blocking(|| client.batch_execute(sql))?)
     }
     pub fn execute(&self, sql: &str, values: Vec<Value>) -> Result<usize> {
         self.with_params(sql, values, |client, statement, params| {
             client.execute(statement, params).map(|n| n as usize)
         })
     }
-    fn with_params<T>(
+    fn with_params<T: Send>(
         &self,
         sql: &str,
         values: Vec<Value>,
         f: impl FnOnce(
-            &mut Client,
-            &postgres::Statement,
-            &[&(dyn ToSql + Sync)],
-        ) -> std::result::Result<T, postgres::Error>,
+                &mut Client,
+                &postgres::Statement,
+                &[&(dyn ToSql + Sync)],
+            ) -> std::result::Result<T, postgres::Error>
+            + Send,
     ) -> Result<T> {
-        let mut client = self.client.borrow_mut();
+        let mut guard = self.client.borrow_mut();
+        let client: &mut Client = guard.as_mut().ok_or(Error::NoRows)?;
         let statement = blocking(|| client.prepare(sql))?;
         if values.len() != statement.params().len() {
             return Err(Error::Configuration("SQL parameter count mismatch".into()));
@@ -306,7 +319,7 @@ impl Connection {
             })
             .collect();
         let refs: Vec<&(dyn ToSql + Sync)> = boxed.iter().map(|v| v.as_ref()).collect();
-        Ok(blocking(|| f(&mut client, &statement, &refs))?)
+        Ok(blocking(|| f(client, &statement, &refs))?)
     }
     pub fn query_row<T>(
         &self,
@@ -340,6 +353,12 @@ impl Connection {
             connection: self,
             committed: false,
         })
+    }
+}
+impl Drop for Connection {
+    fn drop(&mut self) {
+        let client = self.client.get_mut().take();
+        blocking(|| drop(client));
     }
 }
 pub struct Statement<'a> {
@@ -408,4 +427,25 @@ pub fn test_connection(label: &str) -> Result<Connection> {
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
     Connection::in_schema(&schema)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn current_thread_ssr_can_query_transact_and_return_connections() {
+        let mut connection = test_connection("ssr").unwrap();
+        let tx = connection.transaction().unwrap();
+        tx.execute_batch("CREATE TABLE ssr_probe(value BIGINT NOT NULL)")
+            .unwrap();
+        tx.execute("INSERT INTO ssr_probe VALUES($1)", params![42i64])
+            .unwrap();
+        tx.commit().unwrap();
+        let value: i64 = connection
+            .query_row("SELECT value FROM ssr_probe", params![], |r| r.get(0))
+            .unwrap();
+        assert_eq!(value, 42);
+        drop(connection);
+    }
 }

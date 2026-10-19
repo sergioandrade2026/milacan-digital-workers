@@ -14,7 +14,9 @@ O deploy da plataforma não altera n8n nem o Proxy Manager.
 
 Pull requests só verificam o código; o deploy ocorre após um push/merge em `main`.
 Também há execução manual em **Run workflow**. Apenas uma implantação por branch
-executa por vez. A verificação de saúde precisa passar; caso falhe, o script
+executa por vez. Antes do envio, o runner inicia a imagem com um PostgreSQL
+temporário e verifica `/`, `/entrar` e `/cadastro`, incluindo a renderização SSR
+real do Dioxus. A verificação de saúde na EC2 também precisa passar; caso falhe, o script
 restaura a imagem anterior. Migrações devem ser aditivas e compatíveis com a
 versão anterior: o rollback da imagem não desfaz alterações no banco.
 
@@ -90,3 +92,6 @@ cargo check -p numamatsu-platform --no-default-features --features web --target 
 As mutações usam locks transacionais separados para core e Portfólio, mantendo
 quotas e unicidade sob concorrência. Não combine código que mantenha um lock do
 Portfólio e depois tente adquirir o do core: a ordem é core → Portfólio.
+O cliente síncrono executa as operações em workers quando chamado pelo runtime
+de uma thread do SSR; não usar `block_in_place` nesse modo. Os testes incluem
+consultas, transações e liberação da conexão nesse contexto.

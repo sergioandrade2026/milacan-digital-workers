@@ -36,7 +36,7 @@ fn context(token: &str, csrf: &str) -> dioxus::fullstack::FullstackContext {
         .unwrap();
     dioxus::fullstack::FullstackContext::new(req.into_parts().0)
 }
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn http_customer_cannot_change_another_tenant_or_platform_configuration() {
     assert!(
         std::env::var("DATABASE_TEST_URL").is_ok(),

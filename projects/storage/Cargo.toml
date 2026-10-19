@@ -10,5 +10,5 @@ native-tls = "0.2"
 r2d2 = "0.8"
 r2d2_postgres = "0.18"
 sha2.workspace = true
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 

@@ -11,7 +11,10 @@ flock -w 600 9
 test -s "$root/app.env" || { echo 'Missing /opt/apps/numamatsu/app.env (DATABASE_URL)'; exit 1; }
 grep -q '^DATABASE_URL=postgres' "$root/app.env" || { echo 'DATABASE_URL not configured'; exit 1; }
 test -f "$package"
-previous=$(cat "$root/.env" 2>/dev/null || true)
+previous=""
+if [ -s "$root/deployed-revision" ] && [ -s "$root/.env" ]; then
+    previous=$(cat "$root/.env")
+fi
 cp "$(dirname "$0")/compose.yaml" "$root/compose.yaml"
 cd "$root"
 mkdir -p data/core data/portfolio
