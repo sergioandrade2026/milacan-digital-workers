@@ -19,6 +19,7 @@ pub fn Empty(title: String, description: String) -> Element {
 #[component]
 pub fn Icon(name: String, #[props(default = "size-5 shrink-0".into())] class: String) -> Element {
     let path = match name.as_str() {
+        "dashboard" => "M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z",
         "users" => "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
         "plans" => "M3 5h18v14H3z M3 10h18 M7 15h3",
         "modules" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",

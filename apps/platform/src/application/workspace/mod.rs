@@ -93,15 +93,18 @@ fn AuthorizedShell(session: Session) -> Element {
     let mut links = if admin {
         vec![
             (
+                Route::Admin {},
+                "Dashboard",
+                "dashboard",
+                matches!(route, Route::Admin {}),
+            ),
+            (
                 Route::AdminAccounts {},
                 "Clientes",
                 "users",
                 matches!(
                     route,
-                    Route::AdminAccounts {}
-                        | Route::AdminUsers {}
-                        | Route::AdminTypes {}
-                        | Route::Admin {}
+                    Route::AdminAccounts {} | Route::AdminUsers {} | Route::AdminTypes {}
                 ),
             ),
             (
@@ -159,7 +162,8 @@ fn AuthorizedShell(session: Session) -> Element {
         Route::AdminModules {} | Route::Modules {} => "Módulos",
         Route::AdminUsers {} => "Usuários",
         Route::AdminTypes {} => "Tipos de conta",
-        Route::Admin {} | Route::AdminAccounts {} => "Clientes",
+        Route::Admin {} => "Dashboard",
+        Route::AdminAccounts {} => "Clientes",
         Route::Portfolio {} | Route::PortfolioSettings {} => "Portfólio",
         _ => "Meu perfil",
     };

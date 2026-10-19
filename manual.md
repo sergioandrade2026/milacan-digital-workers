@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> manual reorganizado por página, com instruções simples para clientes e funcionários da administração.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> a administração agora tem a aba Dashboard para a visão geral e os atalhos de gestão.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -208,7 +208,11 @@ Só é possível conceder acessos que você tem autorização para administrar. 
 
 ## 10. Administração — uso dos funcionários autorizados
 
-Esta área é exclusiva dos administradores da plataforma. O menu apresenta **Clientes**, **Planos** e **Módulos**. Dentro de Clientes, há também **Usuários** e **Tipos de conta**.
+Esta área é exclusiva dos administradores da plataforma. O menu apresenta **Dashboard**, **Clientes**, **Planos** e **Módulos**. Dentro de Clientes, há também **Usuários** e **Tipos de conta**.
+
+### Dashboard
+
+É a página inicial da administração. Reúne os atalhos para **Clientes**, **Planos** e **Módulos**. Clique em **Abrir** no cartão desejado ou use as abas do menu. Para voltar à visão geral, clique em **Dashboard**. O subtítulo mostra a página atual.
 
 ### Primeiro acesso
 
