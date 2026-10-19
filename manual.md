@@ -2,168 +2,288 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> persistência migrada para PostgreSQL/Supabase e workflow de verificação e deploy por merge na main. As telas, permissões e fluxos de acesso permanecem os mesmos. Consulte o resultado da execução no GitHub Actions para confirmar a versão publicada.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> manual reorganizado por página, com instruções simples para clientes e funcionários da administração.</p>
 
-A Numamatsu organiza contas, acessos, planos e aplicações em uma plataforma única. A oferta disponível é o plano **Basic com Portfólio**, para cadastrar produtos e serviços e apresentar os itens escolhidos em uma página pública.
+Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
+## 1. Página inicial e acesso
 
+Acesse **https://numamatsu.site**.
 
-## 1. Começar
+- **Começar:** abre o formulário para criar uma conta.
+- **Entrar:** abre o acesso para quem já tem cadastro.
 
-Acesse `https://numamatsu.site` para ver a apresentação e a oferta disponível. Clique em **Começar** para criar uma conta ou **Entrar** para acessar uma conta existente. Na execução local, use o endereço informado pelo responsável pelo ambiente, normalmente `http://localhost:8080`.
+### Criar conta
 
-O ambiente publicado pode apresentar uma versão anterior enquanto uma atualização local aguarda validação e implantação.
+1. Clique em **Começar**.
+2. Informe seu nome, e-mail e o tipo de conta: individual ou organização.
+3. Preencha CPF ou CNPJ, telefone e endereço. Para organizações, informe também razão social e responsável.
+4. Crie uma senha de 8 a 16 caracteres, com uma letra maiúscula, um número e um símbolo, sem espaços.
+5. Clique em **Criar conta**.
 
-## 2. Criar sua conta
+Preencha todos os campos obrigatórios. Nome fantasia e complemento são opcionais. Não é possível repetir e-mail ou CPF/CNPJ já cadastrado.
 
-1. Abra **Começar** ou `/cadastro` e escolha cadastro individual ou organização.
-2. Informe seu nome completo, e-mail e senha. No cadastro individual, preencha o CPF; na organização, informe razão social, CNPJ e responsável.
-3. Preencha telefone e endereço: CEP, rua, número, bairro, cidade, estado e país. Somente nome fantasia e complemento são opcionais.
-4. Use uma senha de 8 a 16 caracteres, com pelo menos uma letra maiúscula, um número e um símbolo, sem espaços.
-5. Revise os dados e conclua o cadastro. E-mail e CPF/CNPJ já utilizados não podem ser cadastrados novamente.
+Se for solicitada confirmação de e-mail, abra o link recebido e clique em **Confirmar conta**. Se não receber as instruções, procure o atendimento da plataforma.
 
-O cadastro cria o usuário, sua conta e a assinatura Basic. O usuário que cria a conta é seu proprietário. Conforme a configuração do ambiente, o acesso pode ser imediato ou exigir confirmação de e-mail. A entrega externa de mensagens ainda depende de integração; procure o responsável se a confirmação estiver habilitada e você não receber o link.
+### Entrar
 
-CPF/CNPJ precisam ser válidos. Informe telefone com 10 a 15 dígitos, CEP com 8 dígitos e número do endereço somente com dígitos. Os formulários informam campos inválidos ou ausentes.
+Informe seu e-mail ou identificador de usuário e sua senha. O identificador pode ser consultado em **Meu perfil**.
 
-## 3. Entrar, recuperar acesso e sair
+### Recuperar acesso
 
-Em **Entrar**, informe e-mail ou identificador de usuário e senha. O identificador é gerado pela plataforma e pode ser consultado no perfil; ele não pode ser escolhido nem alterado.
+1. Na tela de entrada, clique em **Recuperar acesso**.
+2. Informe seu e-mail e clique em **Solicitar recuperação**.
+3. Ao receber o link, abra-o, informe a nova senha e clique em **Atualizar senha**.
+4. Entre novamente com a nova senha.
 
-Se esqueceu a senha, use **Recuperar acesso**, informe o e-mail cadastrado e siga o link de recuperação quando a entrega estiver disponível no ambiente. O link expira e só pode ser utilizado uma vez. A redefinição encerra as sessões anteriores. Se houver muitas tentativas de entrada, aguarde 15 minutos antes de tentar novamente.
+Se o link expirar ou já tiver sido usado, solicite outro. Se não receber as instruções, procure o atendimento. Após muitas tentativas de entrada, aguarde 15 minutos antes de tentar novamente.
 
-Use **Sair** para encerrar a sessão, especialmente em computadores compartilhados. Voltar pelo histórico do navegador não concede acesso às operações privadas após o encerramento.
+### Sair
 
-## 4. Navegação da conta
+Use o botão **Sair da conta**, identificado pelo ícone de saída no menu. Faça isso ao terminar o uso em um aparelho compartilhado.
 
-O painel do cliente apresenta **Meu perfil**, **Planos**, **Módulos** e as aplicações habilitadas. Um integrante pode ver menos opções conforme suas permissões. Uma pessoa pode participar de mais de uma conta; ao trocar de conta, confira os dados e as aplicações da conta ativa antes de editar.
+## 2. Menu da conta
 
-O painel de administração da plataforma é separado e acessível somente a administradores globais. Criar uma conta de organização não concede privilégios administrativos.
+Depois de entrar, use o menu para acessar **Meu perfil**, **Planos**, **Módulos** e **Portfólio**, quando habilitado. No celular, o menu aparece na parte superior; em telas maiores, na lateral.
 
-## 5. Meu perfil
+Algumas opções dependem do plano e das permissões do seu usuário. Se uma opção necessária não aparecer, consulte o responsável pela conta.
 
-Consulte e atualize os dados cadastrais, fiscais, telefone e endereço. Mantenha os campos obrigatórios preenchidos e salve as alterações. O plano vigente aparece nesta área.
+## 3. Meu perfil
 
-Para alterar os dados de acesso, informe a senha atual. Uma nova senha deve seguir a mesma política do cadastro. Após uma alteração de acesso concluída, a sessão atual permanece válida e as demais são encerradas. O identificador de usuário permanece o mesmo.
+Esta página reúne os dados da conta e seus dados de acesso.
 
-## 6. Planos
+| Área ou opção | Como usar |
+| --- | --- |
+| Identificação | Confira nome ou razão social, CPF/CNPJ, telefone e responsável, quando aplicável. |
+| Endereço | Atualize país, CEP, rua, número, complemento, bairro, cidade e estado. |
+| Salvar perfil | Grava as alterações nos dados da conta. |
+| Plano vigente | Mostra o plano da conta e seus limites. |
+| Contato e segurança | Permite atualizar seu nome, e-mail e senha. |
+| Identificador do usuário | Código que também pode ser usado para entrar. Não pode ser alterado. |
+| Salvar dados de acesso | Grava as alterações de acesso; exige a senha atual. |
 
-Consulte o plano disponível e seus limites antes de selecionar uma opção. A oferta pública atual é **Basic com Portfólio**. Cada conta mantém apenas uma assinatura vigente.
+Para trocar a senha, preencha a nova senha e sua confirmação. Para manter a senha, deixe esses campos vazios. Após alterar os dados de acesso, os outros aparelhos podem precisar entrar novamente.
 
-Se a contratação demonstrativa estiver habilitada, selecionar um plano aplica a mudança sem cobrança real. Se estiver desabilitada, solicite a alteração à administração. Pagamentos reais ainda não estão disponíveis. Para reduzir um plano, primeiro ajuste o uso de recursos aos limites da opção desejada.
+## 4. Planos
 
-## 7. Módulos
+Consulte o **plano atual**, os limites de integrantes e itens e os módulos incluídos em cada opção.
 
-Abra **Módulos** e ative o Portfólio pelo controle correspondente. A aplicação só pode ser ativada quando estiver disponível na plataforma, incluída no plano e permitida para seu usuário. A aplicação habilitada passa a aparecer na navegação; use a engrenagem para acessar suas configurações, quando apresentada.
+- **Plano atual:** identifica a assinatura que sua conta já utiliza.
+- **Aplicar plano de demonstração:** quando disponível, muda o plano sem cobrança real.
 
-Desativar um módulo remove seu acesso pela navegação e impede sua publicação. Os dados são preservados. Se a administração desativar o módulo globalmente, sua conta perde a ativação; após a liberação global, será necessário ativá-lo novamente.
+Cada conta utiliza um plano por vez. Para escolher um plano com limites menores, ajuste antes a quantidade de recursos utilizados. Se não conseguir mudar o plano, procure a administração.
 
-## 8. Portfólio: categorias e subcategorias
+O plano **Basic** inclui **Portfólio** e **Atendente Comercial**. Consulte os limites apresentados na tela. O Atendente Comercial ainda não possui funções de atendimento.
 
-1. Ative o Portfólio e abra sua área no painel.
-2. Acesse a gestão de categorias dentro do catálogo e crie uma categoria principal.
-3. Para organizar subdivisões, crie uma subcategoria vinculada à categoria principal.
-4. Ao editar ou excluir uma categoria, reorganize primeiro os itens e as subcategorias que dependem dela.
+## 5. Módulos
 
-Nomes duplicados no mesmo grupo não são aceitos. Uma subcategoria não pode pertencer a outra categoria diferente da selecionada no item. A plataforma impede vínculos inválidos e alterações que deixariam dependências inconsistentes.
+Módulos são as ferramentas disponíveis para sua conta.
 
-## 9. Portfólio: produtos e serviços
+| Opção ou situação | O que significa |
+| --- | --- |
+| Controle de ativação | Liga ou desliga o módulo para a conta. A mudança é salva ao acionar o controle. |
+| Disponível | O módulo pode ser ativado, conforme suas permissões. |
+| Requer outro plano | Seu plano não inclui o módulo. |
+| Indisponível na plataforma | A administração não liberou o módulo. |
+| Em breve | A ferramenta ainda não está disponível para uso. |
+| Engrenagem | Abre as configurações, quando disponíveis. |
 
-1. No catálogo, crie um item e selecione produto ou serviço.
-2. Informe nome, descrição e categoria principal; adicione pelo menos uma imagem.
-3. Se necessário, escolha uma subcategoria e informe SKU, cores, tipos, medidas ou outros atributos disponíveis.
-4. Preencha preço e estoque somente se desejar. Serviços não exigem estoque. Deixar o preço vazio significa não informá-lo.
-5. Defina o estado ativo/inativo e se o item deve ser publicado; salve.
+**Portfólio:** ative-o para cadastrar produtos e serviços e montar sua apresentação pública. A engrenagem abre **Site e configurações**.
 
-Para atualizar um item, abra sua edição, faça as alterações e salve. O SKU, quando preenchido, deve ser único dentro da conta. Ao atingir o limite de itens do plano, reorganize o catálogo ou solicite uma opção adequada à administração.
+**Atendente Comercial:** pode ser habilitado ou desabilitado quando liberado para a conta, mas ainda não oferece uma tela de atendimento nem realiza ações comerciais.
 
-Excluir um item remove seu cadastro e as imagens associadas. Confira a seleção e a confirmação antes de excluir. Tornar um item inativo ou retirá-lo da publicação permite conservar o cadastro para uso posterior.
+Desativar o Portfólio mantém seus cadastros, mas impede o acesso às suas páginas públicas. Para voltar a usá-lo, ative-o novamente.
 
-## 10. Imagens
+## 6. Portfólio — Catálogo
 
-Envie arquivos PNG, JPEG ou WebP de até **5 MB** e **4096 × 4096 pixels** cada. A plataforma verifica o conteúdo do arquivo, além da extensão. Se houver erro, confira o formato, tamanho e dimensões e tente novamente.
+A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo** para localizar um item.
 
-Imagens pertencem à conta e ao item correspondente. Uma imagem de outra conta não pode ser utilizada. Arquivos salvos não ficam automaticamente públicos: a exibição depende da publicação e da disponibilidade da conta e do Portfólio.
+### Adicionar um produto ou serviço
 
-## 11. Configurar e publicar a página
+1. Crie uma categoria na aba **Categorias**, se ainda não tiver uma.
+2. Volte ao **Catálogo** e clique em **Adicionar item**.
+3. Preencha os campos abaixo.
+4. Clique em **Salvar item**.
 
-Nas configurações do Portfólio, escolha um endereço único, informe o texto da marca e preencha **Sobre** e **Contato**. Selecione o template **Executivo** ou **Minimalista** e uma paleta: **Grafite**, **Oceano** ou **Champagne**. Salve as configurações e confira a página em `/p/seu-endereco`.
+| Campo ou opção | Como preencher |
+| --- | --- |
+| Nome | Nome que o visitante verá. Obrigatório. |
+| Tipo | Escolha **Produto** ou **Serviço**. |
+| Categoria | Escolha o grupo principal. Obrigatório. |
+| Subcategoria | Escolha uma subdivisão, se necessário. |
+| Descrição | Explique o produto ou serviço. Obrigatória. |
+| Imagens | Adicione pelo menos uma foto. |
+| SKU | Código interno do item. Opcional; não repita o de outro item da conta. |
+| Cores | Informe as cores disponíveis, se necessário. |
+| Preço (R$) | Informe o preço ou deixe vazio para não informar. |
+| Unidades em estoque | Quantidade disponível. Aparece para produtos e é opcional. |
+| Tipos, medidas e outros atributos | Informe tamanhos, materiais, formatos ou outras características. |
+| Item ativo | Mantenha marcado para que o item possa aparecer no site. |
+| Exibir no site público | Marque para publicar o item. Ele também precisa estar ativo. |
 
-Somente itens ativos e selecionados para publicação aparecem para visitantes. Preço, estoque e SKU ficam ocultos inicialmente; habilite os campos desejados nas configurações. Mesmo habilitados, campos não preenchidos não são exibidos. Dados ocultos não são enviados na resposta pública.
+### Imagens
 
-Para retirar um item da página, desmarque sua publicação ou torne-o inativo e salve. A suspensão da conta ou indisponibilidade do módulo impede a publicação.
+Use arquivos **PNG, JPEG ou WebP**, com até **5 MB** e **4096 × 4096 pixels** por imagem. Aguarde o envio terminar antes de salvar. Use **Remover imagem** para retirar uma foto do item.
 
-O endereço `/p/seu-endereco` é uma página dentro do site da plataforma. Domínios próprios e um editor completo de páginas ainda não estão disponíveis; apontar DNS para esse caminho não cria um domínio personalizado.
+### Editar ou excluir
 
-## 12. Equipe e permissões
+- **Editar:** abre o cadastro para alterações. Finalize em **Salvar item**.
+- **Excluir:** solicita confirmação e remove o item e suas imagens. A exclusão não pode ser desfeita.
+- **Cancelar** ou **Fechar:** encerra a operação sem salvar as alterações do formulário.
 
-Quando o acesso de equipe estiver disponível para a conta e seu usuário tiver permissão de gestão, adicione integrantes já cadastrados e defina seus papéis e permissões. A inclusão respeita o limite de integrantes do plano. A assinatura Basic inicial permite um integrante.
+Para retirar um item do site e manter seu cadastro, desmarque **Exibir no site público** ou **Item ativo** e salve.
 
-O proprietário é responsável pela conta; outros papéis podem ter acesso de gestão, edição ou leitura. Permissões delegadas não podem ultrapassar as do responsável pela alteração. Mudanças de permissão e remoções podem encerrar sessões do integrante. Não é permitido remover o único proprietário por esse fluxo.
+## 7. Portfólio — Categorias
 
-## 13. Administração da plataforma
+Use esta aba para organizar o catálogo em grupos, como “Decoração” e “Consultorias”.
 
-Administradores utilizam o mesmo fluxo de entrada, com uma identidade provisionada separadamente pelo responsável técnico. O painel apresenta **Clientes → Planos → Módulos**.
+1. Informe o nome da categoria.
+2. Em **Categoria principal**, escolha **Nenhuma — categoria principal** para criar um grupo principal. Para criar uma subcategoria, escolha o grupo ao qual ela pertence.
+3. Clique em **Salvar categoria**.
+
+- **Editar:** carrega a categoria no formulário. Altere os dados e salve.
+- **Limpar:** limpa o formulário para iniciar outro cadastro.
+- **Excluir:** solicita confirmação da exclusão.
+
+Não repita nomes dentro do mesmo grupo. Antes de excluir uma categoria com itens ou subcategorias, reorganize esses cadastros.
+
+## 8. Portfólio — Site e configurações
+
+Configure a apresentação que seus visitantes verão.
+
+| Campo ou opção | Para que serve |
+| --- | --- |
+| Nome da marca | Nome exibido nas páginas do Portfólio. |
+| Endereço do Portfólio | Parte final do seu endereço público. Use letras minúsculas sem acentos, números e hífens, de 3 a 60 caracteres. O endereço deve estar disponível. |
+| Páginas do seu Portfólio | Mostra os endereços de Início, Sobre e Contato. |
+| Template | Escolha o modelo **Executivo** ou **Minimalista**. |
+| Paleta profissional | Escolha **Grafite**, **Oceano** ou **Champagne**. |
+| Sobre | Escreva a apresentação da sua empresa ou do seu trabalho. |
+| Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
+| Ocultar preços | Marcado: os preços não aparecem para visitantes. |
+| Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
+| Ocultar SKU | Marcado: os códigos internos não aparecem para visitantes. |
+| Salvar configurações | Grava as alterações. |
+| Abrir Portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
+
+Preço, estoque e SKU começam ocultos. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
+
+### Conferir e compartilhar o site
+
+Depois de salvar, clique em **Abrir Portfólio**. Confira as informações e copie o endereço do navegador para compartilhar.
+
+Por exemplo, ao escolher o endereço `minha-loja`, a página principal será **https://numamatsu.site/p/minha-loja**.
+
+Os dois templates têm as mesmas páginas:
+
+- **Início:** apresenta a marca e o catálogo. O visitante pode filtrar por categoria e abrir **Ver detalhes**.
+- **Sobre:** mostra o texto de apresentação preenchido nas configurações.
+- **Contato:** mostra as informações de contato preenchidas nas configurações.
+- **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre a página Contato.
+
+As páginas dos itens são criadas automaticamente quando eles são publicados. Todas usam a marca, o template e a paleta escolhidos. Não é necessário cadastrar cada página separadamente.
+
+Para aparecer no site, o item deve estar **ativo** e com **Exibir no site público** marcado. A conta e o Portfólio também precisam estar ativos.
+
+## 9. Equipe
+
+Quando essa área estiver disponível para seu acesso, use-a para gerenciar quem participa da conta.
+
+### Adicionar integrante
+
+1. Informe o **E-mail do integrante**, que já deve ter cadastro na plataforma.
+2. Escolha o **Papel**: Leitor, Editor ou Gestor.
+3. Clique em **Adicionar integrante**.
+
+A inclusão depende do limite de integrantes do plano.
+
+### Alterar acesso ou remover integrante
+
+- **Papel:** define o nível de participação do integrante.
+- **Permissões nesta conta:** permite escolher as atividades que ele pode realizar.
+- **Salvar permissões:** aplica as alterações.
+- **Remover integrante:** solicita confirmação para retirar o acesso à conta.
+
+Só é possível conceder acessos que você tem autorização para administrar. O único proprietário da conta não pode ser removido por essa opção. Após uma alteração, o integrante pode precisar entrar novamente.
+
+## 10. Administração — uso dos funcionários autorizados
+
+Esta área é exclusiva dos administradores da plataforma. O menu apresenta **Clientes**, **Planos** e **Módulos**. Dentro de Clientes, há também **Usuários** e **Tipos de conta**.
+
+### Primeiro acesso
+
+Entre com o acesso fornecido pelo responsável. Se aparecer **Defina sua senha de administrador**, preencha a nova senha e sua confirmação e clique em **Salvar senha e acessar painel**. Depois, use essa senha nos próximos acessos.
 
 ### Clientes
 
-Consulte contas individuais e organizações, seus dados, proprietários, situação e assinatura. Edite cadastros, atribua planos e suspenda ou reative contas/identidades conforme necessário. Os controles de tipos de cadastro e de acesso ficam nesta seção.
+Consulte as contas individuais e organizações e localize o cliente que deseja atualizar.
 
-Suspender uma conta impede seu uso e a publicação do Portfólio. Suspender uma identidade afeta seu acesso. A plataforma protege a existência de proprietário disponível e do último administrador ativo. Senhas existentes não podem ser consultadas.
+| Opção | Como usar |
+| --- | --- |
+| Editar dados do cliente | Altere os dados apresentados e clique em **Salvar cliente**. |
+| Plano | Escolha o plano desejado. |
+| Atribuir plano | Aplica o plano selecionado à conta, substituindo o anterior. Confira os limites antes de confirmar. |
+| Conta ativa | Marcado: a conta pode ser utilizada. Desmarcado: fica suspensa, inclusive seu Portfólio público. |
+| Salvar disponibilidade | Confirma a situação ativa ou suspensa da conta. |
+
+### Usuários
+
+Use **Buscar por nome ou e-mail** para localizar uma pessoa. Quando houver mais resultados, use **Anterior** e **Próxima**.
+
+- **Ativo:** permite ou bloqueia a entrada do usuário.
+- **E-mail confirmado:** informa se o e-mail foi confirmado. Altere após conferir a situação com o usuário.
+- **Salvar alterações:** aplica as mudanças.
+
+Bloquear uma pessoa é diferente de suspender a conta inteira. Não é possível consultar a senha de um usuário. A plataforma impede alterações que deixem uma conta sem proprietário disponível ou sem o último administrador ativo.
+
+### Tipos de conta
+
+Controle as opções de cadastro individual e de organização.
+
+- **Nome apresentado:** texto mostrado para o tipo de conta.
+- **Permitir novos cadastros:** libera ou impede novos cadastros desse tipo.
+- **Salvar tipo:** aplica as alterações.
 
 ### Planos
 
-Configure nome, disponibilidade, limites e módulos de um plano. Novos planos só podem incluir aplicações implementadas e disponíveis. Alterações de limites geram versões para preservar assinaturas anteriores até uma reatribuição; mudanças nos direitos de módulos têm efeito imediato. O Basic inicial deve permanecer disponível.
+Use **Criar plano** para adicionar uma oferta ou **Editar plano** para ajustar uma existente.
 
-Antes de atribuir um plano a uma conta, confira se os recursos utilizados cabem nos novos limites. Uma atribuição substitui a assinatura vigente; não cria duas assinaturas simultâneas.
+| Campo ou opção | Como usar |
+| --- | --- |
+| Identificador | Código curto do plano. Use letras minúsculas, números e hífens. Não pode ser alterado depois de criado. |
+| Nome | Nome apresentado aos clientes. |
+| Limites | Defina as quantidades permitidas de integrantes, itens e domínios. |
+| Módulos | Selecione as ferramentas incluídas no plano. |
+| Disponível para novas assinaturas | Define se o plano pode ser escolhido para novas assinaturas. |
+| Salvar versão | Grava as condições do plano. |
+
+Alterar os limites de um plano não muda automaticamente os limites das assinaturas anteriores. Para aplicar as novas condições a uma conta, atribua o plano novamente em **Clientes**. Alterações nos módulos incluídos têm efeito imediato. O plano Basic deve permanecer disponível.
 
 ### Módulos
 
-Controle a disponibilidade global. Desativar impede acesso e publicação e desliga ativações de clientes. Reativar libera a possibilidade de nova ativação, sem restaurá-la automaticamente. Remover retira o módulo dos planos e das ativações, preservando dados operacionais. As alterações são registradas para auditoria.
+Controle quais ferramentas a plataforma libera para os clientes, incluindo **Portfólio** e **Atendente Comercial**.
 
-## 14. Problemas comuns
+- **Controle de disponibilidade:** libera ou bloqueia o módulo para todas as contas.
+- **Remover:** solicita confirmação para retirar o módulo de todos os planos e desativá-lo nas contas. Os cadastros existentes são preservados.
 
-| Situação | Como proceder |
+Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Liberar o Atendente Comercial não acrescenta funções de atendimento: elas ainda não estão disponíveis.
+
+## 11. Dúvidas e problemas comuns
+
+| Situação | O que fazer |
 | --- | --- |
-| Cadastro recusado | Confira campos obrigatórios, documento válido, senha e duplicidade de e-mail/CPF/CNPJ. |
-| Sessão encerrada | Entre novamente; mudanças de senha, permissões ou situação da conta podem revogar acessos. |
-| Módulo indisponível | Confira plano, ativação e permissões; consulte a administração sobre bloqueio global. |
-| Limite atingido | Reduza recursos utilizados ou solicite ajuste do plano. |
-| Endereço público ocupado | Escolha outro endereço nas configurações. |
-| Item não aparece no site | Confira estado ativo, seleção para publicação, configurações e disponibilidade da conta/módulo. |
-| Campo comercial não aparece | Confira visibilidade de preço/estoque/SKU e se o campo foi preenchido. |
-| Imagem recusada | Use PNG/JPEG/WebP válido dentro dos limites de tamanho e dimensões. |
-| Falha ao salvar | Confira conexão e dados; se persistir, informe ao responsável a operação e o horário, sem enviar sua senha. |
+| Não consigo criar uma conta | Confira os campos obrigatórios, CPF/CNPJ, e-mail e regras da senha. |
+| Esqueci a senha | Use **Recuperar acesso** na tela de entrada. |
+| Meu acesso foi encerrado | Entre novamente. Se não conseguir, consulte o responsável pela conta. |
+| Um módulo não pode ser ativado | Confira se está incluído no plano e disponível para sua conta. |
+| Atingi um limite | Reduza a quantidade de recursos utilizados ou solicite outro plano. |
+| O endereço do Portfólio já está em uso | Escolha outro em **Site e configurações**. |
+| Um item não aparece no site | Confira **Item ativo**, **Exibir no site público** e se as alterações foram salvas. |
+| Preço, estoque ou SKU não aparecem | Confira se o campo está preenchido e se a opção **Ocultar** correspondente está desmarcada. |
+| Uma imagem foi recusada | Confira formato, tamanho e dimensões permitidos. |
+| Meu site não abre | Confira se a conta e o Portfólio estão ativos. Se necessário, procure a administração. |
+| Não consigo salvar | Confira os campos e sua conexão. Se continuar, procure o atendimento. |
 
-## 15. Dados e suporte
-
-Os dados de cada conta são separados por autorização no servidor. Não compartilhe senhas ou links de recuperação. As mensagens de confirmação e recuperação dependem da configuração de entrega do ambiente.
-
-A aplicação utiliza PostgreSQL hospedado no Supabase para identidade, contas e Portfólio. As imagens permanecem em armazenamento persistente na EC2. Backups devem incluir o banco PostgreSQL e essas imagens. O responsável técnico encontra instruções de migração e deploy em `deploy/README.md`.
-
-Para solicitar ajuda, descreva a tela, a operação, a mensagem apresentada e o horário aproximado. Não envie credenciais no relato.
+Ao pedir ajuda, informe a página, o que tentou fazer e a mensagem apresentada. Se possível, envie uma captura da tela sem dados sensíveis. Nunca envie sua senha ou links de recuperação.
 
 </div>
-
-## Primeiro acesso do administrador
-
-Em uma instalação sem administrador, entre com usuário `admin` e senha `admin`.
-O sistema solicita uma senha própria antes de liberar o painel. Use de 8 a 16
-caracteres, com uma letra maiúscula, um número e um símbolo. Após salvar, continue
-usando o usuário `admin` com a nova senha. Deploys não redefinem essa senha nem
-alteram administradores já cadastrados.
-
-## Páginas dos templates do Portfólio
-
-Os templates Executivo e Minimalista usam o endereço principal `/p/seu-negocio`
-e páginas próprias em `/p/seu-negocio/sobre` e `/p/seu-negocio/contato`. Os textos
-dessas páginas são editados nos campos Sobre e Contato das configurações do
-Portfólio. A marca, o template e a paleta escolhidos são compartilhados por todas
-as páginas.
-
-Cada item publicado tem uma página de detalhes: `/p/seu-negocio/produtos/ID`
-ou `/p/seu-negocio/servicos/ID`. O identificador permanece estável se o nome do
-item mudar. O catálogo leva aos detalhes, que incluem descrição completa, galeria
-de imagens e um link para a página de contato. Preço, estoque e SKU só aparecem
-quando sua exibição é habilitada nas configurações. Itens privados, inativos ou
-portfólios desativados não são acessíveis por links diretos.
