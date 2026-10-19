@@ -191,7 +191,7 @@ fn PlanStatus() -> Element {
                 div {
                     p { class: "eyebrow", "SEU PLANO" }
                     h2 { "{sub.plan.name}" }
-                    p { "Até {sub.plan.max_items} itens · {sub.plan.max_members} integrantes" }
+                    p { "Até {sub.plan.max_items} produtos e serviços" }
                 }
                 Link {
                     to: crate::application::Route::Plans {

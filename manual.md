@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> Atendente Comercial disponível para configurar o atendimento, controlar informações do catálogo e gerenciar a conexão com o n8n.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> planos simplificados, contato por WhatsApp no Portfólio e catálogo autorizado para o atendente.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -66,7 +66,7 @@ Para trocar a senha, preencha a nova senha e sua confirmação. Para manter a se
 
 ## 4. Planos
 
-Consulte o **plano atual**, os limites de integrantes e itens e os módulos incluídos em cada opção.
+Consulte seu **plano atual**, a quantidade de produtos e serviços permitida e os recursos incluídos, como Portfólio e Atendente Comercial.
 
 - **Plano atual:** identifica a assinatura que sua conta já utiliza.
 - **Aplicar plano de demonstração:** quando disponível, muda o plano sem cobrança real.
@@ -162,7 +162,7 @@ Configure a apresentação que seus visitantes verão.
 | Paleta profissional | Escolha **Grafite**, **Oceano** ou **Champagne**. |
 | Sobre | Escreva a apresentação da sua empresa ou do seu trabalho. |
 | Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
-| WhatsApp para produtos e serviços | Informe código do país, DDD e número, como 5511999999999. O botão Entrar em contato abre esse WhatsApp. Sem número, ele abre a página Contato. |
+| WhatsApp de contato | Informe código do país, DDD e número, como 5511999999999. O número aparece na página Contato. Nela, o botão abre uma conversa com pedido geral de informações. Nos itens, a mensagem inclui nome e ID. |
 | Ocultar preços | Marcado: os preços não aparecem para visitantes. |
 | Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
 | Salvar configurações | Grava as alterações. |
@@ -180,7 +180,7 @@ Os dois templates têm as mesmas páginas:
 
 - **Início:** apresenta a marca e o catálogo. Cada categoria principal reúne seus itens e os de suas subcategorias em uma lista horizontal. Deslize a lista para os lados para ver mais itens e clique em **Ver detalhes** para abrir um deles. Categorias sem itens publicados não aparecem.
 - **Sobre:** mostra o texto de apresentação preenchido nas configurações.
-- **Contato:** mostra as informações de contato preenchidas nas configurações.
+- **Contato:** mostra as informações da empresa e o WhatsApp cadastrado, com um botão para solicitar informações.
 - **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre o WhatsApp configurado com a mensagem “Olá! Gostaria de tirar dúvidas sobre” seguida do nome do produto ou serviço e de “(ID: código do item)”. A mensagem fica pronta para o visitante enviar. Se não houver WhatsApp configurado, abre a página Contato.
 
 As páginas dos itens são criadas automaticamente quando eles são publicados. Todas usam a marca, o template e a paleta escolhidos. O rodapé apresenta apenas o copyright com o nome do Portfólio, centralizado e com fundo da paleta selecionada. Não é necessário cadastrar cada página separadamente.
@@ -258,7 +258,7 @@ Use **Criar plano** para adicionar uma oferta ou **Editar plano** para ajustar u
 | --- | --- |
 | Identificador | Código curto do plano. Use letras minúsculas, números e hífens. Não pode ser alterado depois de criado. |
 | Nome | Nome apresentado aos clientes. |
-| Limites | Defina as quantidades permitidas de integrantes, itens e domínios. |
+| Limites | Defina as quantidades permitidas de integrantes e itens. |
 | Módulos | Selecione as ferramentas incluídas no plano. |
 | Disponível para novas assinaturas | Define se o plano pode ser escolhido para novas assinaturas. |
 | Salvar versão | Grava as condições do plano. |
@@ -282,10 +282,10 @@ O Atendente Comercial permite consultar produtos e serviços pelo WhatsApp, por 
 
 1. Em **Módulos**, ative **Portfólio** e **Atendente Comercial**.
 2. Abra **Atendente Comercial** no menu ou pela engrenagem.
-3. Informe o nome do atendente e o WhatsApp com código do país e DDD.
+3. Cadastre o WhatsApp da empresa em **Portfólio → Site e configurações → WhatsApp de contato**.
 4. Escolha as categorias e informações permitidas.
 5. Marque **Atendimento ativo** e clique em **Salvar configurações**.
-6. Em **Conexão com n8n**, gere uma chave e configure a conexão seguindo **Como conectar**.
+6. Abra **Integração com n8n**, gere uma chave e siga **Como conectar**.
 
 A plataforma não conecta o WhatsApp automaticamente. O n8n precisa receber as mensagens e enviar as respostas pelo número da empresa.
 
@@ -294,8 +294,6 @@ A plataforma não conecta o WhatsApp automaticamente. O n8n precisa receber as m
 | Opção | Como usar |
 | --- | --- |
 | Atendimento ativo | Permite consultas. Desmarque e salve para pausar imediatamente. |
-| Nome do atendente | Nome de apresentação da conexão de atendimento. |
-| WhatsApp atendido | Número da empresa conectado ao fluxo do n8n. |
 | Todas as categorias principais | Libera todos os grupos do catálogo publicado. |
 | Categorias selecionadas | Desmarque a opção anterior para escolher grupos específicos. Sem seleção, nenhum item é liberado. |
 | Descrição | Permite usar o texto de descrição dos itens. |
@@ -306,11 +304,11 @@ A plataforma não conecta o WhatsApp automaticamente. O n8n precisa receber as m
 
 Nome, ID e tipo identificam os itens. Somente itens ativos e publicados podem ser consultados; as subcategorias acompanham sua categoria principal.
 
-Uma informação bloqueada não é fornecida. A resposta será **“Essa informação não está disponível neste atendimento.”**, sem encaminhamento. Se houver vários itens possíveis, o atendente pede que a pessoa informe o ID desejado. Se não encontrar o item, solicita nome ou ID.
+O n8n recebe o catálogo completo autorizado para usar como contexto do atendente. Informações bloqueadas não são enviadas, e não há encaminhamento para outras pessoas. Alterações nas permissões passam a valer na próxima consulta.
 
 Mantenha as descrições e características coerentes com as permissões: se não deseja informar preços, não escreva preços dentro desses textos. Você também pode desativar o uso dessas informações.
 
-### Chave de conexão
+### Integração com n8n
 
 - **Gerar / substituir chave:** cria uma chave para sua conta e invalida a anterior. Copie a nova chave na hora e guarde-a nas credenciais do n8n. Ela não será exibida novamente.
 - **Revogar chave:** bloqueia o acesso da conexão que utilizava aquela chave.
@@ -321,7 +319,7 @@ Não compartilhe a chave em conversas com clientes. Ela permite consultar apenas
 
 ### Histórico recente
 
-Mostra consultas, bloqueios e alterações dos últimos 7 dias. Não apresenta o texto das mensagens, senhas, chaves ou valores comerciais. Para mudar as configurações e gerenciar a conexão, é necessário ter permissão para gerenciar os módulos da conta.
+Abra esta opção para consultar os registros. Mostra consultas, bloqueios e alterações dos últimos 7 dias. Não apresenta o texto das mensagens, senhas, chaves ou valores comerciais. Para mudar as configurações e gerenciar a conexão, é necessário ter permissão para gerenciar os módulos da conta.
 
 Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos estão ativos e se a chave ainda é válida. Muitas consultas seguidas podem exigir uma espera de um minuto.
 

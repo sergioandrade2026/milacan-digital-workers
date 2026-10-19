@@ -13,10 +13,11 @@ numamatsu-wms.workspace = true
 numamatsu-commercial-attendant.workspace = true
 rpassword = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 [features]
 default = []
 web = ["dioxus/web"]
-server = ["dioxus/server", "numamatsu-core/server", "numamatsu-portfolio/server", "numamatsu-commercial-attendant/server", "dep:rpassword", "dep:http"]
+server = ["dioxus/server", "numamatsu-core/server", "numamatsu-portfolio/server", "numamatsu-commercial-attendant/server", "dep:rpassword", "dep:http", "dep:serde_json"]
 [dev-dependencies]
 tokio.workspace = true
 dioxus-ssr = "=0.7.10"

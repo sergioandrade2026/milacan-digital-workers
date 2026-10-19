@@ -33,10 +33,17 @@ impl Default for Settings {
 }
 impl Settings {
     pub fn whatsapp_link(&self, item_name: &str, item_id: &str) -> Option<String> {
+        self.whatsapp_message(&format!(
+            "Olá! Gostaria de tirar dúvidas sobre {item_name} (ID: {item_id})"
+        ))
+    }
+    pub fn whatsapp_contact_link(&self) -> Option<String> {
+        self.whatsapp_message("Olá! Gostaria de obter mais informações.")
+    }
+    fn whatsapp_message(&self, message: &str) -> Option<String> {
         if self.whatsapp.is_empty() {
             return None;
         }
-        let message = format!("Olá! Gostaria de tirar dúvidas sobre {item_name} (ID: {item_id})");
         let encoded: String = message
             .bytes()
             .map(|byte| {
@@ -130,6 +137,10 @@ mod tests {
         assert!(Settings::default()
             .whatsapp_link("Serviço", "SERV-01")
             .is_none());
+        let generic = settings.whatsapp_contact_link().unwrap();
+        assert!(generic.starts_with("https://wa.me/5511999999999?text="));
+        assert!(!generic.contains("MESA-01"));
+        assert!(generic.contains("informa%C3%A7%C3%B5es"));
         for phone in [
             "123",
             "05511999999999",

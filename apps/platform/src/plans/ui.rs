@@ -38,7 +38,7 @@ pub fn Plans() -> Element {
             div { class: "card", style: "margin-bottom:1.5rem",
                 p { class: "eyebrow", "SUA ASSINATURA VIGENTE" }
                 h2 { "{p.name}" }
-                p { "{p.max_members} integrantes · {p.max_items} itens · {p.max_domains} domínios" }
+                p { "Até {p.max_items} produtos e serviços" }
             }
         }
         numamatsu_ui::Notice {
@@ -65,11 +65,10 @@ pub fn Plans() -> Element {
                                 },
                             ),
                             h2 { "{p.name}" }
-                            p { "{p.max_members} integrantes" }
-                            p { "{p.max_items} itens · {p.max_domains} domínios" }
+                            p { "Até {p.max_items} produtos e serviços" }
                             small {
-                                "Módulos previstos: "
-                                {p.modules.join(", ")}
+                                "Incluído no plano: "
+                                {p.modules.iter().map(|key| match key.as_str() { "portfolio" => "Portfólio", "commercial-attendant" => "Atendente Comercial", "wms" => "Gestão de estoque", _ => "Módulo adicional" }).collect::<Vec<_>>().join(", ")}
                             }
                             button {
                                 class: "button primary full",

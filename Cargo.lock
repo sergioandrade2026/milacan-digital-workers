@@ -2562,6 +2562,7 @@ dependencies = [
 name = "numamatsu-commercial-attendant"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "numamatsu-contracts",
  "numamatsu-portfolio",
  "numamatsu-storage",
@@ -2606,6 +2607,7 @@ dependencies = [
  "numamatsu-wms",
  "rpassword",
  "serde",
+ "serde_json",
  "tokio",
 ]
 

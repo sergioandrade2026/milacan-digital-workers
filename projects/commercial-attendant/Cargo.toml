@@ -10,6 +10,7 @@ numamatsu-portfolio.workspace = true
 numamatsu-storage = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
+flate2 = { version = "1", optional = true }
 [features]
 default = []
-server = ["dep:numamatsu-storage", "dep:sha2", "dep:rand", "numamatsu-portfolio/server"]
+server = ["dep:numamatsu-storage", "dep:sha2", "dep:rand", "dep:flate2", "numamatsu-portfolio/server"]

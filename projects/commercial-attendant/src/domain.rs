@@ -52,7 +52,10 @@ impl Settings {
             return Err("WhatsApp inválido.".into());
         }
         if self.enabled && self.whatsapp.is_empty() {
-            return Err("Informe o WhatsApp atendido antes de iniciar.".into());
+            return Err(
+                "Cadastre o WhatsApp de contato nas configurações do Portfólio antes de iniciar."
+                    .into(),
+            );
         }
         if self.categories.len() > 200 {
             return Err("Selecione até 200 categorias.".into());
@@ -315,4 +318,35 @@ pub struct Status {
     pub price: bool,
     pub stock: bool,
     pub instructions: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Context {
+    pub version: u32,
+    pub business: String,
+    pub instructions: String,
+    pub categories: Vec<Category>,
+    pub items: Vec<CatalogItem>,
+}
+pub fn build_context(
+    settings: &Settings,
+    portfolio: &PortfolioSettings,
+    items: &[Item],
+    categories: &[numamatsu_portfolio::catalog::domain::Category],
+) -> Context {
+    let items: Vec<_> = items
+        .iter()
+        .filter_map(|item| settings.project(portfolio, item))
+        .collect();
+    let category_ids: std::collections::HashSet<_> =
+        items.iter().map(|item| item.category_id.as_str()).collect();
+    let categories = categories
+        .iter()
+        .filter(|category| category_ids.contains(category.id.as_str()))
+        .map(|category| Category {
+            id: category.id.clone(),
+            name: category.name.clone(),
+        })
+        .collect();
+    Context { version: 1, business: portfolio.logo.clone(), instructions: "Use apenas este catálogo autorizado. Informações ausentes estão bloqueadas ou não foram informadas: não invente, não infira estoque ou preços e não encaminhe para terceiros. Consulte novamente antes de responder; não reutilize um contexto antigo.".into(), categories, items }
 }

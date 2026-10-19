@@ -33,10 +33,11 @@ pub async fn overview() -> Result<Overview, ServerFnError> {
     r.overview(&a).map_err(ServerFnError::new)
 }
 #[server]
-pub async fn save(settings: Settings, csrf: String) -> Result<(), ServerFnError> {
+pub async fn save(mut settings: Settings, csrf: String) -> Result<(), ServerFnError> {
     let (a, mut r) = management(Some(&csrf), true)?;
     let p = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
+    settings.whatsapp = p.settings(&a).map_err(ServerFnError::new)?.whatsapp;
     let categories = p.categories(&a).map_err(ServerFnError::new)?;
     if settings.categories.iter().any(|id| {
         !categories
@@ -117,7 +118,7 @@ fn integration(operation: &str) -> Result<Integration, ServerFnError> {
     })?;
     let db =
         numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
-    let settings = repo.settings(&account).map_err(ServerFnError::new)?;
+    let mut settings = repo.settings(&account).map_err(ServerFnError::new)?;
     if !settings.enabled
         || ["portfolio", "commercial-attendant"]
             .iter()
@@ -133,6 +134,7 @@ fn integration(operation: &str) -> Result<Integration, ServerFnError> {
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
+    settings.whatsapp = portfolio.whatsapp.clone();
     let items = catalog.items(&account).map_err(ServerFnError::new)?;
     Ok(Integration {
         account,
@@ -230,4 +232,72 @@ pub async fn media(
         .record(&i.account, "image", "ok")
         .map_err(ServerFnError::new)?;
     Ok(photo)
+}
+
+/// Full authorized context. HTTP content negotiation handles gzip transparently in n8n.
+#[cfg(feature = "server")]
+#[post("/api/v1/attendant/context")]
+pub async fn context_bundle() -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    use dioxus::server::axum::{body::Body, response::Response};
+    let result = (|| -> Result<(Vec<u8>, bool), ServerFnError> {
+        let request = crate::transport::security::context()?;
+        let accept = request
+            .parts_mut()
+            .headers
+            .get(http::header::ACCEPT_ENCODING)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_owned();
+        let integration = integration("context")?;
+        let categories = integration
+            .catalog
+            .categories(&integration.account)
+            .map_err(ServerFnError::new)?;
+        let context = numamatsu_commercial_attendant::domain::build_context(
+            &integration.settings,
+            &integration.portfolio,
+            &integration.items,
+            &categories,
+        );
+        let gzip = numamatsu_commercial_attendant::infrastructure::context::accepts_gzip(&accept);
+        let bytes = numamatsu_commercial_attendant::infrastructure::context::encode(&context, gzip)
+            .map_err(ServerFnError::new)?;
+        integration
+            .repo
+            .record(&integration.account, "context", "ok")
+            .map_err(ServerFnError::new)?;
+        Ok((bytes, gzip))
+    })();
+    let (status, bytes, gzip) = match result {
+        Ok((bytes, gzip)) => (http::StatusCode::OK, bytes, gzip),
+        Err(error) => {
+            let code = if let ServerFnError::ServerError { code, .. } = &error {
+                *code
+            } else {
+                500
+            };
+            let bytes = serde_json::to_vec(&serde_json::json!({"error":"Catálogo indisponível."}))
+                .unwrap_or_default();
+            (
+                http::StatusCode::from_u16(code).unwrap_or(http::StatusCode::INTERNAL_SERVER_ERROR),
+                bytes,
+                false,
+            )
+        }
+    };
+    let mut builder = Response::builder()
+        .status(status)
+        .header(
+            http::header::CONTENT_TYPE,
+            "application/json; charset=utf-8",
+        )
+        .header(http::header::CACHE_CONTROL, "no-store")
+        .header(http::header::VARY, "Accept-Encoding")
+        .header(http::header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    if gzip {
+        builder = builder.header(http::header::CONTENT_ENCODING, "gzip");
+    }
+    Ok(builder
+        .body(Body::from(bytes))
+        .expect("static response headers are valid"))
 }

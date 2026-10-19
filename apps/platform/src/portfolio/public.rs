@@ -215,9 +215,18 @@ fn PortfolioInformation(slug: String, page: String) -> Element {
                         article { class: "site-panel max-w-3xl",
                             h2 { class: "site-title mb-5 text-xl text-portfolio-ink", if about { "Nossa história" } else { "Informações de contato" } }
                             if content.trim().is_empty() {
-                                p { class: "m-0 text-sm leading-7 text-portfolio-ink/65", if about { "As informações sobre nosso trabalho serão publicadas em breve." } else { "Os canais de contato serão publicados em breve." } }
+                                p { class: "m-0 text-sm leading-7 text-portfolio-ink/65", if about { "As informações sobre nosso trabalho serão publicadas em breve." } else if settings.whatsapp.is_empty() { "Os canais de contato serão publicados em breve." } else { "Use o WhatsApp abaixo para falar com a nossa empresa." } }
                             } else {
                                 p { class: "m-0 text-base leading-8 whitespace-pre-line break-words text-portfolio-ink/80", "{content}" }
+                            }
+                        }
+                        if !about {
+                            if let Some(url) = settings.whatsapp_contact_link() {
+                                div { class: "site-panel mt-5 max-w-3xl",
+                                    h2 { class: "site-title mb-2 text-xl text-portfolio-ink", "WhatsApp" }
+                                    p { class: "mb-4 text-base text-portfolio-ink/80", "+{settings.whatsapp}" }
+                                    a { href: url, class: "site-action", "Entrar em contato" }
+                                }
                             }
                         }
                         div { class: "mt-8 flex flex-wrap gap-3",

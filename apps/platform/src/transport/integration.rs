@@ -571,6 +571,40 @@ async fn verify_attendant(
             .unwrap(),
         "no-store"
     );
+    let response = integration_context(&key)
+        .scope(api::context_bundle())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), http::StatusCode::OK);
+    assert_eq!(response.headers().get("cache-control").unwrap(), "no-store");
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+        .await
+        .unwrap();
+    let full: Context = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(full.items.len(), 2);
+    assert!(full
+        .items
+        .iter()
+        .all(|item| item.price_cents.is_none() && item.stock.is_none()));
+    let compressed = integration_context(&key);
+    compressed.parts_mut().headers.insert(
+        http::header::ACCEPT_ENCODING,
+        http::HeaderValue::from_static("gzip"),
+    );
+    let response = compressed.scope(api::context_bundle()).await.unwrap();
+    assert_eq!(response.headers().get("content-encoding").unwrap(), "gzip");
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(&bytes[..2], &[31, 139]);
+    assert_eq!(
+        integration_context("invalid")
+            .scope(api::context_bundle())
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
     let foreign = integration_context(&other)
         .scope(api::catalog(Query::default()))
         .await
@@ -674,6 +708,14 @@ async fn verify_attendant(
         .scope(api::catalog(Query::default()))
         .await
         .is_err());
+    assert_eq!(
+        integration_context(&key)
+            .scope(api::context_bundle())
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::FORBIDDEN
+    );
     numamatsu_core::module_access::application::toggle(
         db,
         &sessions[0],
@@ -716,6 +758,9 @@ async fn verify_attendant(
         .await
         .is_err());
     numamatsu_core::administration::application::account_state(db, admin, a, true).unwrap();
+    let mut contact = portfolio.settings(a).unwrap();
+    contact.whatsapp = "5511999999999".into();
+    portfolio.save_settings(a, contact).unwrap();
     let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
     let csrf = "b".repeat(64);
     assert!(context(&login, &csrf)

@@ -423,7 +423,7 @@ pub fn AdminPlans() -> Element {
                         article { class: "card",
                             h2 { "{p.name}" }
                             p { "{p.max_members} integrantes" }
-                            p { "{p.max_items} itens · {p.max_domains} domínios" }
+                            p { "{p.max_items} itens" }
                             p {
                                 if p.enabled {
                                     "Disponível para novas assinaturas"
@@ -577,21 +577,7 @@ fn PlanForm(initial: PlanDraft, onclose: EventHandler<()>, onsaved: EventHandler
                                 },
                             }
                         }
-                        label {
-                            "Domínios"
-                            input {
-                                r#type: "number",
-                                min: 0,
-                                max: 1000,
-                                required: true,
-                                value: p().max_domains,
-                                oninput: move |e| {
-                                    if let Ok(n) = e.value().parse() {
-                                        p.write().max_domains = n;
-                                    }
-                                },
-                            }
-                        }
+
                     }
                     label { class: "checkbox-label",
                         input {
@@ -602,7 +588,7 @@ fn PlanForm(initial: PlanDraft, onclose: EventHandler<()>, onsaved: EventHandler
                         "Disponível para novas assinaturas"
                     }
                     fieldset {
-                        legend { "Módulos previstos" }
+                        legend { "Módulos incluídos" }
                         if let Some(Ok(items)) = &*modules.read() {
                             for m in items.iter().filter(|m| m.globally_enabled) {
                                 {

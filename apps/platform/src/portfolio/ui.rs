@@ -813,7 +813,7 @@ fn SettingsForm(initial: Settings) -> Element {
                 }
             }
             label {
-                "WhatsApp para produtos e serviços"
+                "WhatsApp de contato"
                 input {
                     r#type: "tel",
                     maxlength: 40,
@@ -821,7 +821,7 @@ fn SettingsForm(initial: Settings) -> Element {
                     value: s().whatsapp,
                     oninput: move |e| s.write().whatsapp = e.value(),
                 }
-                small { "Informe o código do país, DDD e número. Exemplo: 5511999999999. O botão Entrar em contato abrirá uma conversa com o nome e o ID do item escolhido. Sem número, ele abre a página Contato." }
+                small { "Informe o código do país, DDD e número. Exemplo: 5511999999999. Aparece na página Contato e nos botões de WhatsApp dos produtos e serviços." }
             }
             fieldset {
                 legend { "Privacidade dos dados" }

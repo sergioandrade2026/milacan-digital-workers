@@ -1,3 +1,4 @@
+pub mod context;
 use crate::domain::{Event, Overview, Settings};
 use numamatsu_storage::{params, Connection, OptionalExtension};
 

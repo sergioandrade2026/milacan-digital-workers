@@ -53,7 +53,7 @@ fn Configuration(
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
     let mut secret = use_signal(String::new);
-    let example = r#"{"question":{"text":"Olá! Gostaria de tirar dúvidas sobre Mesa (ID: MESA-01)","id":"MESA-01","topic":"auto"}}"#;
+    let example = "{}";
     rsx! {
         div { class: "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]",
             form {
@@ -93,29 +93,14 @@ fn Configuration(
                     p { class: "mt-2 text-sm text-slate-500",
                         "Ao pausar, todas as consultas do n8n ficam bloqueadas. Os dois módulos, Portfólio e Atendente Comercial, precisam estar ativos."
                     }
-                    div { class: "form-grid",
-                        label {
-                            "Nome do atendente"
-                            input {
-                                required: true,
-                                maxlength: 80,
-                                value: settings().name,
-                                oninput: move |e| settings.write().name = e.value(),
-                            }
-                        }
-                        label {
-                            "WhatsApp atendido"
-                            input {
-                                r#type: "tel",
-                                maxlength: 40,
-                                placeholder: "5511999999999",
-                                value: settings().whatsapp,
-                                oninput: move |e| settings.write().whatsapp = e.value(),
-                            }
-                            small {
-                                "Código do país, DDD e número. Identifica a conexão que você deve usar no n8n."
-                            }
-                        }
+                    p { class: "mt-3 text-sm text-slate-500",
+                        "O número de WhatsApp é o contato cadastrado no Portfólio."
+                    }
+                    Link {
+                        to: crate::application::Route::PortfolioSettings {
+                        },
+                        class: "text-link",
+                        "Configurar contato do Portfólio"
                     }
                     h3 { class: "mt-5", "Catálogo permitido" }
                     label { class: "checkbox-label",
@@ -207,8 +192,10 @@ fn Configuration(
                 }
             }
             div { class: "min-w-0 space-y-5",
-                section { class: "card",
-                    h2 { "Conexão com n8n" }
+                details { class: "card", open: !secret().is_empty(),
+                    summary { class: "cursor-pointer text-base font-semibold text-slate-800",
+                        "Integração com n8n"
+                    }
                     p {
                         "A chave libera somente consultas desta conta. Guarde-a nas credenciais do n8n, nunca em mensagens do WhatsApp."
                     }
@@ -288,17 +275,17 @@ fn Configuration(
                                 "No n8n, configure uma requisição HTTP POST com autenticação Bearer usando sua chave."
                             }
                             li {
-                                "Use o endereço abaixo com corpo JSON. Envie a mensagem recebida e, se disponível, o ID do item."
+                                "Use o endereço abaixo para obter o catálogo completo autorizado. O n8n recebe o JSON e descompacta a resposta automaticamente."
                             }
                             li {
-                                "Use o campo message da resposta no WhatsApp. Não guarde o catálogo nem reutilize respostas antigas."
+                                "Use o JSON como contexto do seu atendente. Consulte novamente antes de responder; informações bloqueadas não aparecem no contexto."
                             }
                         }
                         label { class: "mt-3",
                             "Endereço"
                             input {
                                 readonly: true,
-                                value: "https://numamatsu.site/api/v1/attendant/answer",
+                                value: "https://numamatsu.site/api/v1/attendant/context",
                             }
                         }
                         label {
@@ -310,8 +297,10 @@ fn Configuration(
                         }
                     }
                 }
-                section { class: "card",
-                    h2 { "Histórico recente" }
+                details { class: "card",
+                    summary { class: "cursor-pointer text-base font-semibold text-slate-800",
+                        "Histórico recente"
+                    }
                     p {
                         "Consultas e alterações dos últimos 7 dias. Sem mensagens dos clientes nem valores comerciais."
                     }

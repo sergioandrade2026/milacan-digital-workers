@@ -1,17 +1,17 @@
 {
-  "name": "Numamatsu — Atendente Comercial",
+  "name": "Numamatsu — Contexto autorizado do catálogo",
   "active": false,
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "numamatsu-atendente",
+        "path": "numamatsu-contexto",
         "authentication": "headerAuth",
         "responseMode": "responseNode",
         "options": {}
       },
       "id": "receive",
-      "name": "Mensagem recebida",
+      "name": "Solicitar contexto",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -22,14 +22,14 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://numamatsu.site/api/v1/attendant/answer",
+        "url": "https://numamatsu.site/api/v1/attendant/context",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({question:{text:String($json.body.text ?? ''),id:String($json.body.id ?? ''),topic:'auto'}}) }}",
+        "jsonBody": "{}",
         "options": {
-          "timeout": 10000,
+          "timeout": 30000,
           "response": {
             "response": {
               "neverError": true
@@ -38,7 +38,7 @@
         }
       },
       "id": "query",
-      "name": "Consultar atendimento autorizado",
+      "name": "Obter catálogo autorizado",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -50,11 +50,11 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({message: $json.message ?? 'Não foi possível realizar a consulta agora.', status: $json.status ?? 'unavailable'}) }}",
+        "responseBody": "={{ JSON.stringify(Array.isArray($json.items) && $json.version === 1 ? $json : {error:'Catálogo indisponível.'}) }}",
         "options": {}
       },
       "id": "respond",
-      "name": "Responder sem encaminhamento",
+      "name": "Entregar contexto ao agente",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
@@ -64,22 +64,22 @@
     }
   ],
   "connections": {
-    "Mensagem recebida": {
+    "Solicitar contexto": {
       "main": [
         [
           {
-            "node": "Consultar atendimento autorizado",
+            "node": "Obter catálogo autorizado",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Consultar atendimento autorizado": {
+    "Obter catálogo autorizado": {
       "main": [
         [
           {
-            "node": "Responder sem encaminhamento",
+            "node": "Entregar contexto ao agente",
             "type": "main",
             "index": 0
           }
