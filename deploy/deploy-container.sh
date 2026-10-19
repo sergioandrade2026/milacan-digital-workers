@@ -17,8 +17,9 @@ if [ -s "$root/deployed-revision" ] && [ -s "$root/.env" ]; then
 fi
 cp "$(dirname "$0")/compose.yaml" "$root/compose.yaml"
 cd "$root"
-mkdir -p data/core data/portfolio
+sudo mkdir -p data/core data/portfolio
 sudo chown -R 10001:10001 data
+sudo chmod 700 data data/core data/portfolio
 docker load -i "$package"
 printf 'NUMAMATSU_IMAGE=numamatsu-platform:%s\n' "$revision" > .env.next
 mv .env.next .env
