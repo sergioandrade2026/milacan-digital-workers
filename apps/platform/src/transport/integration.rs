@@ -415,13 +415,13 @@ async fn verify_public_portfolio_pages(
     assert_eq!(catalog.len(), 2);
     assert!(catalog
         .iter()
-        .all(|i| i.price.is_none() && i.stock.is_none() && i.sku.is_empty()));
+        .all(|i| i.price.is_none() && i.stock.is_none() && !i.sku.is_empty()));
     for (id, kind) in [(&ids[0], "product"), (&ids[1], "service")] {
         let (_, item) = api::public_item("public-first".into(), id.clone(), kind.into())
             .await
             .unwrap();
         assert_eq!(item.kind, kind);
-        assert!(item.price.is_none() && item.stock.is_none() && item.sku.is_empty());
+        assert!(item.price.is_none() && item.stock.is_none() && !item.sku.is_empty());
     }
     for id in [&ids[2], &ids[3], &ids[4], "invalid-id"] {
         assert!(

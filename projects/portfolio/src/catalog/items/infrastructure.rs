@@ -16,7 +16,11 @@ impl Repository {
             .collect::<Result<Vec<_>, _>>()
             .map_err(error)?;
         rows.iter()
-            .map(|s| serde_json::from_str(s).map_err(error))
+            .map(|s| {
+                serde_json::from_str::<Item>(s)
+                    .map(Item::with_display_id)
+                    .map_err(error)
+            })
             .collect()
     }
     pub fn item(&self, account: &str, id: &str) -> Result<Item, String> {
@@ -33,7 +37,9 @@ impl Repository {
             .optional()
             .map_err(error)?
             .ok_or("Item indisponível.")?;
-        serde_json::from_str(&data).map_err(error)
+        serde_json::from_str::<Item>(&data)
+            .map(Item::with_display_id)
+            .map_err(error)
     }
 
     pub fn count(&self, account: &str) -> Result<i64, String> {
@@ -86,9 +92,9 @@ impl Repository {
             }
         }
         if !item.sku.is_empty() {
-            let duplicate:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM items WHERE account=$1 AND id<>$2 AND (data::jsonb->>'sku')=$3)",params![account,item.id,item.sku],|r|r.get(0)).map_err(error)?;
+            let duplicate:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM items WHERE account=$1 AND id<>$2 AND COALESCE(NULLIF(btrim(data::jsonb->>'sku'),''),id)=$3)",params![account,item.id,item.sku],|r|r.get(0)).map_err(error)?;
             if duplicate {
-                return Err("SKU já utilizado nesta conta.".into());
+                return Err("ID já utilizado nesta conta.".into());
             }
         }
         for image in &item.images {

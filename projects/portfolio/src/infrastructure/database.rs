@@ -164,6 +164,17 @@ mod tests {
         assert!(repo.item(&other, &stored[0].id).is_err());
         assert!(repo.item(&account, "invalid-id").is_err());
         assert_eq!(stored[0].images, vec![image_ids[0].clone()]);
+        repo.connection.execute(
+            "UPDATE items SET data=jsonb_set(data::jsonb,'{sku}','\"\"')::text WHERE account=$1 AND id=$2",
+            params![account, stored[0].id],
+        ).unwrap();
+        let legacy = repo.item(&account, &stored[0].id).unwrap();
+        assert_eq!(legacy.sku, legacy.id);
+        assert_eq!(repo.items(&account).unwrap()[0].sku, legacy.id);
+        assert!(repo
+            .save_item(&account, item(&image_ids[1], &legacy.id), 10)
+            .is_err());
+
         repo.connection
             .execute(
                 "UPDATE portfolio_migrations SET checksum='tampered'",

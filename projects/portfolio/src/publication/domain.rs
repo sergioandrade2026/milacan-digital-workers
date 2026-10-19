@@ -12,6 +12,7 @@ pub struct Settings {
     pub palette: String,
     pub hide_price: bool,
     pub hide_stock: bool,
+    // Retained for compatibility with saved settings; item IDs are always public.
     pub hide_sku: bool,
 }
 impl Default for Settings {
@@ -31,11 +32,11 @@ impl Default for Settings {
     }
 }
 impl Settings {
-    pub fn whatsapp_link(&self, item_name: &str) -> Option<String> {
+    pub fn whatsapp_link(&self, item_name: &str, item_id: &str) -> Option<String> {
         if self.whatsapp.is_empty() {
             return None;
         }
-        let message = format!("Olá! Gostaria de tirar dúvidas sobre {item_name}");
+        let message = format!("Olá! Gostaria de tirar dúvidas sobre {item_name} (ID: {item_id})");
         let encoded: String = message
             .bytes()
             .map(|byte| {
@@ -49,7 +50,7 @@ impl Settings {
         Some(format!("https://wa.me/{}?text={encoded}", self.whatsapp))
     }
 
-    /// Project only published items and fields that the account explicitly exposes.
+    /// Publish identity fields and only the commercial fields the account exposes.
     pub fn public_item(
         &self,
         mut item: crate::catalog::domain::Item,
@@ -63,9 +64,7 @@ impl Settings {
         if self.hide_stock {
             item.stock = None;
         }
-        if self.hide_sku {
-            item.sku.clear();
-        }
+        item = item.with_display_id();
         Some(item)
     }
 
@@ -127,8 +126,10 @@ mod tests {
         .validate()
         .unwrap();
         assert_eq!(settings.whatsapp, "5511999999999");
-        assert_eq!(settings.whatsapp_link("Mesa & café #1"), Some("https://wa.me/5511999999999?text=Ol%C3%A1%21%20Gostaria%20de%20tirar%20d%C3%BAvidas%20sobre%20Mesa%20%26%20caf%C3%A9%20%231".into()));
-        assert!(Settings::default().whatsapp_link("Serviço").is_none());
+        assert_eq!(settings.whatsapp_link("Mesa & café #1", "MESA-01"), Some("https://wa.me/5511999999999?text=Ol%C3%A1%21%20Gostaria%20de%20tirar%20d%C3%BAvidas%20sobre%20Mesa%20%26%20caf%C3%A9%20%231%20%28ID%3A%20MESA-01%29".into()));
+        assert!(Settings::default()
+            .whatsapp_link("Serviço", "SERV-01")
+            .is_none());
         for phone in [
             "123",
             "05511999999999",
@@ -162,7 +163,7 @@ mod tests {
         let public = settings.public_item(item.clone()).unwrap();
         assert_eq!(public.price, None);
         assert_eq!(public.stock, None);
-        assert!(public.sku.is_empty());
+        assert_eq!(public.sku, "PRIVATE-SKU");
         assert!(settings
             .public_item(Item {
                 active: false,
@@ -178,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn each_public_field_requires_its_own_explicit_visibility_setting() {
+    fn item_id_is_public_while_price_and_stock_require_explicit_visibility() {
         for mask in 0..8 {
             let settings = Settings {
                 hide_price: mask & 1 == 0,
@@ -206,7 +207,7 @@ mod tests {
                 public.stock,
                 if settings.hide_stock { None } else { Some(7) }
             );
-            assert_eq!(public.sku, if settings.hide_sku { "" } else { "SKU1" });
+            assert_eq!(public.sku, "SKU1");
         }
     }
 }

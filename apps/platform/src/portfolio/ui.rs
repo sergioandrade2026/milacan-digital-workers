@@ -302,6 +302,15 @@ fn ItemForm(
                         legend { "Dados principais" }
                         div { class: "form-grid",
                             label {
+                                "ID *"
+                                input {
+                                    required: true,
+                                    maxlength: 100,
+                                    value: item().sku,
+                                    oninput: move |e| item.write().sku = e.value(),
+                                }
+                            }
+                            label {
                                 "Nome *"
                                 input {
                                     required: true,
@@ -440,14 +449,6 @@ fn ItemForm(
                     fieldset { disabled: busy() || uploading(),
                         legend { "Informações opcionais" }
                         div { class: "form-grid",
-                            label {
-                                "SKU"
-                                input {
-                                    maxlength: 100,
-                                    value: item().sku,
-                                    oninput: move |e| item.write().sku = e.value(),
-                                }
-                            }
                             label {
                                 "Cores"
                                 input {
@@ -820,7 +821,7 @@ fn SettingsForm(initial: Settings) -> Element {
                     value: s().whatsapp,
                     oninput: move |e| s.write().whatsapp = e.value(),
                 }
-                small { "Informe o código do país, DDD e número. Exemplo: 5511999999999. O botão Entrar em contato abrirá uma conversa sobre o item escolhido. Sem número, ele abre a página Contato." }
+                small { "Informe o código do país, DDD e número. Exemplo: 5511999999999. O botão Entrar em contato abrirá uma conversa com o nome e o ID do item escolhido. Sem número, ele abre a página Contato." }
             }
             fieldset {
                 legend { "Privacidade dos dados" }
@@ -839,14 +840,6 @@ fn SettingsForm(initial: Settings) -> Element {
                         onchange: move |e| s.write().hide_stock = e.checked(),
                     }
                     "Ocultar estoque"
-                }
-                label { class: "checkbox-label",
-                    input {
-                        r#type: "checkbox",
-                        checked: s().hide_sku,
-                        onchange: move |e| s.write().hide_sku = e.checked(),
-                    }
-                    "Ocultar SKU"
                 }
             }
             numamatsu_ui::Notice {

@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o rodapé do Portfólio tem copyright centralizado e fundo da paleta escolhida. Imagens de produtos e serviços são opcionais.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> ID substitui SKU e é obrigatório em produtos e serviços. O WhatsApp informa o nome e o ID do item.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -113,7 +113,7 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Subcategoria | Escolha uma subdivisão, se necessário. |
 | Descrição | Explique o produto ou serviço. Obrigatória. |
 | Imagens | Adicione fotos, se desejar. Opcional. |
-| SKU | Código interno do item. Opcional; não repita o de outro item da conta. |
+| ID | Código que identifica o produto ou serviço. Obrigatório; não repita o de outro item da conta. |
 | Cores | Informe as cores disponíveis, se necessário. |
 | Preço (R$) | Informe o preço ou deixe vazio para não informar. |
 | Unidades em estoque | Quantidade disponível. Aparece para produtos e é opcional. |
@@ -121,7 +121,7 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Item ativo | Mantenha marcado para que o item possa aparecer no site. |
 | Exibir no site público | Marque para publicar o item. Ele também precisa estar ativo. |
 
-Somente **Nome**, **Tipo**, **Descrição** e **Categoria** são obrigatórios. É possível salvar e publicar um produto ou serviço sem foto.
+Somente **ID**, **Nome**, **Tipo**, **Descrição** e **Categoria** são obrigatórios. Códigos cadastrados anteriormente como SKU são preservados. Itens antigos sem código usam seu identificador existente como ID inicial, que pode ser alterado na edição. É possível salvar e publicar um produto ou serviço sem foto.
 
 ### Imagens
 
@@ -165,11 +165,10 @@ Configure a apresentação que seus visitantes verão.
 | WhatsApp para produtos e serviços | Informe código do país, DDD e número, como 5511999999999. O botão Entrar em contato abre esse WhatsApp. Sem número, ele abre a página Contato. |
 | Ocultar preços | Marcado: os preços não aparecem para visitantes. |
 | Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
-| Ocultar SKU | Marcado: os códigos internos não aparecem para visitantes. |
 | Salvar configurações | Grava as alterações. |
 | Abrir Portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
 
-Preço, estoque e SKU começam ocultos. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
+Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
 
 ### Conferir e compartilhar o site
 
@@ -182,7 +181,7 @@ Os dois templates têm as mesmas páginas:
 - **Início:** apresenta a marca e o catálogo. Cada categoria principal reúne seus itens e os de suas subcategorias em uma lista horizontal. Deslize a lista para os lados para ver mais itens e clique em **Ver detalhes** para abrir um deles. Categorias sem itens publicados não aparecem.
 - **Sobre:** mostra o texto de apresentação preenchido nas configurações.
 - **Contato:** mostra as informações de contato preenchidas nas configurações.
-- **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre o WhatsApp configurado com a mensagem “Olá! Gostaria de tirar dúvidas sobre” seguida do nome do produto ou serviço. A mensagem fica pronta para o visitante enviar. Se não houver WhatsApp configurado, abre a página Contato.
+- **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre o WhatsApp configurado com a mensagem “Olá! Gostaria de tirar dúvidas sobre” seguida do nome do produto ou serviço e de “(ID: código do item)”. A mensagem fica pronta para o visitante enviar. Se não houver WhatsApp configurado, abre a página Contato.
 
 As páginas dos itens são criadas automaticamente quando eles são publicados. Todas usam a marca, o template e a paleta escolhidos. O rodapé apresenta apenas o copyright com o nome do Portfólio, centralizado e com fundo da paleta selecionada. Não é necessário cadastrar cada página separadamente.
 
@@ -286,7 +285,7 @@ Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um
 | Atingi um limite | Reduza a quantidade de recursos utilizados ou solicite outro plano. |
 | O endereço do Portfólio já está em uso | Escolha outro em **Site e configurações**. |
 | Um item não aparece no site | Confira **Item ativo**, **Exibir no site público** e se as alterações foram salvas. |
-| Preço, estoque ou SKU não aparecem | Confira se o campo está preenchido e se a opção **Ocultar** correspondente está desmarcada. |
+| Preço ou estoque não aparecem | Confira se o campo está preenchido e se a opção **Ocultar** correspondente está desmarcada. |
 | Uma imagem foi recusada | Confira formato, tamanho e dimensões permitidos. |
 | Meu site não abre | Confira se a conta e o Portfólio estão ativos. Se necessário, procure a administração. |
 | Não consigo salvar | Confira os campos e sua conexão. Se continuar, procure o atendimento. |

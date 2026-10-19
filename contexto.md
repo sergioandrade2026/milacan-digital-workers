@@ -59,4 +59,8 @@ Na página inicial dos templates Executivo e Minimalista, substituir os filtros 
 
 ## Rodapé e campos obrigatórios do Portfólio
 
-Nos dois templates, todas as páginas públicas têm rodapé com fundo da cor de destaque da paleta e apenas copyright centralizado com nome do Portfólio, sem links. Produtos e serviços exigem somente nome, tipo, descrição e categoria; imagens e demais informações são opcionais na interface e na validação.
+Nos dois templates, todas as páginas públicas têm rodapé com fundo da cor de destaque da paleta e apenas copyright centralizado com nome do Portfólio, sem links. Produtos e serviços exigem somente ID (antigo SKU), nome, tipo, descrição e categoria; imagens e demais informações são opcionais na interface e na validação.
+
+## ID obrigatório dos itens
+
+ID substitui o rótulo SKU e é obrigatório e único por conta em produtos e serviços. Preservar o campo interno `sku` para compatibilidade dos dados. Itens antigos sem código usam o identificador existente como ID inicial nas leituras. O ID é público nos detalhes e no link do WhatsApp, independentemente da antiga opção `hide_sku`, que não aparece mais na interface. Mensagem: “Olá! Gostaria de tirar dúvidas sobre <nome> (ID: <código>)”.
