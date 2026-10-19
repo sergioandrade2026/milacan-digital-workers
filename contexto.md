@@ -64,3 +64,11 @@ Nos dois templates, todas as páginas públicas têm rodapé com fundo da cor de
 ## ID obrigatório dos itens
 
 ID substitui o rótulo SKU e é obrigatório e único por conta em produtos e serviços. Preservar o campo interno `sku` para compatibilidade dos dados. Itens antigos sem código usam o identificador existente como ID inicial nas leituras. O ID é público nos detalhes e no link do WhatsApp, independentemente da antiga opção `hide_sku`, que não aparece mais na interface. Mensagem: “Olá! Gostaria de tirar dúvidas sobre <nome> (ID: <código>)”.
+
+## Atendente Comercial integrado
+
+Módulo `projects/commercial-attendant` com domínio e persistência próprios; `apps/platform/src/attendant` adapta autorização, API e UI. Rota `/app/atendente-comercial`, menu e engrenagem; gestão exige `modules.manage`. Portfólio e Atendente devem estar ativos e incluídos no plano para consultas externas. Atendimento pode ser pausado independentemente. Categorias principais selecionadas ou todas; só itens ativos/publicados; descrição/imagens/características opcionais; preço/estoque só quando liberados tanto no módulo quanto no Portfólio. Sem encaminhamento humano ou para terceiros.
+
+Endpoints JSON POST estáveis `/api/v1/attendant/{status,catalog,categories,answer,image}` autenticados exclusivamente por Bearer. Chave aleatória de 256 bits, hash SHA-256 no banco, uma por conta, expiração 90 dias, rotação/revogação. Não aceita account fornecido pelo cliente. Limite persistido de 60 consultas/minuto/conta. DTO omite campos bloqueados. Respostas determinísticas: answered/blocked/choose_item/not_found; identificação pelo ID da mensagem do WhatsApp, código ou nome. Sem LLM ou envio de WhatsApp embutido. Histórico de metadados limitado a últimos 7 dias/50 eventos na UI. Não gravar token ou conteúdo de perguntas/respostas.
+
+Migração independente em `attendant_migrations`, aplicada na inicialização e comando migrate. Blueprint n8n sem credenciais em `integrations/n8n/atendente-comercial.json`; instruções técnicas em `integrations/n8n/README.md`. Conexão real depende de importar o fluxo, configurar credenciais e ligar ao provedor de WhatsApp existente, sem armazenar catálogo/histórico no fluxo.

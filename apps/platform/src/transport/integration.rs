@@ -302,6 +302,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     assert!(identity::session(&db, &tokens[0]).is_err());
     let admin = identity::session(&db, &setup_token).unwrap();
     verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
+    verify_attendant(&mut db, &sessions, &admin).await;
 }
 
 fn fixture_profile(email: &str) -> Profile {
@@ -512,4 +513,243 @@ async fn verify_public_portfolio_pages(
             .await
             .is_err()
     );
+}
+
+fn integration_context(key: &str) -> dioxus::fullstack::FullstackContext {
+    let request = http::Request::builder()
+        .uri("/api/v1/attendant/catalog")
+        .header("authorization", format!("Bearer {key}"))
+        .body(())
+        .unwrap();
+    dioxus::fullstack::FullstackContext::new(request.into_parts().0)
+}
+async fn verify_attendant(
+    db: &mut Database,
+    sessions: &[numamatsu_core::identity::domain::Session],
+    admin: &numamatsu_core::identity::domain::Session,
+) {
+    use crate::attendant::api;
+    use numamatsu_commercial_attendant::{domain::*, infrastructure::Repository};
+    let a = sessions[0].account_id.as_deref().unwrap();
+    let b = sessions[1].account_id.as_deref().unwrap();
+    numamatsu_core::administration::application::account_state(db, admin, a, true).unwrap();
+    for session in sessions {
+        for key in ["portfolio", "commercial-attendant"] {
+            numamatsu_core::module_access::application::toggle(db, session, key, true).unwrap();
+        }
+    }
+    let mut repo = Repository::configured().unwrap();
+    let settings = Settings {
+        enabled: true,
+        whatsapp: "5511999999999".into(),
+        ..Settings::default()
+    };
+    repo.save(a, settings.clone()).unwrap();
+    repo.save(b, settings.clone()).unwrap();
+    let key = repo.rotate(a).unwrap();
+    let other = repo.rotate(b).unwrap();
+    assert!(context("", "").scope(api::overview()).await.is_err());
+    assert!(integration_context(&key)
+        .scope(api::overview())
+        .await
+        .is_err());
+    let c = integration_context(&key);
+    let catalog = c
+        .clone()
+        .scope(api::catalog(Query::default()))
+        .await
+        .unwrap();
+    assert_eq!(catalog.items.len(), 2);
+    assert!(catalog
+        .items
+        .iter()
+        .all(|i| i.price_cents.is_none() && i.stock.is_none()));
+    assert_eq!(
+        c.take_response_headers()
+            .unwrap()
+            .get("cache-control")
+            .unwrap(),
+        "no-store"
+    );
+    let foreign = integration_context(&other)
+        .scope(api::catalog(Query::default()))
+        .await
+        .unwrap();
+    assert_eq!(foreign.items.len(), 1);
+    let forbidden = integration_context(&key)
+        .scope(api::catalog(Query {
+            id: foreign.items[0].id.clone(),
+            ..Query::default()
+        }))
+        .await
+        .unwrap();
+    assert!(forbidden.items.is_empty());
+    let blocked = integration_context(&key)
+        .scope(api::answer(Question {
+            text: "Qual o preço?".into(),
+            id: catalog.items[0].id.clone(),
+            ..Question::default()
+        }))
+        .await
+        .unwrap();
+    assert_eq!(blocked.status, "blocked");
+    assert!(blocked.items.is_empty());
+    repo.save(
+        a,
+        Settings {
+            all_categories: false,
+            categories: vec![],
+            ..settings.clone()
+        },
+    )
+    .unwrap();
+    assert!(integration_context(&key)
+        .scope(api::catalog(Query::default()))
+        .await
+        .unwrap()
+        .items
+        .is_empty());
+    repo.save(
+        a,
+        Settings {
+            price: true,
+            stock: true,
+            description: false,
+            images: false,
+            characteristics: false,
+            ..settings.clone()
+        },
+    )
+    .unwrap();
+    let visible = integration_context(&key)
+        .scope(api::catalog(Query::default()))
+        .await
+        .unwrap();
+    assert!(visible.items[0].price_cents.is_some());
+    assert!(visible.items[0].description.is_none());
+    assert!(visible.items[0].images.is_none());
+    let mut portfolio =
+        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+    let old = portfolio.settings(a).unwrap();
+    portfolio
+        .save_settings(
+            a,
+            numamatsu_portfolio::publication::domain::Settings {
+                hide_price: true,
+                hide_stock: true,
+                ..old.clone()
+            },
+        )
+        .unwrap();
+    let hidden = integration_context(&key)
+        .scope(api::catalog(Query::default()))
+        .await
+        .unwrap();
+    assert!(hidden
+        .items
+        .iter()
+        .all(|i| i.price_cents.is_none() && i.stock.is_none()));
+    portfolio.save_settings(a, old).unwrap();
+    repo.save(
+        a,
+        Settings {
+            enabled: false,
+            ..settings.clone()
+        },
+    )
+    .unwrap();
+    assert!(integration_context(&key)
+        .scope(api::status())
+        .await
+        .is_err());
+    repo.save(a, settings.clone()).unwrap();
+    numamatsu_core::module_access::application::toggle(
+        db,
+        &sessions[0],
+        "commercial-attendant",
+        false,
+    )
+    .unwrap();
+    assert!(integration_context(&key)
+        .scope(api::catalog(Query::default()))
+        .await
+        .is_err());
+    numamatsu_core::module_access::application::toggle(
+        db,
+        &sessions[0],
+        "commercial-attendant",
+        true,
+    )
+    .unwrap();
+    numamatsu_core::module_access::application::global_toggle(
+        db,
+        admin,
+        "commercial-attendant",
+        false,
+    )
+    .unwrap();
+    assert!(integration_context(&key)
+        .scope(api::status())
+        .await
+        .is_err());
+    assert!(integration_context(&other)
+        .scope(api::status())
+        .await
+        .is_err());
+    numamatsu_core::module_access::application::global_toggle(
+        db,
+        admin,
+        "commercial-attendant",
+        true,
+    )
+    .unwrap();
+    numamatsu_core::module_access::application::toggle(
+        db,
+        &sessions[0],
+        "commercial-attendant",
+        true,
+    )
+    .unwrap();
+    numamatsu_core::administration::application::account_state(db, admin, a, false).unwrap();
+    assert!(integration_context(&key)
+        .scope(api::status())
+        .await
+        .is_err());
+    numamatsu_core::administration::application::account_state(db, admin, a, true).unwrap();
+    let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
+    let csrf = "b".repeat(64);
+    assert!(context(&login, &csrf)
+        .scope(api::save(settings.clone(), "invalid".into()))
+        .await
+        .is_err());
+    context(&login, &csrf)
+        .scope(api::save(settings, csrf.clone()))
+        .await
+        .unwrap();
+    let replacement = context(&login, &csrf)
+        .scope(api::rotate(csrf.clone()))
+        .await
+        .unwrap();
+    assert!(integration_context(&key)
+        .scope(api::status())
+        .await
+        .is_err());
+    assert!(integration_context(&replacement)
+        .scope(api::status())
+        .await
+        .is_ok());
+    context(&login, &csrf)
+        .scope(api::revoke(csrf.clone()))
+        .await
+        .unwrap();
+    assert!(integration_context(&replacement)
+        .scope(api::status())
+        .await
+        .is_err());
+    assert!(repo
+        .overview(a)
+        .unwrap()
+        .events
+        .iter()
+        .any(|e| e.outcome == "blocked"));
 }

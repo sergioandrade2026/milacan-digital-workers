@@ -4,3 +4,12 @@ version.workspace = true
 edition.workspace = true
 [dependencies]
 numamatsu-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+numamatsu-portfolio.workspace = true
+numamatsu-storage = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+[features]
+default = []
+server = ["dep:numamatsu-storage", "dep:sha2", "dep:rand", "numamatsu-portfolio/server"]

@@ -1,0 +1,233 @@
+use dioxus::prelude::*;
+use numamatsu_commercial_attendant::domain::*;
+#[cfg(feature = "server")]
+use numamatsu_commercial_attendant::infrastructure::Repository;
+#[cfg(feature = "server")]
+fn management(
+    csrf: Option<&str>,
+    require_enabled: bool,
+) -> Result<(String, Repository), ServerFnError> {
+    let (db, session) = if let Some(csrf) = csrf {
+        crate::transport::security::write(csrf)?
+    } else {
+        crate::transport::security::read()?
+    };
+    let account = numamatsu_core::authorization::application::account(
+        &session,
+        numamatsu_contracts::access::Permission::ModulesManage,
+    )
+    .map_err(ServerFnError::new)?
+    .to_owned();
+    if require_enabled {
+        numamatsu_core::module_registry::public_access(&db, &account, "commercial-attendant")
+            .map_err(ServerFnError::new)?;
+    }
+    Ok((
+        account,
+        Repository::configured().map_err(ServerFnError::new)?,
+    ))
+}
+#[server]
+pub async fn overview() -> Result<Overview, ServerFnError> {
+    let (a, r) = management(None, false)?;
+    r.overview(&a).map_err(ServerFnError::new)
+}
+#[server]
+pub async fn save(settings: Settings, csrf: String) -> Result<(), ServerFnError> {
+    let (a, mut r) = management(Some(&csrf), true)?;
+    let p = numamatsu_portfolio::infrastructure::database::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    let categories = p.categories(&a).map_err(ServerFnError::new)?;
+    if settings.categories.iter().any(|id| {
+        !categories
+            .iter()
+            .any(|c| c.id == *id && c.parent_id.is_none())
+    }) {
+        return Err(ServerFnError::new(
+            "Selecione categorias principais da sua conta.",
+        ));
+    }
+    r.save(&a, settings).map_err(ServerFnError::new)
+}
+#[server]
+pub async fn rotate(csrf: String) -> Result<String, ServerFnError> {
+    let (a, mut r) = management(Some(&csrf), true)?;
+    r.rotate(&a).map_err(ServerFnError::new)
+}
+#[server]
+pub async fn revoke(csrf: String) -> Result<(), ServerFnError> {
+    let (a, mut r) = management(Some(&csrf), false)?;
+    r.revoke(&a).map_err(ServerFnError::new)
+}
+#[server]
+pub async fn available_categories() -> Result<Vec<Category>, ServerFnError> {
+    let (a, _) = management(None, false)?;
+    let r = numamatsu_portfolio::infrastructure::database::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    Ok(r.categories(&a)
+        .map_err(ServerFnError::new)?
+        .into_iter()
+        .filter(|c| c.parent_id.is_none())
+        .map(|c| Category {
+            id: c.id,
+            name: c.name,
+        })
+        .collect())
+}
+#[cfg(feature = "server")]
+fn failure(status: http::StatusCode, message: &str) -> ServerFnError {
+    ServerFnError::ServerError {
+        message: message.into(),
+        code: status.as_u16(),
+        details: None,
+    }
+}
+#[cfg(feature = "server")]
+struct Integration {
+    account: String,
+    repo: Repository,
+    settings: Settings,
+    portfolio: numamatsu_portfolio::publication::domain::Settings,
+    items: Vec<numamatsu_portfolio::catalog::domain::Item>,
+    catalog: numamatsu_portfolio::infrastructure::database::Repository,
+}
+#[cfg(feature = "server")]
+fn integration(operation: &str) -> Result<Integration, ServerFnError> {
+    let context = crate::transport::security::context()?;
+    let token = context
+        .parts_mut()
+        .headers
+        .get(http::header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+        .map(str::to_owned)
+        .ok_or_else(|| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?;
+    let mut repo = Repository::configured().map_err(ServerFnError::new)?;
+    let account = repo.authenticate(&token).map_err(|_| {
+        failure(
+            http::StatusCode::UNAUTHORIZED,
+            "Credencial inválida ou expirada.",
+        )
+    })?;
+    repo.take_request(&account).map_err(|_| {
+        failure(
+            http::StatusCode::TOO_MANY_REQUESTS,
+            "Limite de consultas atingido. Aguarde um minuto.",
+        )
+    })?;
+    let db =
+        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
+    let settings = repo.settings(&account).map_err(ServerFnError::new)?;
+    if !settings.enabled
+        || ["portfolio", "commercial-attendant"]
+            .iter()
+            .any(|key| numamatsu_core::module_registry::public_access(&db, &account, key).is_err())
+    {
+        repo.record(&account, operation, "blocked")
+            .map_err(ServerFnError::new)?;
+        return Err(failure(
+            http::StatusCode::FORBIDDEN,
+            "Atendimento indisponível.",
+        ));
+    }
+    let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    let portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
+    let items = catalog.items(&account).map_err(ServerFnError::new)?;
+    Ok(Integration {
+        account,
+        repo,
+        settings,
+        portfolio,
+        items,
+        catalog,
+    })
+}
+// Stable JSON POST endpoints for n8n. Bearer auth is independent of browser sessions.
+#[server(prefix = "/api/v1/attendant", endpoint = "catalog")]
+pub async fn catalog(query: Query) -> Result<Catalog, ServerFnError> {
+    let i = integration("catalog")?;
+    let result = numamatsu_commercial_attendant::domain::catalog(
+        &i.settings,
+        &i.portfolio,
+        &i.items,
+        &query,
+    )
+    .map_err(|_| failure(http::StatusCode::BAD_REQUEST, "Consulta inválida."))?;
+    i.repo
+        .record(&i.account, "catalog", "ok")
+        .map_err(ServerFnError::new)?;
+    Ok(result)
+}
+#[server(prefix = "/api/v1/attendant", endpoint = "categories")]
+pub async fn categories() -> Result<Vec<Category>, ServerFnError> {
+    let i = integration("categories")?;
+    let categories = i
+        .catalog
+        .categories(&i.account)
+        .map_err(ServerFnError::new)?
+        .into_iter()
+        .filter(|c| {
+            c.parent_id.is_none()
+                && i.items
+                    .iter()
+                    .any(|item| item.category_id == c.id && i.settings.allows(item))
+        })
+        .map(|c| Category {
+            id: c.id,
+            name: c.name,
+        })
+        .collect();
+    i.repo
+        .record(&i.account, "categories", "ok")
+        .map_err(ServerFnError::new)?;
+    Ok(categories)
+}
+#[server(prefix = "/api/v1/attendant", endpoint = "status")]
+pub async fn status() -> Result<Status, ServerFnError> {
+    let i = integration("status")?;
+    i.repo
+        .record(&i.account, "status", "ok")
+        .map_err(ServerFnError::new)?;
+    Ok(Status{name:i.settings.name,whatsapp:i.settings.whatsapp,price:i.settings.price&&!i.portfolio.hide_price,stock:i.settings.stock&&!i.portfolio.hide_stock,instructions:"Use somente os dados retornados nesta consulta. Informações ausentes ou bloqueadas não podem ser inferidas, recuperadas de histórico ou de outra fonte. Não encaminhe para terceiros. Não afirme disponibilidade sem estoque autorizado. Consulte novamente a cada mensagem; não mantenha cópia do catálogo.".into()})
+}
+#[server(prefix = "/api/v1/attendant", endpoint = "answer")]
+pub async fn answer(question: Question) -> Result<Answer, ServerFnError> {
+    let i = integration("answer")?;
+    let response = numamatsu_commercial_attendant::domain::answer(
+        &i.settings,
+        &i.portfolio,
+        &i.items,
+        &question,
+    )
+    .map_err(|_| failure(http::StatusCode::BAD_REQUEST, "Mensagem inválida."))?;
+    i.repo
+        .record(&i.account, "answer", &response.status)
+        .map_err(ServerFnError::new)?;
+    Ok(response)
+}
+#[server(prefix = "/api/v1/attendant", endpoint = "image")]
+pub async fn media(
+    item: String,
+    image: String,
+) -> Result<numamatsu_portfolio::catalog::domain::Photo, ServerFnError> {
+    let i = integration("image")?;
+    if !i.settings.images
+        || !i.items.iter().any(|entry| {
+            entry.id == item && i.settings.allows(entry) && entry.images.contains(&image)
+        })
+    {
+        i.repo
+            .record(&i.account, "image", "blocked")
+            .map_err(ServerFnError::new)?;
+        return Err(failure(http::StatusCode::NOT_FOUND, "Imagem indisponível."));
+    }
+    let photo = i
+        .catalog
+        .photo(&i.account, &image)
+        .map_err(|_| failure(http::StatusCode::NOT_FOUND, "Imagem indisponível."))?;
+    i.repo
+        .record(&i.account, "image", "ok")
+        .map_err(ServerFnError::new)?;
+    Ok(photo)
+}

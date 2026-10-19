@@ -157,7 +157,23 @@ fn AuthorizedShell(session: Session) -> Element {
             }
         }
     }
+    if !admin && session.permissions.contains(&Permission::ModulesManage) {
+        if let Some(Ok(items)) = &*modules.read() {
+            if items
+                .iter()
+                .any(|m| m.manifest.key == "commercial-attendant" && m.usable())
+            {
+                links.push((
+                    Route::Attendant {},
+                    "Atendente Comercial",
+                    "users",
+                    matches!(route, Route::Attendant {}),
+                ));
+            }
+        }
+    }
     let section = match route {
+        Route::Attendant {} => "Atendente Comercial",
         Route::AdminPlans {} | Route::Plans {} => "Planos",
         Route::AdminModules {} | Route::Modules {} => "Módulos",
         Route::AdminUsers {} => "Usuários",

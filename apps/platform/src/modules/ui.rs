@@ -111,6 +111,8 @@ fn ModuleList(global: bool) -> Element {
                                     aria_label: "Configurar Portfólio",
                                     numamatsu_ui::Icon { name: "settings", class: "size-5" }
                                 }
+                            } else if !global && m.manifest.key == "commercial-attendant" && m.usable() {
+                                Link { to: crate::application::Route::Attendant {}, class: "icon-button configure-module", title: "Configurar Atendente Comercial", aria_label: "Configurar Atendente Comercial", numamatsu_ui::Icon { name: "settings", class: "size-5" } }
                             } else if !global {
                                 button {
                                     class: "icon-button",

@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> ID substitui SKU e é obrigatório em produtos e serviços. O WhatsApp informa o nome e o ID do item.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> Atendente Comercial disponível para configurar o atendimento, controlar informações do catálogo e gerenciar a conexão com o n8n.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -73,7 +73,7 @@ Consulte o **plano atual**, os limites de integrantes e itens e os módulos incl
 
 Cada conta utiliza um plano por vez. Para escolher um plano com limites menores, ajuste antes a quantidade de recursos utilizados. Se não conseguir mudar o plano, procure a administração.
 
-O plano **Basic** inclui **Portfólio** e **Atendente Comercial**. Consulte os limites apresentados na tela. O Atendente Comercial ainda não possui funções de atendimento.
+O plano **Basic** inclui **Portfólio** e **Atendente Comercial**. Consulte os limites apresentados na tela. O Atendente Comercial consulta o catálogo conforme as permissões configuradas.
 
 ## 5. Módulos
 
@@ -90,7 +90,7 @@ Módulos são as ferramentas disponíveis para sua conta.
 
 **Portfólio:** ative-o para cadastrar produtos e serviços e montar sua apresentação pública. A engrenagem abre **Site e configurações**.
 
-**Atendente Comercial:** pode ser habilitado ou desabilitado quando liberado para a conta, mas ainda não oferece uma tela de atendimento nem realiza ações comerciais.
+**Atendente Comercial:** ative o módulo e abra a engrenagem ou a opção correspondente no menu para configurar o atendimento.
 
 Desativar o Portfólio mantém seus cadastros, mas impede o acesso às suas páginas públicas. Para voltar a usá-lo, ative-o novamente.
 
@@ -272,9 +272,60 @@ Controle quais ferramentas a plataforma libera para os clientes, incluindo **Por
 - **Controle de disponibilidade:** libera ou bloqueia o módulo para todas as contas.
 - **Remover:** solicita confirmação para retirar o módulo de todos os planos e desativá-lo nas contas. Os cadastros existentes são preservados.
 
-Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Liberar o Atendente Comercial não acrescenta funções de atendimento: elas ainda não estão disponíveis.
+Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu n8n ao WhatsApp.
 
-## 11. Dúvidas e problemas comuns
+## 11. Atendente Comercial
+
+O Atendente Comercial permite consultar produtos e serviços pelo WhatsApp, por meio da conexão da empresa com o n8n. Não altera o catálogo nem encaminha perguntas para outras pessoas.
+
+### Começar
+
+1. Em **Módulos**, ative **Portfólio** e **Atendente Comercial**.
+2. Abra **Atendente Comercial** no menu ou pela engrenagem.
+3. Informe o nome do atendente e o WhatsApp com código do país e DDD.
+4. Escolha as categorias e informações permitidas.
+5. Marque **Atendimento ativo** e clique em **Salvar configurações**.
+6. Em **Conexão com n8n**, gere uma chave e configure a conexão seguindo **Como conectar**.
+
+A plataforma não conecta o WhatsApp automaticamente. O n8n precisa receber as mensagens e enviar as respostas pelo número da empresa.
+
+### Opções do atendimento
+
+| Opção | Como usar |
+| --- | --- |
+| Atendimento ativo | Permite consultas. Desmarque e salve para pausar imediatamente. |
+| Nome do atendente | Nome de apresentação da conexão de atendimento. |
+| WhatsApp atendido | Número da empresa conectado ao fluxo do n8n. |
+| Todas as categorias principais | Libera todos os grupos do catálogo publicado. |
+| Categorias selecionadas | Desmarque a opção anterior para escolher grupos específicos. Sem seleção, nenhum item é liberado. |
+| Descrição | Permite usar o texto de descrição dos itens. |
+| Imagens | Permite consultar as fotos dos itens autorizados. |
+| Cores, medidas e características | Libera esses detalhes do cadastro. |
+| Preço | Permite informar preços, desde que também estejam liberados no Portfólio. Começa bloqueado. |
+| Estoque e disponibilidade | Permite informar quantidades e disponibilidade, desde que o estoque também esteja liberado no Portfólio. Começa bloqueado. |
+
+Nome, ID e tipo identificam os itens. Somente itens ativos e publicados podem ser consultados; as subcategorias acompanham sua categoria principal.
+
+Uma informação bloqueada não é fornecida. A resposta será **“Essa informação não está disponível neste atendimento.”**, sem encaminhamento. Se houver vários itens possíveis, o atendente pede que a pessoa informe o ID desejado. Se não encontrar o item, solicita nome ou ID.
+
+Mantenha as descrições e características coerentes com as permissões: se não deseja informar preços, não escreva preços dentro desses textos. Você também pode desativar o uso dessas informações.
+
+### Chave de conexão
+
+- **Gerar / substituir chave:** cria uma chave para sua conta e invalida a anterior. Copie a nova chave na hora e guarde-a nas credenciais do n8n. Ela não será exibida novamente.
+- **Revogar chave:** bloqueia o acesso da conexão que utilizava aquela chave.
+- A chave expira em 90 dias. Gere outra quando necessário e atualize a conexão.
+- **Como conectar:** mostra as instruções para configurar a consulta no n8n.
+
+Não compartilhe a chave em conversas com clientes. Ela permite consultar apenas os itens e informações autorizados da sua conta.
+
+### Histórico recente
+
+Mostra consultas, bloqueios e alterações dos últimos 7 dias. Não apresenta o texto das mensagens, senhas, chaves ou valores comerciais. Para mudar as configurações e gerenciar a conexão, é necessário ter permissão para gerenciar os módulos da conta.
+
+Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos estão ativos e se a chave ainda é válida. Muitas consultas seguidas podem exigir uma espera de um minuto.
+
+## 12. Dúvidas e problemas comuns
 
 | Situação | O que fazer |
 | --- | --- |

@@ -1,6 +1,7 @@
 mod accounts;
 mod administration;
 mod application;
+mod attendant;
 mod identity;
 mod memberships;
 mod modules;
@@ -34,6 +35,11 @@ fn main() {
                     std::process::exit(1)
                 },
             );
+            numamatsu_commercial_attendant::infrastructure::Repository::configured()
+                .unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(1)
+                });
             println!("Migrações PostgreSQL aplicadas.");
             return;
         }
@@ -80,5 +86,10 @@ fn main() {
                 std::process::exit(1)
             });
     }
+    #[cfg(feature = "server")]
+    numamatsu_commercial_attendant::infrastructure::Repository::configured().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     dioxus::launch(application::App);
 }
