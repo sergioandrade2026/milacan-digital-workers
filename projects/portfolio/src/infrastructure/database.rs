@@ -1,5 +1,5 @@
 use crate::catalog::domain::Photo;
-use rusqlite::Connection;
+use numamatsu_storage::Connection;
 use std::path::PathBuf;
 pub struct Repository {
     pub(crate) connection: Connection,
@@ -24,19 +24,149 @@ impl Repository {
     pub fn configured() -> Result<Self, String> {
         let root = root();
         std::fs::create_dir_all(&root).map_err(error)?;
-        let connection = Connection::open(root.join("portfolio.sqlite3")).map_err(error)?;
-        connection
-            .busy_timeout(std::time::Duration::from_secs(5))
-            .map_err(error)?;
-        connection
-            .execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
-            .map_err(error)?;
-        connection
-            .execute_batch(include_str!("migrations/001.sql"))
-            .map_err(error)?;
+        let mut connection = Connection::configured_for("portfolio").map_err(error)?;
+        static MIGRATED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+            std::sync::OnceLock::new();
+        let schema =
+            std::env::var("NUMAMATSU_DATABASE_SCHEMA").unwrap_or_else(|_| "numamatsu".into());
+        let mut migrated = MIGRATED
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| "Falha no controle de migrações.")?;
+        if !migrated.contains(&schema) {
+            migrate(&mut connection)?;
+            migrated.insert(schema);
+        }
         Ok(Self { connection, root })
     }
     pub fn photo(&self, account: &str, id: &str) -> Result<Photo, String> {
         super::media::photo(self, account, id)
+    }
+}
+
+fn migrate(connection: &mut Connection) -> Result<(), String> {
+    let tx = connection.transaction().map_err(error)?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS portfolio_migrations(version BIGINT PRIMARY KEY, checksum TEXT NOT NULL)").map_err(error)?;
+    let latest: i64 = tx
+        .query_row(
+            "SELECT COALESCE(max(version),0) FROM portfolio_migrations",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if latest > 1 {
+        return Err("Banco do Portfólio mais recente que esta aplicação.".into());
+    }
+    let sql = include_str!("migrations/postgres/001.sql");
+    let checksum = numamatsu_storage::checksum(sql);
+    use numamatsu_storage::OptionalExtension;
+    let stored: Option<String> = tx
+        .query_row(
+            "SELECT checksum FROM portfolio_migrations WHERE version=1",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(error)?;
+    if let Some(stored) = stored {
+        if stored != checksum {
+            return Err("Migração do Portfólio alterada após aplicação.".into());
+        }
+    } else {
+        tx.execute_batch(sql).map_err(error)?;
+        tx.execute(
+            "INSERT INTO portfolio_migrations VALUES(1,$1)",
+            numamatsu_storage::params![checksum],
+        )
+        .map_err(error)?;
+    }
+    tx.commit().map_err(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::domain::{Category, Item};
+    use numamatsu_storage::params;
+
+    #[test]
+    fn postgres_catalog_preserves_isolation_uniqueness_quota_and_rollback() {
+        let mut connection = numamatsu_storage::test_connection("portfolio").unwrap();
+        migrate(&mut connection).unwrap();
+        migrate(&mut connection).unwrap();
+        let mut repo = Repository {
+            connection,
+            root: std::env::temp_dir(),
+        };
+        let account = "a".repeat(32);
+        let other = "b".repeat(32);
+        repo.save_category(
+            &account,
+            Category {
+                name: "Produtos".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(repo
+            .save_category(
+                &account,
+                Category {
+                    name: "produtos".into(),
+                    ..Default::default()
+                }
+            )
+            .is_err());
+        repo.save_category(
+            &other,
+            Category {
+                name: "Produtos".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let category = repo.categories(&account).unwrap().remove(0).id;
+        let mut image_ids = Vec::new();
+        for _ in 0..3 {
+            let image = id();
+            repo.connection
+                .execute(
+                    "INSERT INTO images(account,id,path,mime) VALUES($1,$2,$3,'image/png')",
+                    params![account, image, format!("{account}/{image}.png")],
+                )
+                .unwrap();
+            image_ids.push(image);
+        }
+        let item = |image: &str, sku: &str| Item {
+            name: "Produto".into(),
+            description: "Descrição".into(),
+            category_id: category.clone(),
+            sku: sku.into(),
+            images: vec![image.into()],
+            ..Item::new()
+        };
+        repo.save_item(&account, item(&image_ids[0], "SKU1"), 1)
+            .unwrap();
+        assert!(repo
+            .save_item(&account, item(&image_ids[1], "SKU2"), 1)
+            .is_err());
+        assert!(repo
+            .save_item(&account, item(&image_ids[1], "SKU1"), 10)
+            .is_err());
+        assert!(repo
+            .save_item(&other, item(&image_ids[2], "SKU2"), 10)
+            .is_err());
+        assert_eq!(repo.count(&account).unwrap(), 1);
+        assert_eq!(repo.count(&other).unwrap(), 0);
+        let stored = repo.items(&account).unwrap();
+        assert_eq!(stored[0].sku, "SKU1");
+        assert_eq!(stored[0].images, vec![image_ids[0].clone()]);
+        repo.connection
+            .execute(
+                "UPDATE portfolio_migrations SET checksum='tampered'",
+                params![],
+            )
+            .unwrap();
+        assert!(migrate(&mut repo.connection).is_err());
     }
 }

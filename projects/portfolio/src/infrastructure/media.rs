@@ -1,7 +1,7 @@
 use super::database::{error, id, Repository};
 use crate::catalog::domain::{valid_id, Photo};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use rusqlite::params;
+use numamatsu_storage::params;
 use std::io::{Cursor, Write};
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 impl Repository {
@@ -79,7 +79,7 @@ impl Repository {
             .and_then(|_| file.sync_all())
             .map_err(error)?;
         if let Err(e) = self.connection.execute(
-            "INSERT INTO images(account,id,path,mime) VALUES(?1,?2,?3,'image/png')",
+            "INSERT INTO images(account,id,path,mime) VALUES($1,$2,$3,'image/png')",
             params![account, image, relative],
         ) {
             let _ = std::fs::remove_file(target);
@@ -94,7 +94,7 @@ pub fn photo(repo: &Repository, account: &str, id: &str) -> Result<Photo, String
     let path: String = repo
         .connection
         .query_row(
-            "SELECT path FROM images WHERE account=?1 AND id=?2",
+            "SELECT path FROM images WHERE account=$1 AND id=$2",
             params![account, id],
             |r| r.get(0),
         )

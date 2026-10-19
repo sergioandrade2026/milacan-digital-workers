@@ -1,0 +1,4 @@
+CREATE TABLE core_users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,platform_admin BIGINT NOT NULL DEFAULT 0 CHECK(platform_admin IN(0,1)),active BIGINT NOT NULL DEFAULT 1 CHECK(active IN(0,1)),verified BIGINT NOT NULL DEFAULT 0 CHECK(verified IN(0,1)),created_at BIGINT NOT NULL DEFAULT((extract(epoch from now())::bigint)));
+CREATE TABLE core_tokens(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES core_users(id) ON DELETE CASCADE,purpose TEXT NOT NULL CHECK(purpose IN('verify','reset')),expires_at BIGINT NOT NULL,UNIQUE(user_id,purpose));
+CREATE TABLE core_attempts(key TEXT PRIMARY KEY,count BIGINT NOT NULL,window_start BIGINT NOT NULL);
+CREATE TABLE core_audit(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,actor_id TEXT,account_id TEXT,action TEXT NOT NULL,entity_id TEXT NOT NULL,created_at BIGINT NOT NULL DEFAULT((extract(epoch from now())::bigint)));

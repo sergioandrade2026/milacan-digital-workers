@@ -1,6 +1,6 @@
 use crate::{identity::domain::User, runtime::database::error};
-use rusqlite::{Connection, OptionalExtension, Row};
-pub fn row(r: &Row<'_>) -> rusqlite::Result<User> {
+use numamatsu_storage::{Connection, OptionalExtension, Row};
+pub fn row(r: &Row) -> numamatsu_storage::Result<User> {
     Ok(User {
         id: r.get(0)?,
         name: r.get(1)?,
@@ -12,8 +12,8 @@ pub fn row(r: &Row<'_>) -> rusqlite::Result<User> {
 }
 pub fn by_id(db: &Connection, id: &str) -> Result<Option<User>, String> {
     db.query_row(
-        "SELECT id,name,email,platform_admin,active,verified FROM core_users WHERE id=?1",
-        rusqlite::params![id],
+        "SELECT id,name,email,platform_admin,active,verified FROM core_users WHERE id=$1",
+        numamatsu_storage::params![id],
         row,
     )
     .optional()

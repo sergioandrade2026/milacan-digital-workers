@@ -5,16 +5,13 @@ use crate::{
     runtime::database::{error, Database},
 };
 use numamatsu_contracts::access::Permission;
-use rusqlite::params;
+use numamatsu_storage::params;
 pub fn list(db: &Database, s: &Session) -> Result<Vec<ModuleAccess>, String> {
     infrastructure::list(&db.connection, s.account_id.as_deref())
 }
 pub fn toggle(db: &mut Database, s: &Session, key: &str, enabled: bool) -> Result<(), String> {
     let id = account(s, Permission::ModulesManage)?;
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     let modules = infrastructure::list(&tx, Some(id))?;
     let m = modules
         .iter()
@@ -23,7 +20,7 @@ pub fn toggle(db: &mut Database, s: &Session, key: &str, enabled: bool) -> Resul
     if enabled && (!m.manifest.available || !m.globally_enabled || !m.entitled) {
         return Err("Este módulo não está disponível para sua conta e plano.".into());
     }
-    tx.execute("INSERT INTO core_account_modules VALUES(?1,?2,?3) ON CONFLICT(account_id,module_key) DO UPDATE SET enabled=excluded.enabled",params![id,key,enabled]).map_err(error)?;
+    tx.execute("INSERT INTO core_account_modules VALUES($1,$2,$3) ON CONFLICT(account_id,module_key) DO UPDATE SET enabled=excluded.enabled",params![id,key,enabled]).map_err(error)?;
     crate::audit::record(&tx, &s.user.id, Some(id), "module.toggled", key)?;
     tx.commit().map_err(error)
 }
@@ -34,13 +31,10 @@ pub fn global_toggle(
     enabled: bool,
 ) -> Result<(), String> {
     admin(s)?;
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     if tx
         .execute(
-            "UPDATE core_modules SET globally_enabled=?1 WHERE key=?2 AND retired=0",
+            "UPDATE core_modules SET globally_enabled=$1 WHERE key=$2 AND retired=0",
             params![enabled, key],
         )
         .map_err(error)?
@@ -50,8 +44,8 @@ pub fn global_toggle(
     }
     if !enabled {
         tx.execute(
-            "UPDATE core_account_modules SET enabled=0 WHERE module_key=?1",
-            rusqlite::params![key],
+            "UPDATE core_account_modules SET enabled=0 WHERE module_key=$1",
+            numamatsu_storage::params![key],
         )
         .map_err(error)?;
     }

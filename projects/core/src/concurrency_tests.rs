@@ -8,10 +8,14 @@ use crate::{
 const PASSWORD: &str = "TestSecure123!";
 #[test]
 fn concurrent_registrations_cannot_share_a_document() {
-    let path = std::env::temp_dir().join(format!(
-        "numamatsu-documents-{}.sqlite3",
-        crate::identity::infrastructure::secrets::id()
-    ));
+    let fixture = numamatsu_storage::test_connection("core").unwrap();
+    let path: String = fixture
+        .query_row(
+            "SELECT current_schema()::text",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .unwrap();
     drop(Database::open(&path).unwrap());
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
     let handles: Vec<_> = ["first@example.com", "second@example.com"]
@@ -43,7 +47,7 @@ fn concurrent_registrations_cannot_share_a_document() {
         .connection
         .query_row(
             "SELECT (SELECT count(*) FROM core_users),(SELECT count(*) FROM core_accounts)",
-            rusqlite::params![],
+            numamatsu_storage::params![],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
@@ -69,10 +73,14 @@ fn customer(db: &mut Database, email: &str) -> crate::identity::domain::Session 
 }
 #[test]
 fn concurrent_team_additions_cannot_exceed_plan_quota() {
-    let path = std::env::temp_dir().join(format!(
-        "numamatsu-quota-{}.sqlite3",
-        crate::identity::infrastructure::secrets::id()
-    ));
+    let fixture = numamatsu_storage::test_connection("core").unwrap();
+    let path: String = fixture
+        .query_row(
+            "SELECT current_schema()::text",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .unwrap();
     let mut db = Database::open(&path).unwrap();
     identity::provision_admin(&mut db, "admin@example.com", PASSWORD, false).unwrap();
     let token = identity::login(&mut db, "admin@example.com", PASSWORD).unwrap();
@@ -117,10 +125,14 @@ fn concurrent_team_additions_cannot_exceed_plan_quota() {
 }
 #[test]
 fn persisted_data_reopens_and_changed_migration_history_is_rejected() {
-    let path = std::env::temp_dir().join(format!(
-        "numamatsu-migrations-{}.sqlite3",
-        crate::identity::infrastructure::secrets::id()
-    ));
+    let fixture = numamatsu_storage::test_connection("core").unwrap();
+    let path: String = fixture
+        .query_row(
+            "SELECT current_schema()::text",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .unwrap();
     let mut db = Database::open(&path).unwrap();
     let a = customer(&mut db, "a@example.com");
     let id = a.user.id.clone();
@@ -136,7 +148,7 @@ fn persisted_data_reopens_and_changed_migration_history_is_rejected() {
     db.connection
         .execute(
             "UPDATE core_migrations SET checksum='tampered' WHERE feature='identity'",
-            rusqlite::params![],
+            numamatsu_storage::params![],
         )
         .unwrap();
     drop(db);

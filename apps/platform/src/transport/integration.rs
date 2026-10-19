@@ -7,12 +7,14 @@ use numamatsu_core::{
 struct Environment {
     data: Option<std::ffi::OsString>,
     demo: Option<std::ffi::OsString>,
+    schema: Option<std::ffi::OsString>,
 }
 impl Drop for Environment {
     fn drop(&mut self) {
         for (key, value) in [
             ("NUMAMATSU_DATA_DIR", &self.data),
             ("NUMAMATSU_DEMO_BILLING", &self.demo),
+            ("NUMAMATSU_DATABASE_SCHEMA", &self.schema),
         ] {
             if let Some(v) = value {
                 std::env::set_var(key, v)
@@ -34,17 +36,29 @@ fn context(token: &str, csrf: &str) -> dioxus::fullstack::FullstackContext {
         .unwrap();
     dioxus::fullstack::FullstackContext::new(req.into_parts().0)
 }
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn http_customer_cannot_change_another_tenant_or_platform_configuration() {
+    assert!(
+        std::env::var("DATABASE_TEST_URL").is_ok(),
+        "Use a separate PostgreSQL test database"
+    );
     let _restore = Environment {
         data: std::env::var_os("NUMAMATSU_DATA_DIR"),
         demo: std::env::var_os("NUMAMATSU_DEMO_BILLING"),
+        schema: std::env::var_os("NUMAMATSU_DATABASE_SCHEMA"),
     };
     let directory = std::env::temp_dir().join(format!(
         "numamatsu-api-{}",
         numamatsu_core::identity::infrastructure::secrets::id()
     ));
     std::env::set_var("NUMAMATSU_DATA_DIR", &directory);
+    std::env::set_var(
+        "NUMAMATSU_DATABASE_SCHEMA",
+        format!(
+            "test_api_{}",
+            numamatsu_core::identity::infrastructure::secrets::id()
+        ),
+    );
     std::env::remove_var("NUMAMATSU_DEMO_BILLING");
     let mut db = Database::configured().unwrap();
     numamatsu_core::module_registry::register(

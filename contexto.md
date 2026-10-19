@@ -19,37 +19,26 @@ Fonte única de especificações para mantenedores e agentes. Plataforma modular
 
 - Rust 2021, Dioxus **0.7.10**, Tailwind; workspace com um processo. `apps/platform`: HTTP/UI/composição; `projects/core`: identidade, contas, permissões, administração, planos e auditoria; `contracts`: contratos; `ui`: componentes; `portfolio`: catálogo/publicação/mídia; `catalog` e `wms`: reservas internas. Infraestrutura compartilhada de banco separada do domínio. Regras fora das telas, SQL parametrizado e isolamento obrigatório por conta.
 - Organização por funcionalidade: `domain` regras/tipos, `application` casos de uso, `ports` contratos, `infrastructure` persistência. Módulos não consultam tabelas do core; HTTP resolve sessão antes de chamar casos de uso. Core sem servidor: `cargo check -p numamatsu-core`. CSS pré-compilado em `apps/platform/assets`; para regenerar Tailwind, executar `npm install` e `npm run css` em `apps/platform`. Node não é necessário em produção.
-- Banco atual: **SQLite** (`data/core.sqlite3` e `projects/portfolio/data/portfolio.sqlite3`); imagens no diretório do Portfólio. `NUMAMATSU_DATA_DIR` e `NUMAMATSU_PORTFOLIO_DATA_DIR` alteram os caminhos. Preservar dados existentes e fazer backup consistente antes de migrações; migrações aplicadas têm checksum e não devem ser editadas.
-- **Tarefa futura para Claude Code:** substituir SQLite por PostgreSQL hospedado no Supabase, projeto `kpalnmqzmkxbrsospuyc`, com migrações, transações, isolamento e testes. Supabase é o destino PostgreSQL, não um banco distinto dele. O `.env` contém somente uma conexão de referência com `[YOUR-PASSWORD]`, não é usado pela versão SQLite e fica fora do Git. Nenhuma limpeza/migração remota foi executada nesta entrega. Revalidar escopo da limpeza antes de executá-la; preservar schemas internos e nunca limpar no startup/deploy. Nunca versionar senhas/chaves.
+- Banco: **PostgreSQL/Supabase**, projeto `cquaguxzhdkuiwhqjcwc`, schema privado `numamatsu`. `DATABASE_URL` é obrigatória, conexão Session pooler/5432 em IPv4 e TLS validado. Credenciais só no ambiente do servidor, nunca no Git ou navegador. Infraestrutura compartilhada em `projects/storage`; sem fallback SQLite. Migrações históricas SQLite preservadas; baselines PostgreSQL em `migrations/postgres/`. Checksums imutáveis, transações e locks por schema/funcionalidade. Importação explícita com backup via `scripts/import-sqlite.py`, nunca limpeza no startup/deploy. Imagens continuam em armazenamento persistente local.
 - Segurança: Argon2id; tokens aleatórios armazenados como hash, expiração e uso único; rate limit; cookies HttpOnly/SameSite/Secure com `__Host-` em HTTPS; CSRF/Origin; autorização por operação; auditoria; transações e quotas concorrentes; validação de mídia/caminhos; backups restauráveis. Não expor dados por assets, cache compartilhado ou API pública do Supabase.
 - UX responsiva, acessível e pt-BR; marca azul/índigo/ciano; dashboard administrativo distinto do cliente. Botões, foco, labels, estados de carregamento e erros acionáveis. Apresentação comercial apenas com capacidades reais, sem percentuais/garantias não medidos. Bloquear menu de contexto/cópia fora de campos editáveis, preservando acessibilidade e edição. HTML semântico, metadados, canonical público e `noindex` privado. Dados iniciais SSR via `use_server_future`.
 - Local: `scripts/serve-platform.ps1` ou `.cmd`; origem `http://localhost:8080`. Admin: `cargo run -p numamatsu-platform --features server -- admin EMAIL` (senha interativa); `--reset` apenas para admin existente. `local-admin` permite `admin/admin` exclusivamente em debug e origem localhost; não provisionar automaticamente nem usar essa senha em produção.
-- EC2: Ubuntu x86_64, `ubuntu@54.152.141.47`; aplicação `~/projeto/current`, releases em `~/projeto/releases`, ambiente `~/projeto/platform.env`, arquivos persistentes em `~/projeto/data`. Serviço `numamatsu-direct`, bind `127.0.0.1:8080`; Caddy 80/443 com Let's Encrypt, HTTPS `https://numamatsu.site`, HTTP 308 preservando URI e IP HTTP 421. Modelos em `deploy/`; build Linux no Windows com Zig/WSL e envio por `scripts/deploy-ec2.ps1`. `systemctl daemon-reload` após alterar unidade. Não publicar dados/segredos no pacote.
+- EC2 atual: Ubuntu x86_64, `ubuntu@34.230.211.207`, volume EBS 20 GiB. Aplicações Docker separadas: plataforma `/opt/apps/numamatsu` → `127.0.0.1:8080`; n8n `/opt/apps/n8n` → `127.0.0.1:5678`; Nginx Proxy Manager `/opt/apps/nginx-proxy-manager`, portas públicas 80/443 e painel 81. Não alterar n8n/painel ao publicar a plataforma.
+- CI/CD: `.github/workflows/deploy.yml` testa PRs e publica pushes/merges em `main`. Build Dioxus no runner Ubuntu 24.04; imagem Docker enviada por SSH; deploy com healthcheck e rollback de imagem. Segredos SSH criptografados no GitHub; `DATABASE_URL` somente na EC2 em `app.env`. Documentação operacional em `deploy/README.md`. Mudanças futuras devem atualizar este contexto e o manual.
 - Verificar mudanças com testes pertinentes, formatação, Clippy server e build web/wasm. Cobrir autenticação, rollback, unicidade, isolamento, quotas concorrentes e catálogo. Registrar falhas e limitações; não apresentar verificações antigas como atuais.
-- Entrega atual: preparar código/documentação local; usuário fará build local. Só depois de aprovado, enviar ao GitHub. Manutenção posterior por Claude Code/GitHub Actions; contexto e manual devem acompanhar cada mudança. Não publicar/deployar automaticamente nesta etapa.
-- Repositório de destino: `https://github.com/sergioandrade2026/numamatsu`. Auditoria EC2 em 18/10/2026: pacote histórico local/remoto SHA-256 `1f022a9c6e13d92ed5e262c2447ef1c5884e440278dfc2fd67350d552087442f`; executável histórico local/em execução `6a075de17ac38c0a8a6f12b97b9b42c19778fc033302558145425f5e23d6515a`. Caddy/instalador HTTPS iguais aos remotos; instalador local já incorpora origem HTTPS e bind privado; modelo `deploy/numamatsu-direct.service` corresponde à unidade remota. EC2 contém binário/assets, sem checkout do fonte: igualdade do pacote histórico não comprova igualdade byte a byte do fonte atual. Scripts `.sh` devem usar LF, garantido por `.gitattributes`. Evidências temporárias em `.tmp/ec2-audit`, fora do Git.
-- Build Linux release atual validado em 18/10/2026: pacote `facffbde83c7d9dc6c99b820c6509000df4758ac2f2c47748ddf39e10fa00ca6`, executável `708f4ad981cee24686e3a92649ac0e72ec24b266f5f1670fbf96b32a6de65993`. Os cinco assets gerados são idênticos aos do pacote publicado. Novo servidor testado na própria EC2 com porta/diretório/banco temporários: `/`, `/entrar`, `/cadastro` 200; `/admin`, `/app/perfil` 303; CSS/JS servidos e banco SQLite criado. Ambiente temporário encerrado/removido; produção preservada. O serviço remoto já sinalizava `NeedDaemonReload=yes`; não executar alterações na produção sem solicitação.
-- Verificação desta organização (18/10/2026): 20 testes passaram; Clippy server sem avisos; formatação e sintaxe dos scripts PowerShell verificadas. SQLite mantido; EC2 e Supabase não foram alterados.
+- O pedido atual autoriza configurar Supabase e CI/CD no repositório e na EC2. O destino antigo `54.152.141.47` e os scripts de deploy systemd/Caddy são históricos; o fluxo atual usa Docker/Nginx Proxy Manager.
 
 ## Comandos de referência
 
 ```powershell
-# Desenvolvimento (Dioxus CLI em .tools/dx.exe)
-.\scripts\serve-platform.ps1
-# Verificação
-cargo test --workspace --features server
+# PostgreSQL de testes separado; nunca usar o banco de produção como fixture.
+$env:DATABASE_TEST_URL='postgresql://postgres:postgres@127.0.0.1:5432/numamatsu_test?sslmode=disable'
+cargo test --workspace --features server -- --test-threads=4
 cargo clippy --workspace --features server --all-targets -- -D warnings
 cargo fmt --all --check
 cargo check -p numamatsu-platform --no-default-features --features web --target wasm32-unknown-unknown
-# Bundle de produção local
-.\.tools\dx.exe bundle --package numamatsu-platform --platform web --fullstack --release --locked
-# Linux: requer target x86_64-unknown-linux-gnu e Zig 0.13.0
-.\scripts\build-linux.ps1
-# Enviar à EC2 somente quando solicitado
-.\scripts\deploy-ec2.ps1
+# Produção: merge na main inicia o workflow de deploy.
 ```
-
-O build Linux usa `python -m pip install --target .tmp/linux-build-tools ziglang==0.13.0` e `rustup target add x86_64-unknown-linux-gnu`. Pacote gerado em `.tmp/artifacts/numamatsu-linux.tar.gz`. A implantação preserva `platform.env`, bancos e imagens. Caddy: modelo `deploy/Caddyfile`, instalação por `deploy/install-ec2-https.sh`. Diagnóstico via SSH: `sudo systemctl status numamatsu-direct caddy --no-pager` e `sudo journalctl -u numamatsu-direct -n 100 --no-pager`. O ambiente da EC2 pode exigir `sudo systemctl daemon-reload` por alteração de unidade já existente; esta entrega não altera serviços remotos.
 
 ## Última especificação — manual obrigatório
 

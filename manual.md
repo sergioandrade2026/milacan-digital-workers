@@ -2,9 +2,11 @@
 
 # Manual do usuário — Numamatsu
 
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> persistência migrada para PostgreSQL/Supabase e workflow de verificação e deploy por merge na main. As telas, permissões e fluxos de acesso permanecem os mesmos. Consulte o resultado da execução no GitHub Actions para confirmar a versão publicada.</p>
+
 A Numamatsu organiza contas, acessos, planos e aplicações em uma plataforma única. A oferta disponível é o plano **Basic com Portfólio**, para cadastrar produtos e serviços e apresentar os itens escolhidos em uma página pública.
 
-<p style="color: #008000;"><strong>Última atualização — 18/10/2026:</strong> versão local conferida com a instalação da EC2 e novo pacote Linux aprovado em teste isolado no Ubuntu, preservando HTTPS, dados persistentes e SQLite. Scripts e modelo de serviço foram alinhados à implantação atual, com finais de linha compatíveis com Linux. O teste não substituiu a versão publicada. A migração para Supabase permanece para uma etapa futura.</p>
+
 
 ## 1. Começar
 
@@ -137,7 +139,7 @@ Controle a disponibilidade global. Desativar impede acesso e publicação e desl
 
 Os dados de cada conta são separados por autorização no servidor. Não compartilhe senhas ou links de recuperação. As mensagens de confirmação e recuperação dependem da configuração de entrega do ambiente.
 
-A versão atual mantém os dados em SQLite. A migração para Supabase será tratada posteriormente pelo responsável técnico; não há alteração do banco nem limpeza remota nesta entrega. Backups precisam incluir os bancos e as imagens do Portfólio.
+A aplicação utiliza PostgreSQL hospedado no Supabase para identidade, contas e Portfólio. As imagens permanecem em armazenamento persistente na EC2. Backups devem incluir o banco PostgreSQL e essas imagens. O responsável técnico encontra instruções de migração e deploy em `deploy/README.md`.
 
 Para solicitar ajuda, descreva a tela, a operação, a mensagem apresentada e o horário aproximado. Não envie credenciais no relato.
 

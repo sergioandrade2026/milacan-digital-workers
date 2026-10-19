@@ -12,3 +12,5 @@
 /.tmp/
 /numamatsu-linux.tar.gz
 /numamatsu-src.tar.gz
+/.deploy/
+**/__pycache__/

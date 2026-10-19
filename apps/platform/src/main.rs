@@ -26,6 +26,16 @@ fn main() {
             eprintln!("{e}");
             std::process::exit(1)
         });
+        if std::env::args().nth(1).as_deref() == Some("migrate") {
+            numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap_or_else(
+                |e| {
+                    eprintln!("{e}");
+                    std::process::exit(1)
+                },
+            );
+            println!("Migrações PostgreSQL aplicadas.");
+            return;
+        }
         if std::env::args().nth(1).as_deref() == Some("local-admin") {
             numamatsu_core::identity::infrastructure::use_cases::provision_local_admin(&mut db)
                 .unwrap_or_else(|e| {

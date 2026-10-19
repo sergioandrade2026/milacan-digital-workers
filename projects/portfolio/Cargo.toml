@@ -6,10 +6,10 @@ edition.workspace = true
 numamatsu-contracts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-rusqlite = { workspace = true, optional = true }
+numamatsu-storage = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
 base64 = { version = "0.22", optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
 [features]
 default = []
-server = ["dep:rusqlite", "dep:rand", "dep:base64", "dep:image"]
+server = ["dep:numamatsu-storage", "dep:rand", "dep:base64", "dep:image"]

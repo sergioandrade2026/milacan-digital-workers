@@ -7,14 +7,14 @@ use crate::{
     },
     runtime::database::{error, Database},
 };
-use rusqlite::params;
+use numamatsu_storage::params;
 pub fn list(db: &Database) -> Result<Vec<Plan>, String> {
     let mut stmt = db
         .connection
-        .prepare("SELECT key FROM core_plans WHERE published=1 ORDER BY rowid")
+        .prepare("SELECT key FROM core_plans WHERE published=1 ORDER BY key")
         .map_err(error)?;
     let keys = stmt
-        .query_map(rusqlite::params![], |r| r.get::<_, String>(0))
+        .query_map(numamatsu_storage::params![], |r| r.get::<_, String>(0))
         .map_err(error)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(error)?;
@@ -25,14 +25,11 @@ pub fn list(db: &Database) -> Result<Vec<Plan>, String> {
 pub fn save(db: &mut Database, s: &Session, draft: PlanDraft) -> Result<(), String> {
     admin(s)?;
     let d = draft.validate()?;
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     for key in &d.modules {
         let n: i64 = tx
             .query_row(
-                "SELECT count(*) FROM core_modules WHERE key=?1 AND retired=0 AND globally_enabled=1 AND implemented=1", rusqlite::params![key],
+                "SELECT count(*) FROM core_modules WHERE key=$1 AND retired=0 AND globally_enabled=1 AND implemented=1", numamatsu_storage::params![key],
                 |r| r.get(0),
             )
             .map_err(error)?;
@@ -42,34 +39,34 @@ pub fn save(db: &mut Database, s: &Session, draft: PlanDraft) -> Result<(), Stri
     }
     let version: i64 = tx
         .query_row(
-            "SELECT COALESCE(max(version),0)+1 FROM core_plan_versions WHERE plan_key=?1",
-            rusqlite::params![&d.key],
+            "SELECT COALESCE(max(version),0)+1 FROM core_plan_versions WHERE plan_key=$1",
+            numamatsu_storage::params![&d.key],
             |r| r.get(0),
         )
         .map_err(error)?;
     if d.key == "basic" && !d.enabled {
         return Err("O plano inicial Basic deve permanecer disponível.".into());
     }
-    tx.execute("INSERT INTO core_plans(key,name,enabled,published) VALUES(?1,?2,?3,1) ON CONFLICT(key) DO UPDATE SET name=excluded.name,enabled=excluded.enabled,published=1",params![d.key,d.name,d.enabled]).map_err(error)?;
+    tx.execute("INSERT INTO core_plans(key,name,enabled,published) VALUES($1,$2,$3,1) ON CONFLICT(key) DO UPDATE SET name=excluded.name,enabled=excluded.enabled,published=1",params![d.key,d.name,d.enabled]).map_err(error)?;
     tx.execute(
-        "INSERT INTO core_plan_versions VALUES(?1,?2,?3,?4,?5)",
+        "INSERT INTO core_plan_versions VALUES($1,$2,$3,$4,$5)",
         params![d.key, version, d.max_members, d.max_items, d.max_domains],
     )
     .map_err(error)?;
     // Entitlements are current platform policy; historical versions retain their limits.
     tx.execute(
-        "DELETE FROM core_plan_modules WHERE plan_key=?1",
-        rusqlite::params![&d.key],
+        "DELETE FROM core_plan_modules WHERE plan_key=$1",
+        numamatsu_storage::params![&d.key],
     )
     .map_err(error)?;
     for key in d.modules {
         tx.execute(
-            "INSERT INTO core_plan_modules(plan_key,version,module_key) SELECT plan_key,version,?2 FROM core_plan_versions WHERE plan_key=?1",
+            "INSERT INTO core_plan_modules(plan_key,version,module_key) SELECT plan_key,version,$2 FROM core_plan_versions WHERE plan_key=$1",
             params![d.key, key],
         )
         .map_err(error)?;
     }
-    tx.execute("UPDATE core_account_modules SET enabled=0 WHERE account_id IN(SELECT account_id FROM core_subscriptions WHERE plan_key=?1) AND module_key NOT IN(SELECT module_key FROM core_plan_modules WHERE plan_key=?1 AND version=?2)",params![d.key,version]).map_err(error)?;
+    tx.execute("UPDATE core_account_modules SET enabled=0 WHERE account_id IN(SELECT account_id FROM core_subscriptions WHERE plan_key=$1) AND module_key NOT IN(SELECT module_key FROM core_plan_modules WHERE plan_key=$1 AND version=$2)",params![d.key,version]).map_err(error)?;
     crate::audit::record(&tx, &s.user.id, None, "plan.version_created", &d.key)?;
     tx.commit().map_err(error)
 }

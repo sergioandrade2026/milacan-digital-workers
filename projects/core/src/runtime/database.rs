@@ -1,5 +1,5 @@
-use rusqlite::{Connection, OptionalExtension};
-use std::path::{Path, PathBuf};
+use numamatsu_storage::{Connection, OptionalExtension};
+use std::path::PathBuf;
 pub struct Database {
     pub(crate) connection: Connection,
 }
@@ -8,28 +8,31 @@ pub fn error(error: impl std::fmt::Display) -> String {
     "Não foi possível concluir a operação. Tente novamente.".into()
 }
 impl Database {
-    pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
-        let path = path.as_ref();
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent).map_err(error)?;
+    pub fn configured() -> Result<Self, String> {
+        let mut connection = Connection::configured().map_err(error)?;
+        static MIGRATED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+            std::sync::OnceLock::new();
+        let schema =
+            std::env::var("NUMAMATSU_DATABASE_SCHEMA").unwrap_or_else(|_| "numamatsu".into());
+        let mut migrated = MIGRATED
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| "Falha no controle de migrações.")?;
+        if !migrated.contains(&schema) {
+            migrate(&mut connection)?;
+            migrated.insert(schema);
         }
-        let mut connection = Connection::open(path).map_err(error)?;
-        connection
-            .busy_timeout(std::time::Duration::from_secs(5))
-            .map_err(error)?;
-        connection
-            .execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
-            .map_err(error)?;
+        Ok(Self { connection })
+    }
+    #[cfg(test)]
+    pub(crate) fn open(schema: &str) -> Result<Self, String> {
+        let mut connection = Connection::in_schema(schema).map_err(error)?;
         migrate(&mut connection)?;
         Ok(Self { connection })
     }
-    pub fn configured() -> Result<Self, String> {
-        Self::open(directory().join("core.sqlite3"))
-    }
     #[cfg(test)]
     pub(crate) fn memory() -> Self {
-        let mut connection = Connection::open_in_memory().unwrap();
-        connection.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        let mut connection = numamatsu_storage::test_connection("core").unwrap();
         migrate(&mut connection).unwrap();
         Self { connection }
     }
@@ -40,26 +43,24 @@ pub fn directory() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("data"))
 }
 fn migrate(connection: &mut Connection) -> Result<(), String> {
-    let tx = connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
-    tx.execute_batch("CREATE TABLE IF NOT EXISTS core_migrations(feature TEXT NOT NULL,version INTEGER NOT NULL,checksum TEXT NOT NULL,PRIMARY KEY(feature,version));").map_err(error)?;
+    let tx = connection.transaction().map_err(error)?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS core_migrations(feature TEXT NOT NULL,version BIGINT NOT NULL,checksum TEXT NOT NULL,PRIMARY KEY(feature,version));").map_err(error)?;
     let migrations = [
         (
             "identity",
-            include_str!("../identity/infrastructure/migrations/001.sql"),
+            include_str!("../identity/infrastructure/migrations/postgres/001.sql"),
         ),
         (
             "accounts",
-            include_str!("../accounts/infrastructure/migrations/001.sql"),
+            include_str!("../accounts/infrastructure/migrations/postgres/001.sql"),
         ),
         (
             "plans",
-            include_str!("../plans/infrastructure/migrations/001.sql"),
+            include_str!("../plans/infrastructure/migrations/postgres/001.sql"),
         ),
         (
             "modules",
-            include_str!("../module_access/infrastructure/migrations/001.sql"),
+            include_str!("../module_access/infrastructure/migrations/postgres/001.sql"),
         ),
     ];
     let mut migrations: Vec<(&str, i64, &str)> =
@@ -67,24 +68,24 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
     migrations.push((
         "accounts",
         2,
-        include_str!("../accounts/infrastructure/migrations/002.sql"),
+        include_str!("../accounts/infrastructure/migrations/postgres/002.sql"),
     ));
     migrations.push((
         "modules",
         2,
-        include_str!("../module_access/infrastructure/migrations/002.sql"),
+        include_str!("../module_access/infrastructure/migrations/postgres/002.sql"),
     ));
     migrations.push((
         "plans",
         2,
-        include_str!("../plans/infrastructure/migrations/002.sql"),
+        include_str!("../plans/infrastructure/migrations/postgres/002.sql"),
     ));
     for (feature, version, sql) in &migrations {
-        let checksum = crate::identity::infrastructure::secrets::digest(sql);
+        let checksum = numamatsu_storage::checksum(sql);
         let latest: i64 = tx
             .query_row(
-                "SELECT COALESCE(max(version),0) FROM core_migrations WHERE feature=?1",
-                rusqlite::params![*feature],
+                "SELECT COALESCE(max(version),0) FROM core_migrations WHERE feature=$1",
+                numamatsu_storage::params![*feature],
                 |r| r.get(0),
             )
             .map_err(error)?;
@@ -99,8 +100,8 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
         }
         let stored: Option<String> = tx
             .query_row(
-                "SELECT checksum FROM core_migrations WHERE feature=?1 AND version=?2",
-                rusqlite::params![feature, version],
+                "SELECT checksum FROM core_migrations WHERE feature=$1 AND version=$2",
+                numamatsu_storage::params![feature, version],
                 |r| r.get(0),
             )
             .optional()
@@ -108,8 +109,8 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
         if stored.is_none() {
             tx.execute_batch(sql).map_err(error)?;
             tx.execute(
-                "INSERT INTO core_migrations VALUES(?1,?2,?3)",
-                rusqlite::params![feature, version, checksum],
+                "INSERT INTO core_migrations VALUES($1,$2,$3)",
+                numamatsu_storage::params![feature, version, checksum],
             )
             .map_err(error)?;
         } else {

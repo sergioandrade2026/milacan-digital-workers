@@ -12,17 +12,14 @@ use crate::{
     memberships::domain::MemberRole,
     runtime::database::{error, Database},
 };
-use rusqlite::{params, OptionalExtension};
+use numamatsu_storage::{params, OptionalExtension};
 fn throttle(db: &mut Database, key: &str, limit: i64) -> Result<(), String> {
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
-    tx.execute("INSERT INTO core_attempts(key,count,window_start) VALUES(?1,1,?2) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN window_start<?2-900 THEN 1 ELSE count+1 END,window_start=CASE WHEN window_start<?2-900 THEN ?2 ELSE window_start END",params![key,now()]).map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
+    tx.execute("INSERT INTO core_attempts(key,count,window_start) VALUES($1,1,$2) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN core_attempts.window_start<$2-900 THEN 1 ELSE core_attempts.count+1 END,window_start=CASE WHEN core_attempts.window_start<$2-900 THEN $2 ELSE core_attempts.window_start END",params![key,now()]).map_err(error)?;
     let count: i64 = tx
         .query_row(
-            "SELECT count FROM core_attempts WHERE key=?1",
-            rusqlite::params![key],
+            "SELECT count FROM core_attempts WHERE key=$1",
+            numamatsu_storage::params![key],
             |r| r.get(0),
         )
         .map_err(error)?;
@@ -41,14 +38,11 @@ pub fn register(
     throttle(db, "signup:global", 30)?;
     throttle(db, &format!("signup:{}", input.email), 3)?;
     let hash = ArgonSecrets.hash(&input.password)?;
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     let allowed: bool = tx
         .query_row(
-            "SELECT enabled FROM core_account_types WHERE kind=?1",
-            rusqlite::params![input.kind.key()],
+            "SELECT enabled FROM core_account_types WHERE kind=$1",
+            numamatsu_storage::params![input.kind.key()],
             |r| r.get(0),
         )
         .map_err(error)?;
@@ -57,8 +51,8 @@ pub fn register(
     }
     if tx
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM core_users WHERE email=?1)",
-            rusqlite::params![&input.email],
+            "SELECT EXISTS(SELECT 1 FROM core_users WHERE email=$1)",
+            numamatsu_storage::params![&input.email],
             |r| r.get::<_, bool>(0),
         )
         .map_err(error)?
@@ -73,28 +67,28 @@ pub fn register(
     let account = secrets::id();
     let token = ArgonSecrets.token();
     tx.execute(
-        "INSERT INTO core_users(id,name,email,password_hash) VALUES(?1,?2,?3,?4)",
+        "INSERT INTO core_users(id,name,email,password_hash) VALUES($1,$2,$3,$4)",
         params![user, input.name, input.email, hash],
     )
     .map_err(error)?;
     tx.execute(
-        "INSERT INTO core_accounts(id,name,kind,trade_name,document,phone,responsible,country,postal_code,street,number,complement,district,city,region) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        "INSERT INTO core_accounts(id,name,kind,trade_name,document,phone,responsible,country,postal_code,street,number,complement,district,city,region) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
         params![account, input.account_name, input.kind.key(), input.profile.trade_name, input.profile.document, input.profile.phone, input.profile.responsible, input.profile.country, input.profile.postal_code, input.profile.street, input.profile.number, input.profile.complement, input.profile.district, input.profile.city, input.profile.region],
     )
     .map_err(error)?;
     tx.execute(
-        "INSERT INTO core_members VALUES(?1,?2,'owner')",
+        "INSERT INTO core_members VALUES($1,$2,'owner')",
         params![user, account],
     )
     .map_err(error)?;
-    tx.execute("INSERT INTO core_subscriptions(account_id,plan_key,plan_version,demo) VALUES(?1,'basic',(SELECT max(version) FROM core_plan_versions WHERE plan_key='basic'),0)", rusqlite::params![&account]).map_err(error)?;
+    tx.execute("INSERT INTO core_subscriptions(account_id,plan_key,plan_version,demo) VALUES($1,'basic',(SELECT max(version) FROM core_plan_versions WHERE plan_key='basic'),0)", numamatsu_storage::params![&account]).map_err(error)?;
     tx.execute(
-        "INSERT INTO core_usage(account_id) VALUES(?1)",
-        rusqlite::params![&account],
+        "INSERT INTO core_usage(account_id) VALUES($1)",
+        numamatsu_storage::params![&account],
     )
     .map_err(error)?;
     tx.execute(
-        "INSERT INTO core_tokens VALUES(?1,?2,'verify',?3)",
+        "INSERT INTO core_tokens VALUES($1,$2,'verify',$3)",
         params![secrets::digest(&token), user, now() + 86400],
     )
     .map_err(error)?;
@@ -139,14 +133,11 @@ fn persist_admin(
     reset: bool,
 ) -> Result<(), String> {
     let hash = ArgonSecrets.hash(password)?;
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     let existing: Option<(String, bool)> = tx
         .query_row(
-            "SELECT id,platform_admin FROM core_users WHERE email=?1",
-            rusqlite::params![&email],
+            "SELECT id,platform_admin FROM core_users WHERE email=$1",
+            numamatsu_storage::params![&email],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
@@ -158,19 +149,19 @@ fn persist_admin(
             );
         }
         tx.execute(
-            "UPDATE core_users SET password_hash=?1,active=1,verified=1 WHERE id=?2",
+            "UPDATE core_users SET password_hash=$1,active=1,verified=1 WHERE id=$2",
             params![hash, id],
         )
         .map_err(error)?;
         tx.execute(
-            "DELETE FROM core_sessions WHERE user_id=?1",
-            rusqlite::params![&id],
+            "DELETE FROM core_sessions WHERE user_id=$1",
+            numamatsu_storage::params![&id],
         )
         .map_err(error)?;
         id
     } else {
         let id = secrets::id();
-        tx.execute("INSERT INTO core_users(id,name,email,password_hash,platform_admin,verified) VALUES(?1,'Administrador',?2,?3,1,1)",params![id,email,hash]).map_err(error)?;
+        tx.execute("INSERT INTO core_users(id,name,email,password_hash,platform_admin,verified) VALUES($1,'Administrador',$2,$3,1,1)",params![id,email,hash]).map_err(error)?;
         id
     };
     crate::audit::record(&tx, &id, None, "administrator.provisioned", &id)?;
@@ -199,7 +190,7 @@ pub fn login(db: &mut Database, email: &str, password: &str) -> Result<String, S
     let record: Option<(String, String, bool, bool)> = db
         .connection
         .query_row(
-            "SELECT id,password_hash,active,verified FROM core_users WHERE ((?3=0 AND email=?1) OR (?3=1 AND id=?1)) AND (?2=0 OR platform_admin=1)",
+            "SELECT id,password_hash,active,verified FROM core_users WHERE (($3=0 AND email=$1) OR ($3=1 AND id=$1)) AND ($2=0 OR platform_admin=1)",
             params![email, admin_alias, generated_username],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
@@ -216,25 +207,22 @@ pub fn login(db: &mut Database, email: &str, password: &str) -> Result<String, S
     if !valid || !active || !verified {
         return Err("E-mail ou senha inválidos ou conta ainda não confirmada.".into());
     }
-    let account:Option<String>=db.connection.query_row("SELECT m.account_id FROM core_members m JOIN core_accounts a ON a.id=m.account_id WHERE m.user_id=?1 AND a.active=1 ORDER BY a.created_at,m.account_id LIMIT 1", rusqlite::params![&id],|r|r.get(0)).optional().map_err(error)?;
+    let account:Option<String>=db.connection.query_row("SELECT m.account_id FROM core_members m JOIN core_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND a.active=1 ORDER BY a.created_at,m.account_id LIMIT 1", numamatsu_storage::params![&id],|r|r.get(0)).optional().map_err(error)?;
     let token = ArgonSecrets.token();
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     tx.execute(
-        "DELETE FROM core_sessions WHERE expires_at<=?1",
-        rusqlite::params![now()],
+        "DELETE FROM core_sessions WHERE expires_at<=$1",
+        numamatsu_storage::params![now()],
     )
     .map_err(error)?;
     tx.execute(
-        "INSERT INTO core_sessions VALUES(?1,?2,?3,?4)",
+        "INSERT INTO core_sessions VALUES($1,$2,$3,$4)",
         params![secrets::digest(&token), id, account, now() + 28800],
     )
     .map_err(error)?;
     tx.execute(
-        "DELETE FROM core_attempts WHERE key=?1",
-        rusqlite::params![format!("login:{email}")],
+        "DELETE FROM core_attempts WHERE key=$1",
+        numamatsu_storage::params![format!("login:{email}")],
     )
     .map_err(error)?;
     crate::audit::record(&tx, &id, None, "session.created", &id)?;
@@ -248,7 +236,7 @@ pub fn session(db: &Database, token: &str) -> Result<Session, String> {
     let entry: Option<(String, Option<String>)> = db
         .connection
         .query_row(
-            "SELECT user_id,account_id FROM core_sessions WHERE token_hash=?1 AND expires_at>?2",
+            "SELECT user_id,account_id FROM core_sessions WHERE token_hash=$1 AND expires_at>$2",
             params![secrets::digest(token), now()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -259,9 +247,9 @@ pub fn session(db: &Database, token: &str) -> Result<Session, String> {
     if !user.active || !user.verified {
         return Err("Entre para continuar.".into());
     }
-    let mut query=db.connection.prepare("SELECT a.id,a.name,a.kind,a.active FROM core_accounts a JOIN core_members m ON m.account_id=a.id WHERE m.user_id=?1 AND a.active=1 ORDER BY a.name").map_err(error)?;
+    let mut query=db.connection.prepare("SELECT a.id,a.name,a.kind,a.active FROM core_accounts a JOIN core_members m ON m.account_id=a.id WHERE m.user_id=$1 AND a.active=1 ORDER BY a.name").map_err(error)?;
     let accounts = query
-        .query_map(rusqlite::params![&id], |r| {
+        .query_map(numamatsu_storage::params![&id], |r| {
             let kind: String = r.get(2)?;
             Ok(AccountSummary {
                 id: r.get(0)?,
@@ -286,7 +274,7 @@ pub fn session(db: &Database, token: &str) -> Result<Session, String> {
         let key: String = db
             .connection
             .query_row(
-                "SELECT role FROM core_members WHERE user_id=?1 AND account_id=?2",
+                "SELECT role FROM core_members WHERE user_id=$1 AND account_id=$2",
                 params![id, account],
                 |r| r.get(0),
             )
@@ -297,7 +285,7 @@ pub fn session(db: &Database, token: &str) -> Result<Session, String> {
             "editor" => MemberRole::Editor,
             _ => MemberRole::Viewer,
         };
-        let mut statement = db.connection.prepare("SELECT permission,allowed FROM core_permissions WHERE user_id=?1 AND account_id=?2").map_err(error)?;
+        let mut statement = db.connection.prepare("SELECT permission,allowed FROM core_permissions WHERE user_id=$1 AND account_id=$2").map_err(error)?;
         let overrides = statement
             .query_map(params![id, account], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
@@ -324,8 +312,8 @@ pub fn session(db: &Database, token: &str) -> Result<Session, String> {
 pub fn logout(db: &mut Database, token: &str) -> Result<(), String> {
     db.connection
         .execute(
-            "DELETE FROM core_sessions WHERE token_hash=?1",
-            rusqlite::params![secrets::digest(token)],
+            "DELETE FROM core_sessions WHERE token_hash=$1",
+            numamatsu_storage::params![secrets::digest(token)],
         )
         .map_err(error)?;
     Ok(())
@@ -337,7 +325,7 @@ pub fn switch_account(db: &mut Database, token: &str, account: &str) -> Result<(
     }
     db.connection
         .execute(
-            "UPDATE core_sessions SET account_id=?1 WHERE token_hash=?2",
+            "UPDATE core_sessions SET account_id=$1 WHERE token_hash=$2",
             params![account, secrets::digest(token)],
         )
         .map_err(error)?;
@@ -355,8 +343,8 @@ pub fn complete_registration(
     let hash: String = db
         .connection
         .query_row(
-            "SELECT password_hash FROM core_users WHERE email=?1",
-            rusqlite::params![email],
+            "SELECT password_hash FROM core_users WHERE email=$1",
+            numamatsu_storage::params![email],
             |r| r.get(0),
         )
         .map_err(error)?;
@@ -385,8 +373,8 @@ pub fn update_identity(
     let original_hash: String = db
         .connection
         .query_row(
-            "SELECT password_hash FROM core_users WHERE id=?1",
-            rusqlite::params![&session.user.id],
+            "SELECT password_hash FROM core_users WHERE id=$1",
+            numamatsu_storage::params![&session.user.id],
             |r| r.get(0),
         )
         .map_err(error)?;
@@ -399,13 +387,10 @@ pub fn update_identity(
         domain::password(new_password)?;
         ArgonSecrets.hash(new_password)?
     };
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     let taken: bool = tx
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM core_users WHERE email=?1 AND id<>?2)",
+            "SELECT EXISTS(SELECT 1 FROM core_users WHERE email=$1 AND id<>$2)",
             params![email, session.user.id],
             |r| r.get(0),
         )
@@ -414,7 +399,7 @@ pub fn update_identity(
         return Err("E-mail indisponível.".into());
     }
     let changed = tx.execute(
-        "UPDATE core_users SET name=?1,email=?2,password_hash=?3 WHERE id=?4 AND password_hash=?5 AND active=1 AND verified=1",
+        "UPDATE core_users SET name=$1,email=$2,password_hash=$3 WHERE id=$4 AND password_hash=$5 AND active=1 AND verified=1",
         params![name, email, hash, session.user.id, original_hash],
     )
     .map_err(error)?;
@@ -423,23 +408,23 @@ pub fn update_identity(
     }
     let token = ArgonSecrets.token();
     let (account, expires): (Option<String>, i64) = tx.query_row(
-        "SELECT account_id,expires_at FROM core_sessions WHERE token_hash=?1 AND user_id=?2 AND expires_at>?3",
+        "SELECT account_id,expires_at FROM core_sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>$3",
         params![secrets::digest(current_token), session.user.id, now()],
         |r| Ok((r.get(0)?, r.get(1)?)),
     ).map_err(error)?;
     tx.execute(
-        "DELETE FROM core_sessions WHERE user_id=?1",
-        rusqlite::params![&session.user.id],
+        "DELETE FROM core_sessions WHERE user_id=$1",
+        numamatsu_storage::params![&session.user.id],
     )
     .map_err(error)?;
     tx.execute(
-        "INSERT INTO core_sessions VALUES(?1,?2,?3,?4)",
+        "INSERT INTO core_sessions VALUES($1,$2,$3,$4)",
         params![secrets::digest(&token), session.user.id, account, expires],
     )
     .map_err(error)?;
     tx.execute(
-        "DELETE FROM core_tokens WHERE user_id=?1",
-        rusqlite::params![&session.user.id],
+        "DELETE FROM core_tokens WHERE user_id=$1",
+        numamatsu_storage::params![&session.user.id],
     )
     .map_err(error)?;
     crate::audit::record(
@@ -466,13 +451,10 @@ fn consume(
     if token.len() != 64 {
         return Err("Link inválido ou expirado.".into());
     }
-    let tx = db
-        .connection
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(error)?;
+    let tx = db.connection.transaction().map_err(error)?;
     let id: Option<String> = tx
         .query_row(
-            "SELECT user_id FROM core_tokens WHERE token_hash=?1 AND purpose=?2 AND expires_at>?3",
+            "SELECT user_id FROM core_tokens WHERE token_hash=$1 AND purpose=$2 AND expires_at>$3",
             params![secrets::digest(token), purpose, now()],
             |r| r.get(0),
         )
@@ -481,25 +463,25 @@ fn consume(
     let id = id.ok_or("Link inválido ou expirado.")?;
     if let Some(hash) = hash {
         tx.execute(
-            "UPDATE core_users SET password_hash=?1 WHERE id=?2",
+            "UPDATE core_users SET password_hash=$1 WHERE id=$2",
             params![hash, id],
         )
         .map_err(error)?;
     } else {
         tx.execute(
-            "UPDATE core_users SET verified=1 WHERE id=?1",
-            rusqlite::params![&id],
+            "UPDATE core_users SET verified=1 WHERE id=$1",
+            numamatsu_storage::params![&id],
         )
         .map_err(error)?;
     }
     tx.execute(
-        "DELETE FROM core_tokens WHERE token_hash=?1",
-        rusqlite::params![secrets::digest(token)],
+        "DELETE FROM core_tokens WHERE token_hash=$1",
+        numamatsu_storage::params![secrets::digest(token)],
     )
     .map_err(error)?;
     tx.execute(
-        "DELETE FROM core_sessions WHERE user_id=?1",
-        rusqlite::params![&id],
+        "DELETE FROM core_sessions WHERE user_id=$1",
+        numamatsu_storage::params![&id],
     )
     .map_err(error)?;
     crate::audit::record(
@@ -522,8 +504,8 @@ pub fn recovery(db: &mut Database, email: &str) -> Result<Option<(String, String
     let id: Option<String> = db
         .connection
         .query_row(
-            "SELECT id FROM core_users WHERE email=?1 AND active=1 AND verified=1",
-            rusqlite::params![&email],
+            "SELECT id FROM core_users WHERE email=$1 AND active=1 AND verified=1",
+            numamatsu_storage::params![&email],
             |r| r.get(0),
         )
         .optional()
@@ -532,7 +514,7 @@ pub fn recovery(db: &mut Database, email: &str) -> Result<Option<(String, String
         return Ok(None);
     };
     let token = ArgonSecrets.token();
-    db.connection.execute("INSERT INTO core_tokens VALUES(?1,?2,'reset',?3) ON CONFLICT(user_id,purpose) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at",params![secrets::digest(&token),id,now()+3600]).map_err(error)?;
+    db.connection.execute("INSERT INTO core_tokens VALUES($1,$2,'reset',$3) ON CONFLICT(user_id,purpose) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at",params![secrets::digest(&token),id,now()+3600]).map_err(error)?;
     Ok(Some((email, token)))
 }
 

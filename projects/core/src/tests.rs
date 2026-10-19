@@ -7,7 +7,7 @@ use crate::{
     runtime::database::Database,
 };
 use numamatsu_contracts::{access::Permission, modules::ModuleManifest};
-use rusqlite::params;
+use numamatsu_storage::params;
 const PASSWORD: &str = "TestSecure123!";
 
 #[test]
@@ -128,12 +128,12 @@ fn unique_documents_are_atomic_and_profile_failures_do_not_lose_data() {
         .connection
         .query_row(
             "SELECT count(*) FROM core_users",
-            rusqlite::params![],
+            numamatsu_storage::params![],
             |r| r.get(0),
         )
         .unwrap();
     assert_eq!(count, 2);
-    assert!(db.connection.execute("UPDATE core_accounts SET document=(SELECT document FROM core_accounts WHERE id=?1) WHERE id=?2",params![a.account_id,b.account_id]).is_err());
+    assert!(db.connection.execute("UPDATE core_accounts SET document=(SELECT document FROM core_accounts WHERE id=$1) WHERE id=$2",params![a.account_id,b.account_id]).is_err());
 }
 fn db() -> Database {
     let mut db = Database::memory();
@@ -161,7 +161,7 @@ fn db() -> Database {
     db.connection
         .execute(
             "UPDATE core_plans SET enabled=1,published=1 WHERE key='pro'",
-            rusqlite::params![],
+            numamatsu_storage::params![],
         )
         .unwrap();
     db
@@ -208,8 +208,8 @@ fn identity_confirmation_reset_rotation_and_hashes() {
     let hash: String = db
         .connection
         .query_row(
-            "SELECT password_hash FROM core_users WHERE id=?1",
-            rusqlite::params![s.user.id],
+            "SELECT password_hash FROM core_users WHERE id=$1",
+            numamatsu_storage::params![s.user.id],
             |r| r.get(0),
         )
         .unwrap();
@@ -217,8 +217,8 @@ fn identity_confirmation_reset_rotation_and_hashes() {
     let plaintext: i64 = db
         .connection
         .query_row(
-            "SELECT count(*) FROM core_sessions WHERE token_hash=?1",
-            rusqlite::params![token],
+            "SELECT count(*) FROM core_sessions WHERE token_hash=$1",
+            numamatsu_storage::params![token],
             |r| r.get(0),
         )
         .unwrap();
@@ -241,13 +241,16 @@ fn confirmation_and_reset_tokens_expire_and_are_single_use() {
     .unwrap()
     .unwrap();
     db.connection
-        .execute("UPDATE core_tokens SET expires_at=0", rusqlite::params![])
+        .execute(
+            "UPDATE core_tokens SET expires_at=0",
+            numamatsu_storage::params![],
+        )
         .unwrap();
     assert!(identity::confirm(&mut db, &v).is_err());
     db.connection
         .execute(
-            "UPDATE core_tokens SET expires_at=unixepoch()+60",
-            rusqlite::params![],
+            "UPDATE core_tokens SET expires_at=(extract(epoch from now())::bigint)+60",
+            numamatsu_storage::params![],
         )
         .unwrap();
     identity::confirm(&mut db, &v).unwrap();
@@ -310,8 +313,8 @@ fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
     );
     db.connection
         .execute(
-            "UPDATE core_usage SET items=500 WHERE account_id=?1",
-            rusqlite::params![id],
+            "UPDATE core_usage SET items=500 WHERE account_id=$1",
+            numamatsu_storage::params![id],
         )
         .unwrap();
     assert!(crate::subscriptions::admin_assign(&mut db, &ad, id, "basic").is_err());
@@ -319,8 +322,8 @@ fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
     assert_eq!(
         db.connection
             .query_row(
-                "SELECT count(*) FROM core_subscriptions WHERE account_id=?1",
-                rusqlite::params![id],
+                "SELECT count(*) FROM core_subscriptions WHERE account_id=$1",
+                numamatsu_storage::params![id],
                 |r| r.get::<_, i64>(0)
             )
             .unwrap(),
@@ -443,7 +446,7 @@ fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
         .connection
         .query_row(
             "SELECT count(*) FROM core_accounts",
-            rusqlite::params![],
+            numamatsu_storage::params![],
             |r| r.get(0),
         )
         .unwrap();
@@ -464,7 +467,7 @@ fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
         db.connection
             .query_row(
                 "SELECT count(*) FROM core_accounts",
-                rusqlite::params![],
+                numamatsu_storage::params![],
                 |r| r.get::<_, i64>(0)
             )
             .unwrap()
@@ -488,7 +491,7 @@ fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
         .unwrap_err()
         .contains("15 minutos"));
     let foreign = db.connection.execute(
-        "INSERT INTO core_members VALUES(?1,?2,'owner')",
+        "INSERT INTO core_members VALUES($1,$2,'owner')",
         params![a.user.id, "not-an-account"],
     );
     assert!(foreign.is_err());

@@ -1,0 +1,2 @@
+CREATE TABLE core_modules(key TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,version TEXT NOT NULL,implemented BIGINT NOT NULL CHECK(implemented IN(0,1)),globally_enabled BIGINT NOT NULL DEFAULT 1 CHECK(globally_enabled IN(0,1)));
+CREATE TABLE core_account_modules(account_id TEXT NOT NULL REFERENCES core_accounts(id),module_key TEXT NOT NULL REFERENCES core_modules(key),enabled BIGINT NOT NULL CHECK(enabled IN(0,1)),PRIMARY KEY(account_id,module_key));
