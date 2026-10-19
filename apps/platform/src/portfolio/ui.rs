@@ -311,8 +311,9 @@ fn ItemForm(
                                 }
                             }
                             label {
-                                "Tipo"
+                                "Tipo *"
                                 select {
+                                    required: true,
                                     value: item().kind,
                                     onchange: move |e| item.write().kind = e.value(),
                                     option { value: "product", "Produto" }
@@ -368,7 +369,7 @@ fn ItemForm(
                         }
                     }
                     fieldset { disabled: busy() || uploading(),
-                        legend { "Imagens *" }
+                        legend { "Imagens (opcional)" }
                         small { "PNG, JPEG ou WebP · até 5 MB por imagem · até 4096 × 4096 pixels" }
                         input {
                             r#type: "file",
@@ -505,7 +506,7 @@ fn ItemForm(
                     numamatsu_ui::Notice { message: message() }
                     button {
                         class: "button primary full",
-                        disabled: busy() || uploading() || item().images.is_empty(),
+                        disabled: busy() || uploading(),
                         if busy() {
                             "Salvando…"
                         } else {

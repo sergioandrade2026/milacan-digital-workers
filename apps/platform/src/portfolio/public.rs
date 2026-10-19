@@ -62,13 +62,9 @@ fn PortfolioFrame(settings: Settings, active: String, children: Element) -> Elem
                 }
             }
             div { class: "flex-1", {children} }
-            footer { class: "mt-12 border-t border-black/10 bg-white/60 py-6 sm:mt-20 sm:py-8",
-                div { class: "site-container flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
-                    Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "text-sm font-semibold text-portfolio-ink", "{settings.logo}" }
-                    nav { class: "flex gap-5 text-sm text-portfolio-ink/65", aria_label: "Rodapé do Portfólio",
-                        Link { to: Route::PublicAbout { slug: settings.slug.clone() }, class: "py-2 hover:underline", "Sobre" }
-                        Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "py-2 hover:underline", "Contato" }
-                    }
+            footer { class: "mt-12 bg-portfolio-accent py-6 text-white sm:mt-20 sm:py-8",
+                div { class: "site-container text-center",
+                    p { class: "m-0 text-sm leading-6 break-words", "© {settings.logo}. Todos os direitos reservados." }
                 }
             }
         }

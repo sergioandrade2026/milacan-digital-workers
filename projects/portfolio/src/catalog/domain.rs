@@ -60,9 +60,6 @@ impl Item {
         if self.kind == "service" {
             self.stock = None;
         }
-        if self.images.is_empty() {
-            return Err("Adicione pelo menos uma imagem.".into());
-        }
         for id in &self.images {
             valid_id(id)?;
         }
@@ -89,5 +86,54 @@ pub fn valid_id(id: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err("Identificador inválido.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn products_and_services_only_require_core_fields() {
+        for kind in ["product", "service"] {
+            let item = Item {
+                name: "Item sem foto".into(),
+                kind: kind.into(),
+                description: "Descrição do item".into(),
+                category_id: "a".repeat(32),
+                ..Item::new()
+            };
+            assert!(item.clone().validate().unwrap().images.is_empty());
+            assert!(Item {
+                name: String::new(),
+                ..item.clone()
+            }
+            .validate()
+            .is_err());
+            assert!(Item {
+                description: String::new(),
+                ..item.clone()
+            }
+            .validate()
+            .is_err());
+            assert!(Item {
+                category_id: String::new(),
+                ..item.clone()
+            }
+            .validate()
+            .is_err());
+            assert!(Item {
+                kind: String::new(),
+                ..item.clone()
+            }
+            .validate()
+            .is_err());
+            assert!(Item {
+                images: vec!["inválida".into()],
+                ..item
+            }
+            .validate()
+            .is_err());
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> a página inicial do Portfólio agora apresenta uma lista horizontal para cada categoria principal.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o rodapé do Portfólio tem copyright centralizado e fundo da paleta escolhida. Imagens de produtos e serviços são opcionais.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -108,11 +108,11 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Campo ou opção | Como preencher |
 | --- | --- |
 | Nome | Nome que o visitante verá. Obrigatório. |
-| Tipo | Escolha **Produto** ou **Serviço**. |
+| Tipo | Escolha **Produto** ou **Serviço**. Obrigatório. |
 | Categoria | Escolha o grupo principal. Obrigatório. |
 | Subcategoria | Escolha uma subdivisão, se necessário. |
 | Descrição | Explique o produto ou serviço. Obrigatória. |
-| Imagens | Adicione pelo menos uma foto. |
+| Imagens | Adicione fotos, se desejar. Opcional. |
 | SKU | Código interno do item. Opcional; não repita o de outro item da conta. |
 | Cores | Informe as cores disponíveis, se necessário. |
 | Preço (R$) | Informe o preço ou deixe vazio para não informar. |
@@ -120,6 +120,8 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Tipos, medidas e outros atributos | Informe tamanhos, materiais, formatos ou outras características. |
 | Item ativo | Mantenha marcado para que o item possa aparecer no site. |
 | Exibir no site público | Marque para publicar o item. Ele também precisa estar ativo. |
+
+Somente **Nome**, **Tipo**, **Descrição** e **Categoria** são obrigatórios. É possível salvar e publicar um produto ou serviço sem foto.
 
 ### Imagens
 
@@ -182,7 +184,7 @@ Os dois templates têm as mesmas páginas:
 - **Contato:** mostra as informações de contato preenchidas nas configurações.
 - **Produto ou serviço:** mostra descrição completa, fotos e informações liberadas para exibição. O botão **Entrar em contato** abre o WhatsApp configurado com a mensagem “Olá! Gostaria de tirar dúvidas sobre” seguida do nome do produto ou serviço. A mensagem fica pronta para o visitante enviar. Se não houver WhatsApp configurado, abre a página Contato.
 
-As páginas dos itens são criadas automaticamente quando eles são publicados. Todas usam a marca, o template e a paleta escolhidos. Não é necessário cadastrar cada página separadamente.
+As páginas dos itens são criadas automaticamente quando eles são publicados. Todas usam a marca, o template e a paleta escolhidos. O rodapé apresenta apenas o copyright com o nome do Portfólio, centralizado e com fundo da paleta selecionada. Não é necessário cadastrar cada página separadamente.
 
 Para aparecer no site, o item deve estar **ativo** e com **Exibir no site público** marcado. A conta e o Portfólio também precisam estar ativos.
 

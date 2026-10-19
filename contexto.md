@@ -56,3 +56,7 @@ Em Site e configurações, o cliente pode cadastrar o WhatsApp internacional (c�
 ## Catálogo público por categoria
 
 Na página inicial dos templates Executivo e Minimalista, substituir os filtros em tags por seções de categorias principais com itens publicados. Cada seção usa lista horizontal responsiva com rolagem própria, incluindo itens das subcategorias vinculados à categoria principal. Categorias vazias não aparecem.
+
+## Rodapé e campos obrigatórios do Portfólio
+
+Nos dois templates, todas as páginas públicas têm rodapé com fundo da cor de destaque da paleta e apenas copyright centralizado com nome do Portfólio, sem links. Produtos e serviços exigem somente nome, tipo, descrição e categoria; imagens e demais informações são opcionais na interface e na validação.
