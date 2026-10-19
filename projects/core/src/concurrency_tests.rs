@@ -1,0 +1,164 @@
+use crate::{
+    accounts::domain::AccountKind,
+    identity::{application as identity, domain::Registration},
+    memberships::{application as team, domain::MemberRole},
+    plans::domain::PlanDraft,
+    runtime::database::Database,
+};
+const PASSWORD: &str = "TestSecure123!";
+#[test]
+fn concurrent_registrations_cannot_share_a_document() {
+    let path = std::env::temp_dir().join(format!(
+        "numamatsu-documents-{}.sqlite3",
+        crate::identity::infrastructure::secrets::id()
+    ));
+    drop(Database::open(&path).unwrap());
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = ["first@example.com", "second@example.com"]
+        .into_iter()
+        .map(|email| {
+            let path = path.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let mut db = Database::open(&path).unwrap();
+                barrier.wait();
+                identity::register(
+                    &mut db,
+                    Registration {
+                        name: "Test Person".into(),
+                        email: email.into(),
+                        password: PASSWORD.into(),
+                        kind: AccountKind::Individual,
+                        account_name: "Test Person".into(),
+                        profile: crate::test_support::profile("same document", false),
+                    },
+                )
+            })
+        })
+        .collect();
+    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+    let db = Database::open(&path).unwrap();
+    let counts: (i64, i64) = db
+        .connection
+        .query_row(
+            "SELECT (SELECT count(*) FROM core_users),(SELECT count(*) FROM core_accounts)",
+            rusqlite::params![],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(counts, (1, 1));
+}
+fn customer(db: &mut Database, email: &str) -> crate::identity::domain::Session {
+    let (_, token) = identity::register(
+        db,
+        Registration {
+            name: "Test Person".into(),
+            email: email.into(),
+            password: PASSWORD.into(),
+            kind: AccountKind::Individual,
+            account_name: "Test Person".into(),
+            profile: crate::test_support::profile(email, false),
+        },
+    )
+    .unwrap()
+    .unwrap();
+    identity::confirm(db, &token).unwrap();
+    let token = identity::login(db, email, PASSWORD).unwrap();
+    identity::session(db, &token).unwrap()
+}
+#[test]
+fn concurrent_team_additions_cannot_exceed_plan_quota() {
+    let path = std::env::temp_dir().join(format!(
+        "numamatsu-quota-{}.sqlite3",
+        crate::identity::infrastructure::secrets::id()
+    ));
+    let mut db = Database::open(&path).unwrap();
+    identity::provision_admin(&mut db, "admin@example.com", PASSWORD, false).unwrap();
+    let token = identity::login(&mut db, "admin@example.com", PASSWORD).unwrap();
+    let ad = identity::session(&db, &token).unwrap();
+    let a = customer(&mut db, "a@example.com");
+    customer(&mut db, "b@example.com");
+    customer(&mut db, "c@example.com");
+    crate::plans::application::save(
+        &mut db,
+        &ad,
+        PlanDraft {
+            key: "two".into(),
+            name: "Two".into(),
+            enabled: true,
+            max_members: 2,
+            max_items: 100,
+            max_domains: 0,
+            modules: vec![],
+        },
+    )
+    .unwrap();
+    crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "two")
+        .unwrap();
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let mut handles = Vec::new();
+    for email in ["b@example.com", "c@example.com"] {
+        let path = path.clone();
+        let a = a.clone();
+        let barrier = barrier.clone();
+        handles.push(std::thread::spawn(move || {
+            let mut db = Database::open(&path).unwrap();
+            barrier.wait();
+            team::add(&mut db, &a, email, MemberRole::Viewer)
+        }));
+    }
+    let outcomes = handles
+        .into_iter()
+        .map(|h| h.join().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(outcomes.iter().filter(|r| r.is_ok()).count(), 1);
+    assert_eq!(team::list(&db, &a).unwrap().len(), 2);
+}
+#[test]
+fn persisted_data_reopens_and_changed_migration_history_is_rejected() {
+    let path = std::env::temp_dir().join(format!(
+        "numamatsu-migrations-{}.sqlite3",
+        crate::identity::infrastructure::secrets::id()
+    ));
+    let mut db = Database::open(&path).unwrap();
+    let a = customer(&mut db, "a@example.com");
+    let id = a.user.id.clone();
+    drop(db);
+    let db = Database::open(&path).unwrap();
+    assert_eq!(
+        crate::identity::infrastructure::repository::by_id(&db.connection, &id)
+            .unwrap()
+            .unwrap()
+            .email,
+        "a@example.com"
+    );
+    db.connection
+        .execute(
+            "UPDATE core_migrations SET checksum='tampered' WHERE feature='identity'",
+            rusqlite::params![],
+        )
+        .unwrap();
+    drop(db);
+    assert!(Database::open(&path).is_err());
+}
+#[test]
+fn delegated_team_access_cannot_grant_unowned_permissions() {
+    let mut db = Database::memory();
+    let mut actor = customer(&mut db, "a@example.com");
+    actor.permissions = vec![numamatsu_contracts::access::Permission::TeamManage];
+    assert!(
+        team::add(&mut db, &actor, "b@example.com", MemberRole::Manager)
+            .unwrap_err()
+            .contains("delegar")
+    );
+    assert!(team::update(
+        &mut db,
+        &actor,
+        "other",
+        MemberRole::Editor,
+        vec![numamatsu_contracts::access::Permission::PlansManage]
+    )
+    .unwrap_err()
+    .contains("delegar"));
+}

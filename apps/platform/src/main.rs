@@ -1,0 +1,68 @@
+mod accounts;
+mod administration;
+mod application;
+mod identity;
+mod memberships;
+mod modules;
+mod plans;
+mod portfolio;
+mod transport;
+fn main() {
+    #[cfg(feature = "server")]
+    {
+        let mut db =
+            numamatsu_core::runtime::database::Database::configured().unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+        numamatsu_core::module_registry::register(
+            &mut db,
+            &[
+                numamatsu_portfolio::registration::manifest(),
+                numamatsu_wms::registration::manifest(),
+            ],
+        )
+        .unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1)
+        });
+        if std::env::args().nth(1).as_deref() == Some("local-admin") {
+            numamatsu_core::identity::infrastructure::use_cases::provision_local_admin(&mut db)
+                .unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(1)
+                });
+            println!("Administrador local provisionado: usuário admin.");
+            return;
+        }
+        if std::env::args().nth(1).as_deref() == Some("admin") {
+            let email = std::env::args().nth(2).unwrap_or_else(|| {
+                eprintln!("Uso: admin email [--reset]");
+                std::process::exit(1)
+            });
+            let password = rpassword::prompt_password(
+                "Senha (8–16 caracteres, maiúscula, número e símbolo): ",
+            )
+            .unwrap_or_else(|_| std::process::exit(1));
+            let confirm = rpassword::prompt_password("Confirme a senha: ")
+                .unwrap_or_else(|_| std::process::exit(1));
+            if password != confirm {
+                eprintln!("Senhas diferentes.");
+                std::process::exit(1)
+            }
+            numamatsu_core::identity::application::provision_admin(
+                &mut db,
+                &email,
+                &password,
+                std::env::args().any(|a| a == "--reset"),
+            )
+            .unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+            println!("Administrador provisionado.");
+            return;
+        }
+    }
+    dioxus::launch(application::App);
+}

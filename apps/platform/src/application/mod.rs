@@ -1,0 +1,148 @@
+mod dashboard;
+pub(crate) mod forms;
+mod guest;
+mod marketing;
+pub(crate) mod workspace;
+use dashboard::Dashboard;
+use dioxus::prelude::*;
+use guest::GuestOnly;
+use marketing::Home;
+use workspace::Shell;
+
+#[derive(Clone, Routable, PartialEq, Debug)]
+pub enum Route {
+    #[layout(PageFrame)]
+    #[layout(GuestOnly)]
+    #[route("/")]
+    Home {},
+    #[route("/entrar")]
+    Login {},
+    #[route("/cadastro")]
+    Register {},
+    #[end_layout]
+    #[route("/recuperar")]
+    Recovery {},
+    #[route("/confirmar/:token")]
+    Confirm { token: String },
+    #[route("/redefinir/:token")]
+    Reset { token: String },
+    #[route("/p/:slug")]
+    PublicPortfolio { slug: String },
+    #[layout(Shell)]
+    #[route("/app")]
+    Dashboard {},
+    #[route("/app/perfil")]
+    Profile {},
+    #[route("/app/planos")]
+    Plans {},
+    #[route("/app/modulos")]
+    Modules {},
+    #[route("/app/equipe")]
+    Team {},
+    #[route("/app/portfolio")]
+    Portfolio {},
+    #[route("/app/portfolio/configuracoes")]
+    PortfolioSettings {},
+    #[route("/admin")]
+    Admin {},
+    #[route("/admin/usuarios")]
+    AdminUsers {},
+    #[route("/admin/contas")]
+    AdminAccounts {},
+    #[route("/admin/planos")]
+    AdminPlans {},
+    #[route("/admin/tipos")]
+    AdminTypes {},
+    #[route("/admin/modulos")]
+    AdminModules {},
+    #[end_layout]
+    #[end_layout]
+    #[route("/:..segments")]
+    NotFound { segments: Vec<String> },
+}
+use crate::accounts::ui::Profile;
+use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, AdminUsers};
+use crate::identity::ui::{Confirm, Login, Recovery, Register, Reset};
+use crate::memberships::ui::Team;
+use crate::modules::ui::{AdminModules, Modules};
+use crate::plans::ui::Plans;
+use crate::portfolio::ui::{Portfolio, PortfolioSettings, PublicPortfolio};
+#[component]
+pub fn App() -> Element {
+    #[cfg(feature = "server")]
+    if let Some(c) = dioxus::fullstack::FullstackContext::current() {
+        c.add_response_header(
+            http::header::X_FRAME_OPTIONS,
+            http::HeaderValue::from_static("DENY"),
+        );
+        c.add_response_header(
+            http::header::X_CONTENT_TYPE_OPTIONS,
+            http::HeaderValue::from_static("nosniff"),
+        );
+        c.add_response_header(
+            http::header::REFERRER_POLICY,
+            http::HeaderValue::from_static("no-referrer"),
+        );
+        c.add_response_header(
+            http::header::CONTENT_SECURITY_POLICY,
+            http::HeaderValue::from_static(
+                "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+            ),
+        );
+        c.add_response_header(
+            http::header::HeaderName::from_static("permissions-policy"),
+            http::HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+        );
+        if crate::transport::security::origin().starts_with("https://") {
+            c.add_response_header(
+                http::header::STRICT_TRANSPORT_SECURITY,
+                http::HeaderValue::from_static("max-age=31536000"),
+            );
+        }
+        {
+            c.add_response_header(
+                http::header::CACHE_CONTROL,
+                http::HeaderValue::from_static("no-store"),
+            );
+        }
+    }
+    rsx! {
+        document::Title { "Numamatsu · Seu negócio conectado" }
+        document::Link { rel: "stylesheet", href: asset!("/assets/tailwind.css") }
+        document::Link { rel: "stylesheet", href: asset!("/assets/core.css") }
+        document::Script { src: asset!("/assets/interaction.js") }
+        Router::<Route> {}
+    }
+}
+#[component]
+fn PageFrame() -> Element {
+    rsx! { Seo {} Outlet::<Route> {} }
+}
+#[component]
+fn Seo() -> Element {
+    let route = use_route::<Route>();
+    let public = matches!(route, Route::Home {} | Route::PublicPortfolio { .. });
+    rsx! {
+        document::Meta { name: "description", content: "Organize seu negócio com segurança e eficiência. Conheça a Numamatsu e dê às suas ideias uma base profissional para crescer." }
+        document::Meta { name: "robots", content: if public { "index,follow,max-image-preview:large" } else { "noindex,nofollow" } }
+        document::Meta { property: "og:site_name", content: "Numamatsu" }
+        document::Meta { property: "og:type", content: "website" }
+        document::Meta { property: "og:locale", content: "pt_BR" }
+        if matches!(route, Route::Home {}) {
+            document::Link { rel: "canonical", href: "https://numamatsu.site/" }
+            document::Meta { property: "og:title", content: "Numamatsu · Seu negócio, em sintonia" }
+            document::Meta { property: "og:description", content: "Uma base profissional para suas ideias, com organização, segurança e eficiência." }
+        }
+    }
+}
+#[component]
+fn NotFound(segments: Vec<String>) -> Element {
+    #[cfg(feature = "server")]
+    dioxus::fullstack::FullstackContext::commit_http_status(http::StatusCode::NOT_FOUND, None);
+    rsx! {
+        main { class: "auth-page",
+            h1 { "Página não encontrada" }
+            Link { to: Route::Home {}, class: "button primary", "Voltar ao início" }
+        }
+    }
+}

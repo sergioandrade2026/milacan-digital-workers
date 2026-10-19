@@ -1,0 +1,6 @@
+[application]
+name = "numamatsu-platform"
+default_platform = "web"
+
+[web.app]
+title = "Numamatsu"

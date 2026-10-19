@@ -1,0 +1,21 @@
+[package]
+name = "numamatsu-platform"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+dioxus.workspace = true
+serde.workspace = true
+numamatsu-core.workspace = true
+numamatsu-contracts.workspace = true
+numamatsu-ui.workspace = true
+numamatsu-portfolio.workspace = true
+numamatsu-wms.workspace = true
+rpassword = { workspace = true, optional = true }
+http = { workspace = true, optional = true }
+[features]
+default = []
+web = ["dioxus/web"]
+server = ["dioxus/server", "numamatsu-core/server", "numamatsu-portfolio/server", "dep:rpassword", "dep:http"]
+[dev-dependencies]
+tokio.workspace = true
+dioxus-ssr = "=0.7.10"

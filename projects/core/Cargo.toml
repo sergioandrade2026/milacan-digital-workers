@@ -1,0 +1,14 @@
+[package]
+name = "numamatsu-core"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+serde.workspace = true
+numamatsu-contracts.workspace = true
+rusqlite = { workspace = true, optional = true }
+argon2 = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+[features]
+default = []
+server = ["dep:rusqlite", "dep:argon2", "dep:rand", "dep:sha2"]

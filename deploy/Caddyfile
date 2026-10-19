@@ -1,0 +1,15 @@
+numamatsu.site {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+        }
+    }
+    header Strict-Transport-Security "max-age=31536000"
+    reverse_proxy 127.0.0.1:8080
+}
+
+:80 {
+    @domain host numamatsu.site
+    redir @domain https://numamatsu.site{uri} 308
+    respond "Acesse https://numamatsu.site" 421
+}

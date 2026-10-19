@@ -1,0 +1,21 @@
+[Unit]
+Description=Numamatsu direct web server
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/projeto/current
+EnvironmentFile=/home/ubuntu/projeto/platform.env
+ExecStart=/home/ubuntu/projeto/current/server
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/projeto/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+[package]
+name = "numamatsu-catalog"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+numamatsu-contracts.workspace = true

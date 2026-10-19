@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["apps/platform", "projects/core", "projects/contracts", "projects/ui", "projects/catalog", "projects/portfolio", "projects/wms"]
+default-members = ["apps/platform"]
+
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+dioxus = { version = "=0.7.10", features = ["fullstack", "router"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+argon2 = "0.5"
+rand = "0.8"
+sha2 = "0.10"
+http = "1"
+rpassword = "7"
+tokio = { version = "1", features = ["macros", "rt"] }
+numamatsu-core = { path = "projects/core", default-features = false }
+numamatsu-contracts = { path = "projects/contracts" }
+numamatsu-ui = { path = "projects/ui" }
+numamatsu-catalog = { path = "projects/catalog" }
+numamatsu-portfolio = { path = "projects/portfolio" }
+numamatsu-wms = { path = "projects/wms" }

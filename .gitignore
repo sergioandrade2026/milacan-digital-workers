@@ -1,0 +1,14 @@
+/target
+/data
+/projects/portfolio/data/
+/.env
+/.env.*
+!/.env.example
+*.pem
+*.key
+/.tools
+**/target/
+**/node_modules/
+/.tmp/
+/numamatsu-linux.tar.gz
+/numamatsu-src.tar.gz

@@ -1,0 +1,495 @@
+use crate::{
+    accounts::domain::{AccountKind, Profile},
+    identity::{application as identity, domain::Registration},
+    memberships::{application as team, domain::MemberRole},
+    module_access::application as modules,
+    plans::{application as plans, domain::PlanDraft},
+    runtime::database::Database,
+};
+use numamatsu_contracts::{access::Permission, modules::ModuleManifest};
+use rusqlite::params;
+const PASSWORD: &str = "TestSecure123!";
+
+#[test]
+fn password_policy_and_registration_validation() {
+    use crate::identity::domain::password;
+    for valid in ["Abc123!x", "A12345678901234!"] {
+        assert!(password(valid).is_ok());
+    }
+    for invalid in [
+        "Ab1!",
+        "A1234567890123456!",
+        "abcdef1!",
+        "ABCdefgh!",
+        "Abc12345",
+        "Abc12 !x",
+    ] {
+        assert!(password(invalid).is_err(), "{invalid}");
+    }
+    let valid = Registration {
+        name: "Alice Silva".into(),
+        email: "alice@example.com".into(),
+        password: PASSWORD.into(),
+        account_name: "Alice Silva".into(),
+        kind: AccountKind::Individual,
+        profile: crate::test_support::profile("validation", false),
+    };
+    assert!(valid.clone().validate().is_ok());
+    let mut numeric_name = valid.clone();
+    numeric_name.name = "Alice 123".into();
+    assert!(numeric_name.validate().is_err());
+    for key in [
+        "document",
+        "phone",
+        "country",
+        "postal_code",
+        "street",
+        "number",
+        "district",
+        "city",
+        "region",
+    ] {
+        let mut missing = valid.clone();
+        match key {
+            "document" => missing.profile.document.clear(),
+            "phone" => missing.profile.phone.clear(),
+            "country" => missing.profile.country.clear(),
+            "postal_code" => missing.profile.postal_code.clear(),
+            "street" => missing.profile.street.clear(),
+            "number" => missing.profile.number.clear(),
+            "district" => missing.profile.district.clear(),
+            "city" => missing.profile.city.clear(),
+            _ => missing.profile.region.clear(),
+        }
+        assert!(missing.validate().is_err(), "{key}");
+    }
+    let mut bad = valid.clone();
+    bad.profile.phone = "abc11999999999".into();
+    assert!(bad.validate().is_err());
+    let mut bad = valid.clone();
+    bad.profile.number = "abc".into();
+    assert!(bad.validate().is_err());
+    let mut bad = valid;
+    bad.profile.city = "City 1".into();
+    assert!(bad.validate().is_err());
+}
+
+#[test]
+fn generated_username_and_password_change_preserve_only_current_session() {
+    let mut db = db();
+    let (old, s) = customer(&mut db, "alice@example.com");
+    let other = identity::login(&mut db, "alice@example.com", PASSWORD).unwrap();
+    assert_eq!(s.user.id.len(), 32);
+    assert!(!s.user.id.contains(' '));
+    let by_id = identity::login(&mut db, &s.user.id, PASSWORD).unwrap();
+    let new = crate::identity::infrastructure::use_cases::update_identity(
+        &mut db,
+        &s,
+        "Alice Silva",
+        "alice@example.com",
+        PASSWORD,
+        "NewSecure123!",
+        &old,
+    )
+    .unwrap();
+    assert!(identity::session(&db, &old).is_err());
+    assert!(identity::session(&db, &other).is_err());
+    assert!(identity::session(&db, &by_id).is_err());
+    assert_eq!(identity::session(&db, &new).unwrap().user.id, s.user.id);
+    assert!(identity::login(&mut db, "alice@example.com", PASSWORD).is_err());
+    assert!(identity::login(&mut db, &s.user.id, "NewSecure123!").is_ok());
+    identity::logout(&mut db, &new).unwrap();
+    assert!(identity::session(&db, &new).is_err());
+}
+
+#[test]
+fn unique_documents_are_atomic_and_profile_failures_do_not_lose_data() {
+    let mut db = db();
+    let (_, a) = customer(&mut db, "alice@example.com");
+    let (_, b) = customer(&mut db, "bob@example.com");
+    let original = crate::accounts::application::get(&db, &b).unwrap();
+    let mut changed = original.clone();
+    changed.document = crate::accounts::application::get(&db, &a).unwrap().document;
+    assert!(crate::accounts::application::update(&mut db, &b, changed).is_err());
+    assert_eq!(
+        crate::accounts::application::get(&db, &b).unwrap(),
+        original
+    );
+    let reg = Registration {
+        name: "Another Person".into(),
+        email: "other@example.com".into(),
+        password: PASSWORD.into(),
+        kind: AccountKind::Individual,
+        account_name: "Another Person".into(),
+        profile: crate::accounts::application::get(&db, &a).unwrap(),
+    };
+    assert!(identity::register(&mut db, reg).is_err());
+    let count: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM core_users",
+            rusqlite::params![],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 2);
+    assert!(db.connection.execute("UPDATE core_accounts SET document=(SELECT document FROM core_accounts WHERE id=?1) WHERE id=?2",params![a.account_id,b.account_id]).is_err());
+}
+fn db() -> Database {
+    let mut db = Database::memory();
+    crate::module_registry::register(
+        &mut db,
+        &[
+            ModuleManifest {
+                key: "portfolio".into(),
+                name: "Portfolio".into(),
+                description: "Test".into(),
+                version: "1".into(),
+                available: true,
+            },
+            ModuleManifest {
+                key: "wms".into(),
+                name: "WMS".into(),
+                description: "Test".into(),
+                version: "1".into(),
+                available: false,
+            },
+        ],
+    )
+    .unwrap();
+    // Reserved tiers are enabled only in this isolated fixture to exercise upgrades.
+    db.connection
+        .execute(
+            "UPDATE core_plans SET enabled=1,published=1 WHERE key='pro'",
+            rusqlite::params![],
+        )
+        .unwrap();
+    db
+}
+fn customer(db: &mut Database, email: &str) -> (String, crate::identity::domain::Session) {
+    let (_, verify) = identity::register(
+        db,
+        Registration {
+            name: "Test".into(),
+            email: email.into(),
+            password: PASSWORD.into(),
+            kind: AccountKind::Individual,
+            account_name: "Test Person".into(),
+            profile: crate::test_support::profile(email, false),
+        },
+    )
+    .unwrap()
+    .unwrap();
+    assert!(identity::login(db, email, PASSWORD).is_err());
+    identity::confirm(db, &verify).unwrap();
+    let token = identity::login(db, email, PASSWORD).unwrap();
+    let s = identity::session(db, &token).unwrap();
+    (token, s)
+}
+fn admin(db: &mut Database) -> crate::identity::domain::Session {
+    identity::provision_admin(db, "admin@example.com", PASSWORD, false).unwrap();
+    let token = identity::login(db, "admin@example.com", PASSWORD).unwrap();
+    identity::session(db, &token).unwrap()
+}
+#[test]
+fn identity_confirmation_reset_rotation_and_hashes() {
+    let mut db = db();
+    let (token, s) = customer(&mut db, "alice@example.com");
+    assert!(!s.user.platform_admin);
+    assert_eq!(s.role, Some(MemberRole::Owner));
+    let (_, reset) = identity::recovery(&mut db, "alice@example.com")
+        .unwrap()
+        .unwrap();
+    identity::reset(&mut db, &reset, "NewSecure123!").unwrap();
+    assert!(identity::session(&db, &token).is_err());
+    assert!(identity::reset(&mut db, &reset, PASSWORD).is_err());
+    assert!(identity::login(&mut db, "alice@example.com", PASSWORD).is_err());
+    assert!(identity::login(&mut db, "alice@example.com", "NewSecure123!").is_ok());
+    let hash: String = db
+        .connection
+        .query_row(
+            "SELECT password_hash FROM core_users WHERE id=?1",
+            rusqlite::params![s.user.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(hash.starts_with("$argon2id$"));
+    let plaintext: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM core_sessions WHERE token_hash=?1",
+            rusqlite::params![token],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(plaintext, 0);
+}
+#[test]
+fn confirmation_and_reset_tokens_expire_and_are_single_use() {
+    let mut db = db();
+    let (_, v) = identity::register(
+        &mut db,
+        Registration {
+            name: "Test".into(),
+            email: "expiry@example.com".into(),
+            password: PASSWORD.into(),
+            kind: AccountKind::Organization,
+            account_name: "Org".into(),
+            profile: crate::test_support::profile("expiry", true),
+        },
+    )
+    .unwrap()
+    .unwrap();
+    db.connection
+        .execute("UPDATE core_tokens SET expires_at=0", rusqlite::params![])
+        .unwrap();
+    assert!(identity::confirm(&mut db, &v).is_err());
+    db.connection
+        .execute(
+            "UPDATE core_tokens SET expires_at=unixepoch()+60",
+            rusqlite::params![],
+        )
+        .unwrap();
+    identity::confirm(&mut db, &v).unwrap();
+    assert!(identity::confirm(&mut db, &v).is_err());
+}
+#[test]
+fn isolation_and_customer_cannot_escalate() {
+    let mut db = db();
+    let (ta, a) = customer(&mut db, "a@example.com");
+    let (_, b) = customer(&mut db, "b@example.com");
+    assert!(identity::switch_account(&mut db, &ta, b.account_id.as_deref().unwrap()).is_err());
+    assert!(crate::administration::application::users(&db, &a, "", 0).is_err());
+    assert!(crate::subscriptions::admin_assign(
+        &mut db,
+        &a,
+        b.account_id.as_deref().unwrap(),
+        "ultimate"
+    )
+    .is_err());
+    assert!(modules::global_toggle(&mut db, &a, "portfolio", false).is_err());
+    assert!(plans::save(&mut db, &a, PlanDraft::default()).is_err());
+    let p = Profile {
+        name: "Only A".into(),
+        ..crate::accounts::application::get(&db, &a).unwrap()
+    };
+    crate::accounts::application::update(&mut db, &a, p).unwrap();
+    assert_ne!(
+        crate::accounts::application::get(&db, &b).unwrap().name,
+        "Only A"
+    );
+    assert!(team::remove(&mut db, &a, &b.user.id).is_err());
+}
+#[test]
+fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let (_, a) = customer(&mut db, "a@example.com");
+    let id = a.account_id.as_deref().unwrap();
+    crate::subscriptions::admin_assign(&mut db, &ad, id, "pro").unwrap();
+    let previous = crate::subscriptions::get(&db, id).unwrap();
+    let draft = PlanDraft {
+        key: "pro".into(),
+        name: "Pro".into(),
+        enabled: true,
+        max_members: 2,
+        max_items: 200,
+        max_domains: 0,
+        modules: vec!["portfolio".into()],
+    };
+    plans::save(&mut db, &ad, draft).unwrap();
+    assert_eq!(crate::subscriptions::get(&db, id).unwrap(), previous);
+    assert_eq!(
+        plans::list(&db)
+            .unwrap()
+            .iter()
+            .find(|p| p.key == "pro")
+            .unwrap()
+            .version,
+        2
+    );
+    db.connection
+        .execute(
+            "UPDATE core_usage SET items=500 WHERE account_id=?1",
+            rusqlite::params![id],
+        )
+        .unwrap();
+    assert!(crate::subscriptions::admin_assign(&mut db, &ad, id, "basic").is_err());
+    assert_eq!(crate::subscriptions::get(&db, id).unwrap().plan.key, "pro");
+    assert_eq!(
+        db.connection
+            .query_row(
+                "SELECT count(*) FROM core_subscriptions WHERE account_id=?1",
+                rusqlite::params![id],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        1
+    );
+}
+#[test]
+fn module_access_checks_implementation_global_entitlement_permission_and_toggle() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let (_, a) = customer(&mut db, "a@example.com");
+    assert!(modules::require(&db, &a, "portfolio").is_err());
+    modules::toggle(&mut db, &a, "portfolio", true).unwrap();
+    assert!(modules::require(&db, &a, "portfolio").is_ok());
+    assert!(modules::toggle(&mut db, &a, "wms", true).is_err());
+    modules::global_toggle(&mut db, &ad, "portfolio", false).unwrap();
+    assert!(modules::require(&db, &a, "portfolio").is_err());
+    modules::global_toggle(&mut db, &ad, "portfolio", true).unwrap();
+    let mut reduced = a.clone();
+    reduced.permissions.clear();
+    assert!(modules::require(&db, &reduced, "portfolio").is_err());
+    assert!(modules::toggle(&mut db, &reduced, "portfolio", false).is_err());
+    let draft = PlanDraft {
+        key: "empty".into(),
+        name: "Empty".into(),
+        enabled: true,
+        max_members: 1,
+        max_items: 100,
+        max_domains: 0,
+        modules: vec![],
+    };
+    plans::save(&mut db, &ad, draft).unwrap();
+    crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "empty")
+        .unwrap();
+    assert!(modules::require(&db, &a, "portfolio").is_err());
+    assert!(
+        !modules::list(&db, &a)
+            .unwrap()
+            .iter()
+            .find(|m| m.manifest.key == "portfolio")
+            .unwrap()
+            .enabled
+    );
+}
+#[test]
+fn team_limits_owner_protection_and_immediate_revocation() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let (_, a) = customer(&mut db, "a@example.com");
+    let (bt, b) = customer(&mut db, "b@example.com");
+    assert!(team::add(&mut db, &a, "b@example.com", MemberRole::Editor).is_err());
+    crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "pro")
+        .unwrap();
+    team::add(&mut db, &a, "b@example.com", MemberRole::Viewer).unwrap();
+    identity::switch_account(&mut db, &bt, a.account_id.as_deref().unwrap()).unwrap();
+    let reader = identity::session(&db, &bt).unwrap();
+    assert!(crate::accounts::application::update(
+        &mut db,
+        &reader,
+        Profile {
+            name: "Attack".into(),
+            ..Default::default()
+        }
+    )
+    .is_err());
+    assert!(team::remove(&mut db, &a, &a.user.id).is_err());
+    team::update(
+        &mut db,
+        &a,
+        &b.user.id,
+        MemberRole::Editor,
+        vec![Permission::PortfolioUse],
+    )
+    .unwrap();
+    assert!(identity::session(&db, &bt).is_err());
+    let bt = identity::login(&mut db, "b@example.com", PASSWORD).unwrap();
+    identity::switch_account(&mut db, &bt, a.account_id.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        identity::session(&db, &bt).unwrap().permissions,
+        vec![Permission::PortfolioUse]
+    );
+    team::remove(&mut db, &a, &b.user.id).unwrap();
+    assert!(identity::session(&db, &bt).is_err());
+}
+#[test]
+fn platform_admin_and_account_suspension_fail_closed() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    assert!(
+        crate::administration::application::user_state(&mut db, &ad, &ad.user.id, false, true)
+            .is_err()
+    );
+    let (token, a) = customer(&mut db, "a@example.com");
+    assert!(
+        crate::administration::application::user_state(&mut db, &ad, &a.user.id, false, true)
+            .is_err()
+    );
+    crate::administration::application::account_state(
+        &mut db,
+        &ad,
+        a.account_id.as_deref().unwrap(),
+        false,
+    )
+    .unwrap();
+    assert!(identity::session(&db, &token).is_err());
+    crate::administration::application::user_state(&mut db, &ad, &a.user.id, false, true).unwrap();
+    assert!(crate::administration::application::account_state(
+        &mut db,
+        &ad,
+        a.account_id.as_deref().unwrap(),
+        true
+    )
+    .is_err());
+}
+#[test]
+fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
+    let mut db = db();
+    let (_, a) = customer(&mut db, "a@example.com");
+    let count: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM core_accounts",
+            rusqlite::params![],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let result = identity::register(
+        &mut db,
+        Registration {
+            name: "Test".into(),
+            email: "A@example.com".into(),
+            password: PASSWORD.into(),
+            kind: AccountKind::Individual,
+            account_name: "Second".into(),
+            profile: crate::test_support::profile("duplicate", false),
+        },
+    );
+    assert!(result.is_err());
+    assert_eq!(
+        count,
+        db.connection
+            .query_row(
+                "SELECT count(*) FROM core_accounts",
+                rusqlite::params![],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap()
+    );
+    assert!(crate::accounts::application::update(
+        &mut db,
+        &a,
+        Profile {
+            name: "Test".into(),
+            document: "11111111111".into(),
+            ..Default::default()
+        }
+    )
+    .is_err());
+    assert!(crate::identity::domain::email("x' OR 1=1 --").is_err());
+    assert!(crate::identity::domain::password("short").is_err());
+    for _ in 0..5 {
+        assert!(identity::login(&mut db, "unknown@example.com", PASSWORD).is_err());
+    }
+    assert!(identity::login(&mut db, "unknown@example.com", PASSWORD)
+        .unwrap_err()
+        .contains("15 minutos"));
+    let foreign = db.connection.execute(
+        "INSERT INTO core_members VALUES(?1,?2,'owner')",
+        params![a.user.id, "not-an-account"],
+    );
+    assert!(foreign.is_err());
+}
