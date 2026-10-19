@@ -17,6 +17,7 @@ pub fn Attendant() -> Element {
                     "Configure o atendimento do WhatsApp e escolha quais informações podem ser consultadas."
                 }
             }
+            super::meta_ui::WhatsAppConnection {}
             Configuration {
                 overview,
                 categories,

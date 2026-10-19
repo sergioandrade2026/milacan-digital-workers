@@ -587,6 +587,160 @@ async fn verify_attendant(
         .items
         .iter()
         .all(|item| item.price_cents.is_none() && item.stock.is_none()));
+    {
+        // Real request-context checks, with isolated server configuration and no Meta/n8n calls.
+        use numamatsu_commercial_attendant::infrastructure::{meta::*, now};
+        struct MetaEnvironment(Vec<(&'static str, Option<std::ffi::OsString>)>);
+        impl Drop for MetaEnvironment {
+            fn drop(&mut self) {
+                for (k, v) in &self.0 {
+                    if let Some(v) = v {
+                        std::env::set_var(k, v)
+                    } else {
+                        std::env::remove_var(k)
+                    }
+                }
+            }
+        }
+        let values = [
+            ("META_APP_ID", "123"),
+            ("META_SIGNUP_CONFIG_ID", "456"),
+            ("META_APP_SECRET", "fixture-app-secret"),
+            (
+                "META_VERIFY_TOKEN",
+                "fixture-verify-token-at-least-32-characters",
+            ),
+            (
+                "META_TOKEN_ENCRYPTION_KEY",
+                "abababababababababababababababababababababababababababababababab",
+            ),
+            (
+                "NUMAMATSU_N8N_WEBHOOK_URL",
+                "https://n8n.numamatsu.site/webhook/fixture",
+            ),
+            (
+                "NUMAMATSU_N8N_WEBHOOK_KEY",
+                "fixture-n8n-token-at-least-32-characters",
+            ),
+        ];
+        let _restore = MetaEnvironment(
+            values
+                .iter()
+                .map(|(k, _)| (*k, std::env::var_os(k)))
+                .collect(),
+        );
+        for (k, v) in values {
+            std::env::set_var(k, v);
+        }
+        let c = VerifiedConnection {
+            account: a.into(),
+            phone_id: "123456".into(),
+            waba_id: "456789".into(),
+            display_phone: "+5511999999999".into(),
+            token: "fixture-encrypted".into(),
+            expires: 0,
+            generation: random(),
+        };
+        repo.save_meta_connection(&c).unwrap();
+        let grant = Grant {
+            account: a.into(),
+            phone_id: c.phone_id.clone(),
+            generation: c.generation.clone(),
+            message_id: "fixture-message".into(),
+            recipient: "5511888888888".into(),
+            expires: now() + 300,
+        };
+        let ticket = issue("fixture-app-secret", &grant).unwrap();
+        let response = integration_context(&ticket)
+            .scope(api::solicitar_contexto_service())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK);
+        let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+            .await
+            .unwrap();
+        let projected: Context = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(projected.company_id, a);
+        assert_eq!(projected.items.len(), 2);
+        assert!(!projected
+            .items
+            .iter()
+            .any(|i| i.price_cents.is_some() || i.stock.is_some()));
+        assert_eq!(
+            integration_context(&other)
+                .scope(api::solicitar_contexto_service())
+                .await
+                .unwrap()
+                .status(),
+            http::StatusCode::UNAUTHORIZED
+        );
+        let mut excluded = settings.clone();
+        excluded
+            .excluded_items
+            .insert(projected.items[0].uuid.clone());
+        repo.save(a, excluded).unwrap();
+        let response = integration_context(&ticket)
+            .scope(api::solicitar_contexto_service())
+            .await
+            .unwrap();
+        let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+            .await
+            .unwrap();
+        let projected: Context = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(projected.items.len(), 1);
+        repo.save(
+            a,
+            Settings {
+                enabled: false,
+                ..settings.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            integration_context(&ticket)
+                .scope(api::solicitar_contexto_service())
+                .await
+                .unwrap()
+                .status(),
+            http::StatusCode::FORBIDDEN
+        );
+        repo.save(a, settings.clone()).unwrap();
+        repo.disconnect_meta(a).unwrap();
+        assert_eq!(
+            integration_context(&ticket)
+                .scope(api::solicitar_contexto_service())
+                .await
+                .unwrap()
+                .status(),
+            http::StatusCode::UNAUTHORIZED
+        );
+        let invalid = integration_context("");
+        assert_eq!(
+            invalid
+                .scope(crate::attendant::meta::webhook(
+                    http::Request::builder()
+                        .body(dioxus::server::axum::body::Body::from("{}"))
+                        .unwrap()
+                ))
+                .await
+                .unwrap()
+                .status(),
+            http::StatusCode::UNAUTHORIZED
+        );
+        let request=http::Request::builder().uri("/api/v1/attendant/meta/webhook?hub.mode=subscribe&hub.verify_token=fixture-verify-token-at-least-32-characters&hub.challenge=1234").body(()).unwrap();
+        let response = dioxus::fullstack::FullstackContext::new(request.into_parts().0)
+            .scope(crate::attendant::meta::verify_webhook())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK);
+        assert_eq!(
+            dioxus::server::axum::body::to_bytes(response.into_body(), 256)
+                .await
+                .unwrap()
+                .as_ref(),
+            b"1234"
+        );
+    }
     let compressed = integration_context(&key);
     compressed.parts_mut().headers.insert(
         http::header::ACCEPT_ENCODING,
@@ -612,11 +766,19 @@ async fn verify_attendant(
         .unwrap();
     assert_eq!(foreign.items.len(), 1);
     let service = repo.rotate_service().unwrap();
-    for (uuid, expected) in [
-        (&catalog.items[0].uuid, 2_usize),
-        (&foreign.items[0].uuid, 1_usize),
+    assert_eq!(
+        integration_context(&service)
+            .scope(api::product_context(catalog.items[0].uuid.clone()))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
+    for (uuid, expected, scoped) in [
+        (&catalog.items[0].uuid, 2_usize, &key),
+        (&foreign.items[0].uuid, 1_usize, &other),
     ] {
-        let response = integration_context(&service)
+        let response = integration_context(scoped)
             .scope(api::product_context(uuid.clone()))
             .await
             .unwrap();
@@ -644,13 +806,13 @@ async fn verify_attendant(
             .status(),
         http::StatusCode::UNAUTHORIZED
     );
-    let response = integration_context(&service)
+    let response = integration_context(&key)
         .scope(api::site_context("public-first".into()))
         .await
         .unwrap();
     assert_eq!(response.status(), http::StatusCode::OK);
     assert_eq!(
-        integration_context(&service)
+        integration_context(&key)
             .scope(api::company_context(a.into()))
             .await
             .unwrap()
@@ -675,7 +837,7 @@ async fn verify_attendant(
     )
     .unwrap();
     assert_eq!(
-        integration_context(&service)
+        integration_context(&key)
             .scope(api::product_context(hidden_uuid.clone()))
             .await
             .unwrap()
@@ -683,7 +845,7 @@ async fn verify_attendant(
         http::StatusCode::NOT_FOUND
     );
     let other_uuid = catalog.items[1].uuid.clone();
-    let response = integration_context(&service)
+    let response = integration_context(&key)
         .scope(api::product_context(other_uuid))
         .await
         .unwrap();

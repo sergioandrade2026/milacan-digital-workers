@@ -108,3 +108,7 @@ Esse provisionamento não altera administradores existentes, nem reativa contas
 inativas, e nunca redefine a senha a cada deploy. Para recuperar um administrador
 existente, use o comando `server admin EMAIL --reset`, com senha interativa, no
 contêiner da aplicação.
+
+## WhatsApp oficial da Meta
+
+Consulte [o guia de preparação](../integrations/meta/README.md). As variáveis da Meta e do recebimento n8n ficam no `app.env` privado, carregado pelo Compose. Sem elas, a conexão fica indisponível na interface, sem impedir o restante da plataforma. O deploy não cria aplicativo Meta, não importa/ativa fluxo no n8n e não adiciona esses segredos automaticamente.

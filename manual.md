@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o Atendente Comercial permite escolher os produtos e serviços compartilhados. A conexão com n8n é única e gerenciada pela administração.</p>
+<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o Atendente Comercial agora tem conexão oficial com o WhatsApp pela Meta, com autorização do número de cada empresa. A liberação depende da preparação pela administração.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -272,7 +272,7 @@ Controle quais ferramentas a plataforma libera para os clientes, incluindo **Por
 - **Controle de disponibilidade:** libera ou bloqueia o módulo para todas as contas.
 - **Remover:** solicita confirmação para retirar o módulo de todos os planos e desativá-lo nas contas. Os cadastros existentes são preservados.
 
-Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu n8n ao WhatsApp.
+Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu WhatsApp pela Meta.
 
 ## 11. Atendente Comercial
 
@@ -285,9 +285,10 @@ O Atendente Comercial permite consultar produtos e serviços pelo WhatsApp, por 
 3. Cadastre o WhatsApp da empresa em **Portfólio → Site e configurações → WhatsApp de contato**.
 4. Escolha as categorias e informações permitidas.
 5. Marque **Atendimento ativo** e clique em **Salvar configurações**.
-6. Pronto. A conexão com o n8n é gerenciada pela administração; você não precisa configurar endereços ou chaves.
+6. Em **Conexão com a Meta**, clique em **Conectar WhatsApp** e autorize o número da empresa na janela oficial.
+7. Aguarde a indicação **Conectado**. Você não precisa configurar endereços ou chaves.
 
-A plataforma não conecta o WhatsApp automaticamente. O n8n precisa receber as mensagens e enviar as respostas pelo número da empresa.
+Cadastrar um número no Portfólio não comprova que ele pertence à empresa. A conexão do atendente só é autorizada após a confirmação pela Meta. Se aparecer que a conexão está sendo preparada, aguarde a administração concluir essa etapa.
 
 ### Opções do atendimento
 
@@ -316,9 +317,11 @@ Um item desmarcado não é enviado ao atendente, nem suas imagens ou informaçõ
 
 ### Conexão gerenciada pela plataforma
 
-Não é necessário configurar endpoint ou chave na conta do cliente. Os botões do Portfólio acrescentam uma referência à mensagem do WhatsApp para identificar a empresa correta. O ID comercial do item continua sendo exibido normalmente.
+Cada empresa conecta seu próprio WhatsApp. O atendente reconhece a empresa pela conexão, mesmo quando a mensagem recebida não informa nenhum produto.
 
-A administração configura uma única conexão em **Módulos → Integração única com n8n**. Somente administradores podem gerar, substituir ou revogar a chave da plataforma. Ela não deve ser compartilhada com clientes.
+Use **Desconectar** para interromper a conexão desta conta. Para autorizar novamente, clique em **Conectar WhatsApp**. Se aparecer **Reconectar**, renove a autorização pela Meta. Um mesmo WhatsApp não pode ser conectado a duas contas da plataforma.
+
+O número de contato do Portfólio continua sendo usado nos botões públicos de WhatsApp, mesmo com o atendente desligado. Cadastre o número conectado se deseja que esses visitantes sejam atendidos por ele.
 
 ### Histórico recente
 

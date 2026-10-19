@@ -3,7 +3,7 @@ use numamatsu_commercial_attendant::domain::*;
 #[cfg(feature = "server")]
 use numamatsu_commercial_attendant::infrastructure::Repository;
 #[cfg(feature = "server")]
-fn management(
+pub(super) fn management(
     csrf: Option<&str>,
     require_enabled: bool,
 ) -> Result<(String, Repository), ServerFnError> {
@@ -76,7 +76,7 @@ pub async fn available_categories() -> Result<Vec<Category>, ServerFnError> {
         .collect())
 }
 #[cfg(feature = "server")]
-fn failure(status: http::StatusCode, message: &str) -> ServerFnError {
+pub(super) fn failure(status: http::StatusCode, message: &str) -> ServerFnError {
     ServerFnError::ServerError {
         message: message.into(),
         code: status.as_u16(),
@@ -84,7 +84,7 @@ fn failure(status: http::StatusCode, message: &str) -> ServerFnError {
     }
 }
 #[cfg(feature = "server")]
-struct Integration {
+pub(super) struct Integration {
     account: String,
     repo: Repository,
     settings: Settings,
@@ -113,7 +113,7 @@ fn integration(operation: &str) -> Result<Integration, ServerFnError> {
     integration_for(operation, repo, account)
 }
 #[cfg(feature = "server")]
-fn integration_for(
+pub(super) fn integration_for(
     operation: &str,
     mut repo: Repository,
     account: String,
@@ -124,21 +124,7 @@ fn integration_for(
             "Limite de consultas atingido. Aguarde um minuto.",
         )
     })?;
-    let db =
-        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
-    let mut settings = repo.settings(&account).map_err(ServerFnError::new)?;
-    if !settings.enabled
-        || ["portfolio", "commercial-attendant"]
-            .iter()
-            .any(|key| numamatsu_core::module_registry::public_access(&db, &account, key).is_err())
-    {
-        repo.record(&account, operation, "blocked")
-            .map_err(ServerFnError::new)?;
-        return Err(failure(
-            http::StatusCode::FORBIDDEN,
-            "Atendimento indisponível.",
-        ));
-    }
+    let mut settings = ensure_access(&repo, &account, operation)?;
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
@@ -152,6 +138,30 @@ fn integration_for(
         items,
         catalog,
     })
+}
+/// Authorization-only guard for inbound delivery; catalog loading and context quotas belong to the context request.
+#[cfg(feature = "server")]
+pub(super) fn ensure_access(
+    repo: &Repository,
+    account: &str,
+    operation: &str,
+) -> Result<Settings, ServerFnError> {
+    let db =
+        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
+    let settings = repo.settings(account).map_err(ServerFnError::new)?;
+    if !settings.enabled
+        || ["portfolio", "commercial-attendant"]
+            .iter()
+            .any(|key| numamatsu_core::module_registry::public_access(&db, account, key).is_err())
+    {
+        repo.record(account, operation, "blocked")
+            .map_err(ServerFnError::new)?;
+        return Err(failure(
+            http::StatusCode::FORBIDDEN,
+            "Atendimento indisponível.",
+        ));
+    }
+    Ok(settings)
 }
 // Stable JSON POST endpoints for n8n. Bearer auth is independent of browser sessions.
 #[server(prefix = "/api/v1/attendant", endpoint = "catalog")]
@@ -332,17 +342,12 @@ fn resolve_context(
         .map(str::to_owned)
         .ok_or_else(|| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?;
     let repo = Repository::configured().map_err(ServerFnError::new)?;
-    let service = repo
-        .authenticate_service(&token)
-        .map_err(ServerFnError::new)?;
-    let scope = if service {
-        None
-    } else {
-        Some(
-            repo.authenticate(&token)
-                .map_err(|_| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?,
-        )
-    };
+    // Legacy reference routes accept only tenant-scoped credentials.
+    // A platform-wide key is never sufficient to select another company's context.
+    let scope = Some(
+        repo.authenticate(&token)
+            .map_err(|_| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?,
+    );
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let (account, uuid) = if let Some(product) = product {
@@ -423,7 +428,7 @@ pub async fn shareable_items() -> Result<Vec<SharedItem>, ServerFnError> {
         .collect())
 }
 #[cfg(feature = "server")]
-fn service_management(csrf: Option<&str>) -> Result<Repository, ServerFnError> {
+pub(super) fn service_management(csrf: Option<&str>) -> Result<Repository, ServerFnError> {
     let (_, session) = if let Some(csrf) = csrf {
         crate::transport::security::write(csrf)?
     } else {
@@ -457,4 +462,17 @@ pub async fn company_context(
     company_id: String,
 ) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
     context_response(resolve_context(None, None, Some(&company_id)))
+}
+
+/// No product, customer or message parameters. Tenant identity comes exclusively from the verified Meta event grant.
+#[cfg(feature = "server")]
+#[post("/api/v1/attendant/solicitar-contexto-service")]
+pub async fn solicitar_contexto_service(
+) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    let result = (|| {
+        let grant = super::meta::server::grant_from_request()?;
+        let repo = Repository::configured().map_err(ServerFnError::new)?;
+        context_data(integration_for("context", repo, grant.account)?)
+    })();
+    context_response(result)
 }

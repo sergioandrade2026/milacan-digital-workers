@@ -1,17 +1,17 @@
 {
-  "name": "Numamatsu — Catálogo multiempresa por UUID",
+  "name": "Numamatsu — WhatsApp oficial e contexto por conexão",
   "active": false,
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "numamatsu-contexto",
+        "path": "numamatsu-whatsapp",
         "authentication": "headerAuth",
         "responseMode": "responseNode",
         "options": {}
       },
       "id": "receive",
-      "name": "Solicitar contexto",
+      "name": "Receber evento verificado",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -22,64 +22,63 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ (() => { const b = $json.body ?? $json; const t = String(b.text ?? ''); const uuid = String(b.product_id ?? t.match(/Referência:\\s*([a-f0-9-]{32,36})/i)?.[1] ?? '').trim(); const company = String(b.company_id ?? t.match(/Empresa:\\s*([a-f0-9-]{32,36})/i)?.[1] ?? '').trim(); const site = String(b.portfolio ?? t.match(/Cat[aá]logo:\\s*([a-z0-9-]{3,60})/i)?.[1] ?? '').trim(); return 'https://numamatsu.site/api/v1/attendant/context/' + (uuid ? encodeURIComponent(uuid) : company ? 'company/' + encodeURIComponent(company) : site ? 'site/' + encodeURIComponent(site) : 'sem-referencia'); })() }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "{}",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "neverError": true
+        "url": "https://numamatsu.site/api/v1/attendant/solicitar-contexto-service",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.body.context_token }}"
             }
-          }
+          ]
+        },
+        "options": {
+          "timeout": 30000
         }
       },
       "id": "query",
-      "name": "Obter catálogo autorizado",
+      "name": "Solicitar Contexto Service",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         260,
         0
-      ],
-      "onError": "continueRegularOutput"
+      ]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify(Array.isArray($json.items) && $json.version === 1 ? $json : {error:'Catálogo indisponível.'}) }}",
+        "responseBody": "={{ JSON.stringify({ accepted: true, event_id: $('Receber evento verificado').first().json.body.event_id }) }}",
         "options": {}
       },
       "id": "respond",
-      "name": "Entregar contexto ao agente",
+      "name": "Confirmar evento",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
         520,
         0
-      ]
+      ],
+      "notes": "Este modelo valida o recebimento e consulta o contexto. Conecte seu agente antes de confirmar o processamento. Não envie o catálogo inteiro como mensagem ao consumidor."
     }
   ],
   "connections": {
-    "Solicitar contexto": {
+    "Receber evento verificado": {
       "main": [
         [
           {
-            "node": "Obter catálogo autorizado",
+            "node": "Solicitar Contexto Service",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Obter catálogo autorizado": {
+    "Solicitar Contexto Service": {
       "main": [
         [
           {
-            "node": "Entregar contexto ao agente",
+            "node": "Confirmar evento",
             "type": "main",
             "index": 0
           }
