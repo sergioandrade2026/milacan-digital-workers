@@ -35,8 +35,9 @@ pub fn AdminAttendant() -> Element {
     let mut config = use_server_future(integration_configuration)?;
     let loaded = config.suspend()?;
     rsx! {
+        Link { to: crate::application::Route::AdminModules {}, class: "mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-indigo-700", "← Módulos da plataforma" }
         div { class: "page-heading",
-            p { class: "eyebrow", "INTEGRAÇÃO DA PLATAFORMA" }
+            p { class: "eyebrow", "CONFIGURAÇÕES · ATENDENTE COMERCIAL" }
             h1 { "WhatsApp oficial · Meta e n8n" }
             p {
                 "Configure uma vez para a Numamatsu. Cada cliente autoriza seu próprio WhatsApp; o app identifica a empresa e prepara o contexto automaticamente."

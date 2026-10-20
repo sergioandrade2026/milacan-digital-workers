@@ -119,13 +119,10 @@ fn AuthorizedShell(session: Session) -> Element {
                 Route::AdminModules {},
                 "Módulos",
                 "modules",
-                matches!(route, Route::AdminModules {} | Route::AdminAttendant {}),
-            ),
-            (
-                Route::AdminTemplates {},
-                "Templates",
-                "modules",
-                matches!(route, Route::AdminTemplates {}),
+                matches!(
+                    route,
+                    Route::AdminModules {} | Route::AdminAttendant {} | Route::AdminTemplates {}
+                ),
             ),
         ]
     } else {
@@ -181,10 +178,11 @@ fn AuthorizedShell(session: Session) -> Element {
         }
     }
     let section = match route {
-        Route::AdminTemplates {} => "Templates",
+        Route::AdminTemplates {} => "Portfólio · Templates",
+        Route::AdminAttendant {} => "Atendente Comercial · WhatsApp e n8n",
         Route::Attendant {} => "Atendente Comercial",
         Route::AdminPlans {} | Route::Plans {} => "Planos",
-        Route::AdminAttendant {} | Route::AdminModules {} | Route::Modules {} => "Módulos",
+        Route::AdminModules {} | Route::Modules {} => "Módulos",
         Route::AdminUsers {} => "Usuários",
         Route::AdminTypes {} => "Tipos de conta",
         Route::Admin {} => "Dashboard",

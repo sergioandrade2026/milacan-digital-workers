@@ -37,7 +37,7 @@ impl Repository {
     }
     pub fn template_page_infos(&self, key: &str) -> Result<Vec<PageInfo>, String> {
         valid_id(key)?;
-        let data=self.connection.prepare("SELECT (data::jsonb->'info')::text FROM portfolio_template_pages WHERE template=$1 ORDER BY slug,id").map_err(error)?.query_map(params![key],|r|r.get::<_,String>(0)).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
+        let data=self.connection.prepare("SELECT info::text FROM portfolio_template_pages WHERE template=$1 ORDER BY slug,id").map_err(error)?.query_map(params![key],|r|r.get::<_,String>(0)).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
         data.iter().map(|s| decode(s)).collect()
     }
     pub fn template_page(&self, key: &str, page: &str) -> Result<Page, String> {
@@ -54,25 +54,13 @@ impl Repository {
         decode(&data)
     }
     pub fn templates(&self, admin: bool) -> Result<Vec<DesignInfo>, String> {
-        let data=self.connection.prepare("SELECT data FROM portfolio_templates WHERE $1=1 OR data::jsonb->>'enabled'='true' ORDER BY created_at,id").map_err(error)?.query_map(params![admin],|r|r.get::<_,String>(0)).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
-        data.iter()
-            .map(|data| {
-                let design: Design = decode(data)?;
-                let pages = self.template_page_infos(&design.id)?;
-                let uses = if admin {
-                    self.connection
-                        .query_row(
-                            "SELECT count(*) FROM portfolio_template_selection WHERE template=$1",
-                            params![design.id],
-                            |r| r.get(0),
-                        )
-                        .map_err(error)?
-                } else {
-                    0
-                };
+        // One indexed query for the gallery; never fetch compiled page bodies here.
+        let rows = self.connection.prepare("SELECT t.data, COALESCE((SELECT jsonb_agg(p.info ORDER BY p.slug,p.id) FROM portfolio_template_pages p WHERE p.template=t.id),'[]'::jsonb)::text, CASE WHEN $1=1 THEN (SELECT count(*) FROM portfolio_template_selection s WHERE s.template=t.id) ELSE 0 END FROM portfolio_templates t WHERE $1=1 OR t.data::jsonb->>'enabled'='true' ORDER BY t.created_at,t.id").map_err(error)?.query_map(params![admin], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?))).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
+        rows.into_iter()
+            .map(|(design, pages, uses)| {
                 Ok(DesignInfo {
-                    design,
-                    pages,
+                    design: decode(&design)?,
+                    pages: decode(&pages)?,
                     uses,
                 })
             })
@@ -166,6 +154,7 @@ impl Repository {
             return Err("Use apenas o nome do arquivo HTML, sem pastas.".into());
         }
         let compiled = super::compiler::compile(&page.html)?;
+        page.info.revision = numamatsu_storage::checksum(&page.html);
         page.nodes = compiled.nodes;
         page.info.ids = compiled.ids;
         page.info.warnings = compiled.warnings;
@@ -187,7 +176,7 @@ impl Repository {
             return Err("Este slug já está em uso neste template.".into());
         }
         if !page.info.file_name.is_empty() {
-            let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND data::jsonb->'info'->>'file_name'=$2 AND id<>$3)",params![key,page.info.file_name,page.info.id],|r|r.get(0)).map_err(error)?;
+            let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND info->>'file_name'=$2 AND id<>$3)",params![key,page.info.file_name,page.info.id],|r|r.get(0)).map_err(error)?;
             if taken {
                 return Err("Este nome de arquivo já está em uso neste template. Renomeie o arquivo antes de enviar.".into());
             }
@@ -295,7 +284,7 @@ impl Repository {
             return Err("Salve primeiro o nome e o endereço do seu Portfólio.".into());
         }
         let rows = tx
-            .prepare("SELECT (data::jsonb->'info')::text FROM portfolio_template_pages WHERE template=$1")
+            .prepare("SELECT info::text FROM portfolio_template_pages WHERE template=$1")
             .map_err(error)?
             .query_map(params![key], |r| r.get::<_, String>(0))
             .map_err(error)?

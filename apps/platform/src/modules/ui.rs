@@ -31,7 +31,6 @@ fn ModuleList(global: bool) -> Element {
             h1 { if global { "Módulos da plataforma" } else { "Seus módulos" } }
             p { if global { "Controle quais módulos ficam disponíveis para os clientes." } else { "Ative os recursos incluídos no seu plano." } }
         }
-        if global { Link { to: crate::application::Route::AdminAttendant {}, class: "button secondary mb-5", "WhatsApp oficial e n8n" } }
         numamatsu_ui::Notice {
             message: message(),
             success: matches!(
@@ -120,6 +119,15 @@ fn ModuleList(global: bool) -> Element {
                                     disabled: true,
                                     title: if m.usable() { "Configuração em desenvolvimento" } else { "Ative um módulo disponível para configurar" },
                                     numamatsu_ui::Icon { name: "settings", class: "size-5" }
+                                }
+                            }
+                            if global && (m.manifest.key == "portfolio" || m.manifest.key == "commercial-attendant") {
+                                Link {
+                                    to: if m.manifest.key == "portfolio" { crate::application::Route::AdminTemplates {} } else { crate::application::Route::AdminAttendant {} },
+                                    class: "button secondary min-h-11",
+                                    aria_label: format!("Configurar {}", m.manifest.name),
+                                    numamatsu_ui::Icon { name: "settings", class: "size-4" }
+                                    "Configurar"
                                 }
                             }
                             if global {

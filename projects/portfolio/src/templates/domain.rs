@@ -24,6 +24,8 @@ pub struct Design {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PageInfo {
+    #[serde(default)]
+    pub revision: String,
     pub id: String,
     pub name: String,
     pub slug: String,

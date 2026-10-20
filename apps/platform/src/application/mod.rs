@@ -145,6 +145,7 @@ pub fn App() -> Element {
     }
     rsx! {
         document::Title { "Numamatsu · Seu negócio conectado" }
+        document::Meta { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" }
         document::Link { rel: "stylesheet", href: asset!("/assets/tailwind.css") }
         document::Link { rel: "stylesheet", href: asset!("/assets/core.css") }
         document::Script { src: asset!("/assets/interaction.js") }

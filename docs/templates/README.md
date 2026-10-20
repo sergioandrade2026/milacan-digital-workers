@@ -1,6 +1,6 @@
 # Preparação de templates
 
-No painel do administrador, abra **Templates → Criar template**. Não é necessário ZIP, Rust, RSX ou recompilar a aplicação. Envie cada HTML em **Adicionar página**. A importação transforma o documento em uma árvore de elementos Dioxus.
+No painel do administrador, abra **Módulos → Portfólio → Configurar**. A caixa **Criar novo template** fica no topo. Não é necessário ZIP, Rust, RSX ou recompilar a aplicação. Abra **Editar e configurar → Páginas → Adicionar página** para enviar cada HTML. A importação transforma o documento em uma árvore de elementos Dioxus.
 
 ## Exemplo pronto
 
@@ -40,3 +40,9 @@ Salve os campos, confira a prévia e clique em **Disponibilizar**. Os clientes p
 - Use um contêiner como `section`, `div` ou `nav` para campos de catálogo e menu. Seus filhos serão substituídos pelo componente correspondente.
 - Scripts, handlers como `onclick`, iframes, embeds e URLs executáveis são removidos. CSS inline e blocos `style` simples são aceitos; imports, expressões e URLs dentro do CSS não são importados. Avisos aparecem na página salva.
 - É possível editar o HTML e os campos depois. Essas alterações se aplicam aos clientes que usam o template. Indisponibilizar pausa o uso e retorna ao estilo nativo; reativar restaura as escolhas e valores. Excluir remove também os valores personalizados desse template, com confirmação no painel.
+
+## Biblioteca e prévias
+
+Executivo e Minimalista são cadastrados uma vez, com três páginas e campos prontos. A instalação preserva posteriores edições e exclusões do administrador. A biblioteca de administrador e cliente tem busca, cartões grandes, seletor de páginas e rolagem independente. O editor abre em uma janela com três abas; os campos ficam recolhidos até serem abertos.
+
+Os cartões usam snapshots isolados em vez de carregar o aplicativo Dioxus/WASM em cada iframe. IntersectionObserver solicita apenas prévias próximas da tela; as demais não montam iframes. O cache LRU de conteúdo é limitado e compartilha a geração simultânea da mesma prévia. A autorização e os filtros da conta são executados antes da consulta ao cache. Alterações de HTML, campos e dados invalidam a chave. A prévia compacta mostra até três itens ilustrativos do catálogo; a visualização completa continua disponível no editor. A consulta da biblioteca lê metadados armazenados e não carrega as árvores HTML de todas as páginas.

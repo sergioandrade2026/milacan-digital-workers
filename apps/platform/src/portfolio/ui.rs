@@ -710,6 +710,7 @@ fn Configuration() -> Element {
 }
 #[component]
 fn SettingsForm(initial: Settings) -> Element {
+    let mut classic = use_signal(|| false);
     let custom_selected = use_signal(|| None::<String>);
     let custom_pages = use_signal(Vec::<numamatsu_portfolio::templates::domain::PageInfo>::new);
     let mut applied = use_signal(|| (initial.theme.clone(), initial.palette.clone()));
@@ -719,14 +720,15 @@ fn SettingsForm(initial: Settings) -> Element {
     let mut message = use_signal(String::new);
     let mut busy = use_signal(|| false);
     rsx! {
-        crate::template_studio::client::CustomerTemplates { selected: custom_selected, pages:custom_pages, ready: ready() }
-        {rsx!{super::templates::TemplateGallery {
+        crate::template_studio::client::CustomerTemplates { selected: custom_selected, pages:custom_pages, ready: ready(), revision:revision() }
+        button {r#type:"button",class:"button secondary mb-5",aria_expanded:classic(),onclick:move |_|classic.set(!classic()),"Modelos clássicos e cores"}
+        if classic() { {rsx!{super::templates::TemplateGallery {
             custom_selected,
             key: "{revision()}",
             settings: s,
             applied,
             ready: ready(),
-        }}}
+        }}} }
         form {
             class: "card mt-6",
             onsubmit: move |e| {

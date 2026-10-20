@@ -2,7 +2,7 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 19/10/2026:</strong> o Portfólio agora possui uma galeria visual de templates, com teste de paletas em tempo real e prévia para celular e computador antes de aplicar.</p>
+<p style="color: #008000;"><strong>Última atualização — 20/10/2026:</strong> as configurações ficam dentro de cada módulo. O Portfólio tem uma biblioteca com busca, prévias de todas as páginas e dois modelos prontos. O editor separa apresentação, páginas e campos.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -299,16 +299,18 @@ Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um
 
 ### Templates
 
-Acesse **Administração → Templates** para gerenciar os modelos disponíveis aos clientes.
+Acesse **Administração → Módulos → Portfólio → Configurar** para gerenciar os modelos disponíveis aos clientes.
 
-- **Criar template:** inicia um novo modelo, ainda indisponível para os clientes.
-- **Editar:** permite alterar nome, descrição, campos e páginas.
+Os modelos **Executivo** e **Minimalista** já vêm prontos, com Início, Sobre e Contato. A biblioteca tem busca e rolagem própria. Use o seletor acima da prévia para conferir cada página do modelo.
+
+- **Criar template:** preencha nome e descrição na caixa no topo da página. O modelo começa indisponível.
+- **Editar e configurar:** abre uma janela com **Apresentação**, **Páginas** e **Campos**.
 - **Disponibilizar / Indisponibilizar:** controla se o modelo pode ser escolhido e usado pelos clientes. É preciso ter uma página inicial para disponibilizar.
 - **Excluir:** pede confirmação e remove o modelo, suas páginas e seus campos. Os portfólios que o utilizavam voltam ao modelo padrão.
 
 **Adicionar páginas**
 
-1. No template, clique em **Adicionar página**.
+1. Em **Editar e configurar → Páginas**, clique em **Adicionar página**.
 2. Preencha o nome. Deixe o slug vazio para a página inicial ou informe um nome curto, como `equipe`, para outra página.
 3. Envie o arquivo HTML ou cole seu conteúdo em **Conteúdo HTML**.
 4. Clique em **Salvar página**. Repita para cada página do modelo.
@@ -318,7 +320,7 @@ Você pode criar quantas páginas o modelo precisar. Cada página precisa ter se
 
 **Cadastrar campos**
 
-Em **Identidade e campos**, clique em **Adicionar campo** ou em um dos IDs encontrados na página. Informe:
+Na aba **Campos**, clique em **Adicionar campo** ou em um dos IDs encontrados na página. Informe:
 
 | Opção | Como usar |
 | --- | --- |
@@ -331,13 +333,13 @@ Em **Identidade e campos**, clique em **Adicionar campo** ou em um dos IDs encon
 
 As origens **Catálogo de produtos e serviços** e **Menu de páginas** mostram o catálogo publicado e os links entre as páginas, respectivamente. Para essas opções, use um elemento de área no HTML, como uma seção ou divisão.
 
-Clique em **Salvar template e campos**. Um mesmo campo pode aparecer em várias páginas. Se o ID não existir em uma página, ela continua funcionando e o campo é ignorado nela.
+Clique em **Salvar alterações**. Um mesmo campo pode aparecer em várias páginas. Se o ID não existir em uma página, ela continua funcionando e o campo é ignorado nela.
 
 A equipe que prepara o HTML deve usar IDs únicos em cada página e classes Tailwind para o visual. Links como `sobre.html` ou `/sobre` são ajustados para o endereço de cada cliente. Imagens devem usar endereços HTTPS. Arquivos HTML devem estar em UTF-8 e ter até 1 MB cada. Scripts enviados dentro do HTML não são importados.
 
 ### WhatsApp oficial e n8n
 
-Em **Administração → Módulos**, clique em **WhatsApp oficial e n8n**. Esta configuração é única para a Numamatsu; os clientes não preenchem esses campos.
+Em **Administração → Módulos → Atendente Comercial**, clique em **Configurar** para abrir **WhatsApp oficial · Meta e n8n**. Esta configuração é única para a Numamatsu; os clientes não preenchem esses campos.
 
 | Campo ou opção | Como usar |
 | --- | --- |

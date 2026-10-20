@@ -162,12 +162,20 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
         .template_document(&account, &template, &page, &settings, admin)
         .map_err(ServerFnError::new)?
         .ok_or_else(|| ServerFnError::new("Página indisponível."))?;
-    let categories = if admin {
+    fn has_catalog(nodes: &[Node]) -> bool {
+        nodes.iter().any(|node| match node {
+            Node::Catalog => true,
+            Node::Element { children, .. } => has_catalog(children),
+            _ => false,
+        })
+    }
+    let catalog = has_catalog(&document.nodes);
+    let categories = if admin || !catalog {
         vec![]
     } else {
         repo.categories(&account).map_err(ServerFnError::new)?
     };
-    let items = if admin {
+    let items = if admin || !catalog {
         vec![]
     } else {
         repo.items(&account)
@@ -204,4 +212,29 @@ pub async fn public_document(
         .filter_map(|i| settings.public_item(i))
         .collect();
     Ok(Some((document, settings, categories, items)))
+}
+
+#[server]
+pub async fn preview_snapshot(template: String, page: String) -> Result<String, ServerFnError> {
+    // Authorization and tenant-specific filtering run before every cache lookup.
+    let mut data = preview_document(template, page).await?;
+    data.3.truncate(3);
+    let mut photos = Vec::new();
+    for item in &data.3 {
+        let image = if let Some(id) = item.images.first() {
+            crate::portfolio::api::photo(id.clone())
+                .await
+                .ok()
+                .map(|p| p.preview)
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        photos.push(image);
+    }
+    super::snapshot::render(
+        &data,
+        &photos,
+        &asset!("/assets/template-tailwind.js").to_string(),
+    )
 }

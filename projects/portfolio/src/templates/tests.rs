@@ -10,6 +10,7 @@ fn repo() -> Repository {
             include_str!("../infrastructure/migrations/postgres/002.sql"),
             include_str!("../infrastructure/migrations/postgres/003.sql"),
             include_str!("../infrastructure/migrations/postgres/004.sql"),
+            include_str!("../infrastructure/migrations/postgres/005.sql"),
             "COMMIT;"
         ))
         .unwrap();
@@ -290,4 +291,43 @@ fn whatsapp_binding_uses_the_company_contact_link_and_empty_fields_clear_placeho
     let json = serde_json::to_string(&nodes).unwrap();
     assert!(json.contains("https://wa.me/5511999999999?text="));
     assert!(!json.contains("Texto de exemplo"));
+}
+
+#[test]
+fn default_models_are_complete_and_do_not_overwrite_admin_changes_or_deletions() {
+    let mut repo = repo();
+    {
+        let tx = repo.connection.transaction().unwrap();
+        super::defaults::seed(&tx).unwrap();
+        tx.commit().unwrap();
+    }
+    let models = repo.templates(true).unwrap();
+    assert_eq!(models.len(), 2);
+    for model in &models {
+        assert!(model.design.enabled);
+        assert_eq!(
+            model
+                .pages
+                .iter()
+                .map(|p| p.slug.as_str())
+                .collect::<Vec<_>>(),
+            vec!["", "contato", "sobre"]
+        );
+        assert!(!model.design.fields.is_empty());
+        for page in repo.template_pages(&model.design.id).unwrap() {
+            assert!(!page.nodes.is_empty());
+            assert!(!page.info.ids.is_empty());
+            assert!(page.info.warnings.is_empty(), "{:?}", page.info.warnings);
+        }
+    }
+    let mut changed = models[0].design.clone();
+    changed.name = "Nome editado".into();
+    repo.save_template(changed).unwrap();
+    repo.remove_template(&models[1].design.id).unwrap();
+    let tx = repo.connection.transaction().unwrap();
+    super::defaults::seed(&tx).unwrap();
+    tx.commit().unwrap();
+    let models = repo.templates(true).unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].design.name, "Nome editado");
 }
