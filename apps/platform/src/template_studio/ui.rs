@@ -432,6 +432,7 @@ fn DesignEditor(initial: DesignInfo, onchanged: EventHandler<()>) -> Element {
                                                     "Catálogo de produtos e serviços"
                                                 }
                                                 option { value: "navigation", "Menu de páginas" }
+                                                option { value: "item", "Dados do produto ou serviço" }
                                             }
                                         }
                                         label { class: "sm:col-span-2",
@@ -731,6 +732,8 @@ fn PageEditor(
                     }
                 }
             }
+            label {class:"check mt-5",input {r#type:"checkbox",checked:page().info.item_detail,onchange:move |e|page.write().info.item_detail=e.checked()},"Página de detalhes de produtos e serviços"}
+            p {class:"mt-2 text-xs text-slate-500","Use um campo com preenchimento Dados do produto ou serviço. Esta página abre ao clicar em um item e não aparece no menu do site."}
             label { class: "mt-5 rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/50 p-5",
                 "Enviar arquivo HTML"
                 input {

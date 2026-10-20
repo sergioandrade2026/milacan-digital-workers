@@ -207,3 +207,33 @@ pub async fn public_photo(
     }
     r.photo(&account, &image).map_err(ServerFnError::new)
 }
+
+#[server]
+pub async fn public_item_view(
+    slug: String,
+    item: String,
+    kind: String,
+) -> Result<
+    (
+        Option<numamatsu_portfolio::templates::domain::Document>,
+        Settings,
+        Item,
+    ),
+    ServerFnError,
+> {
+    if !matches!(kind.as_str(), "product" | "service") {
+        return Err(ServerFnError::new("Item indisponível."));
+    }
+    let (settings, account, repo) = publication(&slug)?;
+    let item = settings
+        .public_item(repo.item(&account, &item).map_err(ServerFnError::new)?)
+        .filter(|i| i.kind == kind)
+        .ok_or_else(|| ServerFnError::new("Item indisponível."))?;
+    let mut document = repo
+        .template_item_document(&account, &settings)
+        .map_err(ServerFnError::new)?;
+    if let Some(page) = document.as_mut() {
+        page.title = format!("{} · {}", item.name, settings.logo);
+    }
+    Ok((document, settings, item))
+}

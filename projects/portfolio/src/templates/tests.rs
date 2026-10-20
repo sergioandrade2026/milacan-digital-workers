@@ -11,6 +11,7 @@ fn repo() -> Repository {
             include_str!("../infrastructure/migrations/postgres/003.sql"),
             include_str!("../infrastructure/migrations/postgres/004.sql"),
             include_str!("../infrastructure/migrations/postgres/005.sql"),
+            include_str!("../infrastructure/migrations/postgres/006.sql"),
             "COMMIT;"
         ))
         .unwrap();
@@ -311,7 +312,7 @@ fn default_models_are_complete_and_do_not_overwrite_admin_changes_or_deletions()
                 .iter()
                 .map(|p| p.slug.as_str())
                 .collect::<Vec<_>>(),
-            vec!["", "contato", "sobre"]
+            vec!["", "contato", "detalhes", "sobre"]
         );
         assert!(!model.design.fields.is_empty());
         for page in repo.template_pages(&model.design.id).unwrap() {
@@ -330,4 +331,85 @@ fn default_models_are_complete_and_do_not_overwrite_admin_changes_or_deletions()
     let models = repo.templates(true).unwrap();
     assert_eq!(models.len(), 1);
     assert_eq!(models[0].design.name, "Nome editado");
+}
+
+#[test]
+fn item_detail_model_is_unique_scoped_and_added_to_existing_defaults_once() {
+    let mut repo = repo();
+    {
+        let tx = repo.connection.transaction().unwrap();
+        super::defaults::seed(&tx).unwrap();
+        tx.commit().unwrap();
+    }
+    let models = repo.templates(true).unwrap();
+    assert!(models
+        .iter()
+        .all(|m| m.pages.iter().filter(|p| p.item_detail).count() == 1));
+    let model = &models[0];
+    let account = "1".repeat(32);
+    let other = "2".repeat(32);
+    let settings = Settings {
+        slug: "empresa-detalhes".into(),
+        logo: "Empresa A".into(),
+        ..Default::default()
+    };
+    repo.save_settings(&account, settings.clone()).unwrap();
+    repo.apply_template(&account, &model.design.id, BTreeMap::new())
+        .unwrap();
+    let document = repo
+        .template_item_document(&account, &settings)
+        .unwrap()
+        .unwrap();
+    assert!(serde_json::to_string(&document.nodes)
+        .unwrap()
+        .contains("ItemDetails"));
+    assert!(repo
+        .template_item_document(&other, &settings)
+        .unwrap()
+        .is_none());
+    let mut duplicate = page(
+        "Duplicada",
+        "outro-item",
+        "outro-item.html",
+        "<div id='dados-item'></div>",
+    );
+    duplicate.info.item_detail = true;
+    assert!(repo
+        .save_template_page(&model.design.id, duplicate)
+        .unwrap_err()
+        .contains("já tem uma página de detalhes"));
+    repo.set_template_enabled(&model.design.id, false).unwrap();
+    assert!(repo
+        .template_item_document(&account, &settings)
+        .unwrap()
+        .is_none());
+    // Simulate an existing installation from before detail-page support.
+    let old = &models[1];
+    repo.connection.execute("DELETE FROM portfolio_template_pages WHERE template=$1 AND info->>'item_detail'='true'",numamatsu_storage::params![old.design.id]).unwrap();
+    let mut edited = repo.template(&old.design.id).unwrap();
+    edited.name = "Modelo alterado pelo administrador".into();
+    repo.save_template(edited).unwrap();
+    repo.connection
+        .execute(
+            "DELETE FROM portfolio_template_defaults WHERE version=2",
+            numamatsu_storage::params![],
+        )
+        .unwrap();
+    {
+        let tx = repo.connection.transaction().unwrap();
+        super::defaults::seed(&tx).unwrap();
+        tx.commit().unwrap();
+    }
+    assert_eq!(
+        repo.template(&old.design.id).unwrap().name,
+        "Modelo alterado pelo administrador"
+    );
+    assert_eq!(
+        repo.template_page_infos(&old.design.id)
+            .unwrap()
+            .iter()
+            .filter(|p| p.item_detail)
+            .count(),
+        1
+    );
 }

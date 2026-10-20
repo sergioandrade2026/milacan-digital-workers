@@ -101,8 +101,8 @@ fn AuthorizedShell(session: Session) -> Element {
                 matches!(route, Route::Admin {}),
             ),
             (
-                Route::AdminAccounts {},
-                "Clientes",
+                Route::AdminUsers {},
+                "Usuários",
                 "users",
                 matches!(
                     route,
@@ -184,7 +184,7 @@ fn AuthorizedShell(session: Session) -> Element {
         Route::AdminPlans {} | Route::Plans {} => "Planos",
         Route::AdminModules {} | Route::Modules {} => "Módulos",
         Route::AdminUsers {} => "Usuários",
-        Route::AdminTypes {} => "Tipos de conta",
+        Route::AdminTypes {} => "Tipos de usuário",
         Route::Admin {} => "Dashboard",
         Route::AdminAccounts {} => "Clientes",
         Route::Portfolio {} | Route::PortfolioSettings {} => "Portfólio",

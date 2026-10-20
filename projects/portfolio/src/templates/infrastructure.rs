@@ -153,6 +153,9 @@ impl Repository {
         if page.info.file_name.contains(['/', '\\']) {
             return Err("Use apenas o nome do arquivo HTML, sem pastas.".into());
         }
+        if page.info.item_detail && page.info.slug.is_empty() {
+            return Err("A página de detalhes precisa de um slug próprio.".into());
+        }
         let compiled = super::compiler::compile(&page.html)?;
         page.info.revision = numamatsu_storage::checksum(&page.html);
         page.nodes = compiled.nodes;
@@ -169,6 +172,12 @@ impl Repository {
             let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND id=$2)",params![key,page.info.id],|r|r.get(0)).map_err(error)?;
             if !exists {
                 return Err("Página não encontrada neste template.".into());
+            }
+        }
+        if page.info.item_detail {
+            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND info->>'item_detail'='true' AND id<>$2)",params![key,page.info.id],|r|r.get(0)).map_err(error)?;
+            if exists {
+                return Err("Este template já tem uma página de detalhes. Edite a existente ou altere seu tipo.".into());
             }
         }
         let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND slug=$2 AND id<>$3)",params![key,page.info.slug,page.info.id],|r|r.get(0)).map_err(error)?;
@@ -346,5 +355,25 @@ impl Repository {
             nodes: page.nodes.clone(),
             pages: info,
         }))
+    }
+}
+
+impl Repository {
+    pub fn template_item_document(
+        &self,
+        account: &str,
+        settings: &crate::publication::domain::Settings,
+    ) -> Result<Option<Document>, String> {
+        let Some(template) = self.template_selection(account)?.template else {
+            return Ok(None);
+        };
+        let Some(page) = self
+            .template_page_infos(&template)?
+            .into_iter()
+            .find(|p| p.item_detail)
+        else {
+            return Ok(None);
+        };
+        self.template_document(account, &template, &page.slug, settings, false)
     }
 }

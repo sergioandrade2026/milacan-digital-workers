@@ -112,12 +112,41 @@ fn build(data: &Rendered, photos: &[String], script: &str) -> String {
                 }
                 Node::Navigation => {
                     out.push_str("<nav class=\"flex flex-wrap gap-6 text-sm\">");
-                    for page in &data.0.pages {
+                    for page in data.0.pages.iter().filter(|page| !page.item_detail) {
                         out.push_str("<span>");
                         out.push_str(&escape(&page.name));
                         out.push_str("</span>");
                     }
                     out.push_str("</nav>");
+                }
+                Node::ItemDetails => {
+                    if let Some(item) = data.3.first() {
+                        let image=photos.first().filter(|s|!s.is_empty()).map(|p|format!("<img src=\"{}\" class=\"aspect-[4/3] w-full object-contain\" alt=\"{}\">",escape(p),escape(&item.name))).unwrap_or_else(||"<div class=\"grid aspect-[4/3] place-items-center rounded-2xl bg-slate-100 text-slate-400\">Imagem do item</div>".into());
+                        out.push_str(&format!("<main class=\"mx-auto max-w-6xl px-6 py-12 text-slate-900\"><div class=\"grid gap-10 md:grid-cols-2\">{image}<article><p class=\"text-xs uppercase\">{}</p><h1 class=\"mt-3 text-4xl font-semibold\">{}</h1><p class=\"mt-6 whitespace-pre-line leading-7\">{}</p>",if item.kind=="service" {"Serviço"} else {"Produto"},escape(&item.name),escape(&item.description)));
+                        if let Some(price) = item.price {
+                            out.push_str(&format!(
+                                "<p class=\"mt-4 text-xl font-semibold\">R$ {},{:02}</p>",
+                                price / 100,
+                                price % 100
+                            ));
+                        }
+                        if let Some(stock) = item.stock {
+                            out.push_str(&format!("<p class=\"mt-4\">Estoque: {stock}</p>"));
+                        }
+                        for (label, value) in [
+                            ("ID", item.display_id()),
+                            ("Cores", item.colors.as_str()),
+                            ("Detalhes", item.variants.as_str()),
+                        ] {
+                            if !value.is_empty() {
+                                out.push_str(&format!(
+                                    "<p class=\"mt-4 break-words\"><b>{label}:</b> {}</p>",
+                                    escape(value)
+                                ));
+                            }
+                        }
+                        out.push_str("<span class=\"mt-8 inline-block rounded-xl bg-slate-900 px-6 py-4 text-white\">Entrar em contato →</span></article></div></main>");
+                    }
                 }
                 Node::Catalog => {
                     out.push_str("<div class=\"grid gap-5 sm:grid-cols-2 lg:grid-cols-3\">");

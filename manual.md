@@ -159,9 +159,7 @@ Configure a apresentação que seus visitantes verão.
 | Endereço do Portfólio | Parte final do seu endereço público. Use letras minúsculas sem acentos, números e hífens, de 3 a 60 caracteres. O endereço deve estar disponível. |
 | Páginas do seu Portfólio | Mostra os endereços de Início, Sobre e Contato. |
 | Galeria de templates | Compare as prévias de **Executivo** e **Minimalista**. Clique em **Personalizar** para abrir o modelo. |
-| Paletas de cores | Na janela do template, escolha **Grafite**, **Oceano** ou **Champagne** e veja a prévia mudar imediatamente. |
-| Celular / Computador | Mostra como o template se adapta a cada tamanho de tela. |
-| Aplicar template | Salva somente o template e a paleta no Portfólio. Não salva outros campos que você ainda esteja editando. |
+| Salvar e aplicar template | Aplica o modelo escolhido com os campos personalizados. |
 | Cancelar / Fechar pré-visualização | Fecha a janela sem alterar o visual publicado. |
 | Sobre | Escreva a apresentação da sua empresa ou do seu trabalho. |
 | Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
@@ -169,11 +167,11 @@ Configure a apresentação que seus visitantes verão.
 | Ocultar preços | Marcado: os preços não aparecem para visitantes. |
 | Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
 | Salvar configurações | Grava as alterações. |
-| Abrir Portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
+| Visualizar portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
 
 A galeria usa os produtos e imagens publicados da sua conta. Se o catálogo estiver vazio, mostra exemplos ilustrativos. O modelo em uso recebe a indicação **Em uso**. Em telas maiores, as prévias ficam lado a lado; no celular, ficam uma abaixo da outra.
 
-Você pode experimentar qualquer paleta sem alterar seu site. Clique em **Aplicar template** para confirmar; as alterações entram em uso no Portfólio. Se ainda não cadastrou o site, salve primeiro o nome e o endereço no formulário abaixo da galeria.
+Confira as páginas pelo seletor de prévia e clique em **Salvar e aplicar template** para confirmar. Se ainda não cadastrou o site, salve primeiro o nome e o endereço no formulário abaixo da galeria.
 
 Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
 
@@ -185,15 +183,15 @@ Os modelos liberados pela Numamatsu aparecem em **Templates da plataforma**, com
 2. Preencha os campos exibidos. Os campos marcados com asterisco são obrigatórios.
 3. Nome, Sobre, Contato e catálogo podem ser preenchidos automaticamente com os dados que você já cadastrou.
 4. Clique em **Salvar e aplicar template**.
-5. Use **Ver prévia com dados salvos** ou **Abrir Portfólio** para conferir o resultado.
+5. Use **Ver prévia com dados salvos** ou **Visualizar portfólio** para conferir o resultado.
 
 Cada modelo pode ter várias páginas. Os links do modelo abrem as páginas do seu próprio Portfólio. Um campo pode aparecer em mais de uma página; você só precisa preenchê-lo uma vez.
 
-Se o modelo for retirado da plataforma, o site volta ao modelo Executivo ou Minimalista que você usava antes. Você também pode voltar a esses modelos pela galeria de estilos.
+Se o modelo for retirado da plataforma, o site volta ao modelo Executivo ou Minimalista que você usava antes.
 
 ### Conferir e compartilhar o site
 
-Depois de salvar, clique em **Abrir Portfólio**. Confira as informações e copie o endereço do navegador para compartilhar.
+Depois de salvar, clique em **Visualizar portfólio**. Confira as informações e copie o endereço do navegador para compartilhar.
 
 Por exemplo, ao escolher o endereço `minha-loja`, a página principal será **https://numamatsu.site/p/minha-loja**.
 
@@ -231,13 +229,13 @@ Só é possível conceder acessos que você tem autorização para administrar. 
 
 ## 10. Administração — uso dos funcionários autorizados
 
-O menu administrativo contém **Dashboard**, **Clientes**, **Planos**, **Módulos** e **Templates**.
+O menu administrativo contém **Dashboard**, **Usuários**, **Planos** e **Módulos**.
 
-Esta área é exclusiva dos administradores da plataforma. O menu apresenta **Dashboard**, **Clientes**, **Planos** e **Módulos**. Dentro de Clientes, há também **Usuários** e **Tipos de conta**.
+Esta área é exclusiva dos administradores da plataforma. Em **Usuários**, as abas aparecem nesta ordem: **Usuários**, **Clientes** e **Tipos de usuário**. Ao entrar pelo menu, a primeira aba aberta é **Usuários**.
 
 ### Dashboard
 
-É a página inicial da administração. Reúne os atalhos para **Clientes**, **Planos** e **Módulos**. Clique em **Abrir** no cartão desejado ou use as abas do menu. Para voltar à visão geral, clique em **Dashboard**. O subtítulo mostra a página atual.
+É a página inicial da administração. Reúne os atalhos para **Usuários**, **Planos** e **Módulos**. Clique em **Abrir** no cartão desejado ou use as abas do menu. Para voltar à visão geral, clique em **Dashboard**. O subtítulo mostra a página atual.
 
 ### Primeiro acesso
 
@@ -265,7 +263,7 @@ Use **Buscar por nome ou e-mail** para localizar uma pessoa. Quando houver mais 
 
 Bloquear uma pessoa é diferente de suspender a conta inteira. Não é possível consultar a senha de um usuário. A plataforma impede alterações que deixem uma conta sem proprietário disponível ou sem o último administrador ativo.
 
-### Tipos de conta
+### Tipos de usuário
 
 Controle as opções de cadastro individual e de organização.
 
@@ -301,7 +299,7 @@ Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um
 
 Acesse **Administração → Módulos → Portfólio → Configurar** para gerenciar os modelos disponíveis aos clientes.
 
-Os modelos **Executivo** e **Minimalista** já vêm prontos, com Início, Sobre e Contato. A biblioteca tem busca e rolagem própria. Use o seletor acima da prévia para conferir cada página do modelo.
+Os modelos **Executivo** e **Minimalista** já vêm prontos, com Início, Sobre, Contato e uma página de detalhes para produtos e serviços. A biblioteca tem busca e rolagem própria. Use o seletor acima da prévia para conferir cada página do modelo.
 
 - **Criar template:** preencha nome e descrição na caixa no topo da página. O modelo começa indisponível.
 - **Editar e configurar:** abre uma janela com **Apresentação**, **Páginas** e **Campos**.
@@ -313,8 +311,9 @@ Os modelos **Executivo** e **Minimalista** já vêm prontos, com Início, Sobre 
 1. Em **Editar e configurar → Páginas**, clique em **Adicionar página**.
 2. Preencha o nome. Deixe o slug vazio para a página inicial ou informe um nome curto, como `equipe`, para outra página.
 3. Envie o arquivo HTML ou cole seu conteúdo em **Conteúdo HTML**.
-4. Clique em **Salvar página**. Repita para cada página do modelo.
-5. Confira **IDs encontrados** e os avisos. Use **Pré-visualizar** para ver a página.
+4. Se a página apresenta os detalhes de um item, marque **Página de detalhes de produtos e serviços**. Use essa opção em apenas uma página do modelo e cadastre nela um campo com preenchimento **Dados do produto ou serviço**.
+5. Clique em **Salvar página**. Repita para cada página do modelo.
+6. Confira **IDs encontrados** e os avisos. Use **Pré-visualizar** para ver a página.
 
 Você pode criar quantas páginas o modelo precisar. Cada página precisa ter seu próprio slug. A página inicial de um template disponível não pode ser excluída; indisponibilize o template primeiro.
 

@@ -12,7 +12,7 @@ pub(crate) fn seed(tx: &Transaction<'_>) -> Result<(), String> {
         )
         .map_err(error)?;
     if seeded {
-        return Ok(());
+        return seed_details(tx);
     }
     let models = [
         (
@@ -95,6 +95,7 @@ pub(crate) fn seed(tx: &Transaction<'_>) -> Result<(), String> {
             let compiled = compiler::compile(html)?;
             let page = Page {
                 info: PageInfo {
+                    item_detail: false,
                     revision: numamatsu_storage::checksum(html),
                     id: format!("{}{:02}", &key[..30], index),
                     name: name.into(),
@@ -120,6 +121,103 @@ pub(crate) fn seed(tx: &Transaction<'_>) -> Result<(), String> {
     }
     tx.execute(
         "INSERT INTO portfolio_template_defaults VALUES(1)",
+        params![],
+    )
+    .map_err(error)?;
+    seed_details(tx)
+}
+
+fn seed_details(tx: &Transaction<'_>) -> Result<(), String> {
+    use numamatsu_storage::OptionalExtension;
+    let seeded: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM portfolio_template_defaults WHERE version=2)",
+            params![],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if seeded {
+        return Ok(());
+    }
+    for (key, html) in [
+        (
+            "a9fd108ca2714bd2b71ce845ee720001",
+            include_str!("defaults/executive-item.html"),
+        ),
+        (
+            "a9fd108ca2714bd2b71ce845ee720002",
+            include_str!("defaults/minimal-item.html"),
+        ),
+    ] {
+        let Some(data) = tx
+            .query_row(
+                "SELECT data FROM portfolio_templates WHERE id=$1",
+                params![key],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(error)?
+        else {
+            continue;
+        };
+        let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND info->>'item_detail'='true')",params![key],|r|r.get(0)).map_err(error)?;
+        if exists {
+            continue;
+        }
+        let mut design: Design = serde_json::from_str(&data).map_err(error)?;
+        let mut field = "dados-item".to_owned();
+        while design.fields.iter().any(|f| f.id == field) {
+            field.push('x');
+        }
+        let html = html.replace("id=\"dados-item\"", &format!("id=\"{field}\""));
+        let mut slug = "detalhes".to_owned();
+        loop {
+            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM portfolio_template_pages WHERE template=$1 AND slug=$2)",params![key,slug],|r|r.get(0)).map_err(error)?;
+            if !exists {
+                break;
+            }
+            slug.push_str("-item");
+        }
+        design.fields.push(Field {
+            id: field,
+            label: "Dados do produto ou serviço".into(),
+            source: "item".into(),
+            kind: "text".into(),
+            ..Default::default()
+        });
+        let compiled = compiler::compile(&html)?;
+        let page = Page {
+            info: PageInfo {
+                item_detail: true,
+                revision: numamatsu_storage::checksum(&html),
+                id: crate::infrastructure::database::id(),
+                name: "Produto ou serviço".into(),
+                slug: slug.clone(),
+                file_name: "item.html".into(),
+                ids: compiled.ids,
+                warnings: compiled.warnings,
+            },
+            html,
+            nodes: compiled.nodes,
+        };
+        tx.execute(
+            "INSERT INTO portfolio_template_pages(template,id,slug,data) VALUES($1,$2,$3,$4)",
+            params![
+                key,
+                page.info.id,
+                slug,
+                serde_json::to_string(&page).map_err(error)?
+            ],
+        )
+        .map_err(error)?;
+        tx.execute(
+            "UPDATE portfolio_templates SET data=$2 WHERE id=$1",
+            params![key, serde_json::to_string(&design).map_err(error)?],
+        )
+        .map_err(error)?;
+    }
+    tx.execute(
+        "INSERT INTO portfolio_template_defaults VALUES(2)",
         params![],
     )
     .map_err(error)?;

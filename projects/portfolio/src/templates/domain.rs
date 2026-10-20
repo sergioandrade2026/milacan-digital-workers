@@ -25,6 +25,8 @@ pub struct Design {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PageInfo {
     #[serde(default)]
+    pub item_detail: bool,
+    #[serde(default)]
     pub revision: String,
     pub id: String,
     pub name: String,
@@ -54,6 +56,7 @@ pub enum Node {
         children: Vec<Node>,
     },
     Catalog,
+    ItemDetails,
     Navigation,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -325,6 +328,7 @@ impl Design {
                         | "whatsapp"
                         | "catalog"
                         | "navigation"
+                        | "item"
                 )
             {
                 return Err("Tipo de campo ou origem inválidos.".into());
@@ -406,6 +410,7 @@ pub fn populate(
                     };
                     match field.source.as_str() {
                         "catalog" => *children = vec![Node::Catalog],
+                        "item" => *children = vec![Node::ItemDetails],
                         "navigation" => *children = vec![Node::Navigation],
                         _ => match field.kind.as_str() {
                             "image" if tag == "img" && safe_url(value) => {

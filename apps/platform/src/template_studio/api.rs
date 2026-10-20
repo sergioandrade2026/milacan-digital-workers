@@ -164,7 +164,7 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
         .ok_or_else(|| ServerFnError::new("Página indisponível."))?;
     fn has_catalog(nodes: &[Node]) -> bool {
         nodes.iter().any(|node| match node {
-            Node::Catalog => true,
+            Node::Catalog | Node::ItemDetails => true,
             Node::Element { children, .. } => has_catalog(children),
             _ => false,
         })
@@ -175,7 +175,7 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
     } else {
         repo.categories(&account).map_err(ServerFnError::new)?
     };
-    let items = if admin || !catalog {
+    let mut items: Vec<numamatsu_portfolio::catalog::domain::Item> = if admin || !catalog {
         vec![]
     } else {
         repo.items(&account)
@@ -184,6 +184,16 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
             .filter_map(|i| settings.public_item(i))
             .collect()
     };
+    fn has_details(nodes: &[Node]) -> bool {
+        nodes.iter().any(|n| match n {
+            Node::ItemDetails => true,
+            Node::Element { children, .. } => has_details(children),
+            _ => false,
+        })
+    }
+    if has_details(&document.nodes) && items.is_empty() {
+        items.push(numamatsu_portfolio::catalog::domain::Item {id:"00000000000040008000000000000001".into(),name:"Produto de exemplo".into(),description:"Aqui aparecem os detalhes preenchidos e as informações que sua empresa permite exibir.".into(),sku:"00000000000040008000000000000001".into(),kind:"product".into(),active:true,published:true,..Default::default()});
+    }
     Ok((document, settings, categories, items))
 }
 #[server]
@@ -204,6 +214,13 @@ pub async fn public_document(
     let Some(document) = document else {
         return Ok(None);
     };
+    if document
+        .pages
+        .iter()
+        .any(|p| p.slug == page && p.item_detail)
+    {
+        return Ok(None);
+    }
     let categories = repo.categories(&account).map_err(ServerFnError::new)?;
     let items = repo
         .items(&account)

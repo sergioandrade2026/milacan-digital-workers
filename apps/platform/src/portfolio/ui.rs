@@ -710,10 +710,8 @@ fn Configuration() -> Element {
 }
 #[component]
 fn SettingsForm(initial: Settings) -> Element {
-    let mut classic = use_signal(|| false);
     let custom_selected = use_signal(|| None::<String>);
     let custom_pages = use_signal(Vec::<numamatsu_portfolio::templates::domain::PageInfo>::new);
-    let mut applied = use_signal(|| (initial.theme.clone(), initial.palette.clone()));
     let mut ready = use_signal(|| !initial.slug.is_empty() && !initial.logo.is_empty());
     let mut revision = use_signal(|| 0_u32);
     let mut s = use_signal(|| initial);
@@ -721,14 +719,9 @@ fn SettingsForm(initial: Settings) -> Element {
     let mut busy = use_signal(|| false);
     rsx! {
         crate::template_studio::client::CustomerTemplates { selected: custom_selected, pages:custom_pages, ready: ready(), revision:revision() }
-        button {r#type:"button",class:"button secondary mb-5",aria_expanded:classic(),onclick:move |_|classic.set(!classic()),"Modelos clássicos e cores"}
-        if classic() { {rsx!{super::templates::TemplateGallery {
-            custom_selected,
-            key: "{revision()}",
-            settings: s,
-            applied,
-            ready: ready(),
-        }}} }
+        if !s().slug.is_empty() {
+            a {href:format!("/p/{}",s().slug),target:"_blank",rel:"noopener noreferrer",class:"button secondary mb-5","Visualizar portfólio"}
+        }
         form {
             class: "card mt-6",
             onsubmit: move |e| {
@@ -744,7 +737,6 @@ fn SettingsForm(initial: Settings) -> Element {
                         Ok(()) => {
                             message.set("Configurações salvas.".into());
                             ready.set(true);
-                            applied.set((s().theme, s().palette));
                             revision.set(revision() + 1);
                         }
                         Err(e) => message.set(e.to_string()),
@@ -779,7 +771,7 @@ fn SettingsForm(initial: Settings) -> Element {
             div { class: "public-url space-y-2",
                 p { class: "m-0 text-sm font-medium", "Páginas do seu Portfólio" }
                 if custom_selected().is_some(){
-                    for page in custom_pages(){
+                    for page in custom_pages().into_iter().filter(|page|!page.item_detail){
                         p {key:"{page.id}",class:"m-0 flex flex-wrap gap-x-2 gap-y-1 text-sm",
                             span{"{page.name}:"}
                             code{if page.slug.is_empty(){"/p/{s().slug}"}else{"/p/{s().slug}/{page.slug}"}}
@@ -795,15 +787,6 @@ fn SettingsForm(initial: Settings) -> Element {
                 }
                 p { class: "m-0 text-xs text-slate-500",
                     "Produtos e serviços publicados ganham uma página própria com todos os detalhes."
-                }
-            }
-            if !s().slug.is_empty() {
-                a {
-                    href: format!("/p/{}", s().slug),
-                    target: "_blank",
-                    rel: "noopener",
-                    class: "button secondary",
-                    "Abrir Portfólio"
                 }
             }
             label {

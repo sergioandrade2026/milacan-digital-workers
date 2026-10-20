@@ -161,11 +161,16 @@ fn render_node(
                 }
             }
         }.unwrap_or_default(),
+        Node::ItemDetails=> {
+            if let Some(item)=items.first() {
+                rsx! {crate::portfolio::public::ItemDetails {settings:settings.clone(),item:item.clone()}}.unwrap_or_default()
+            } else {VNode::placeholder()}
+        },
         Node::Navigation=>rsx!{
             nav {
                 class: "flex flex-wrap items-center gap-5",
                 aria_label: "Páginas do site",
-                for page in &document.pages {
+                for page in document.pages.iter().filter(|page|!page.item_detail) {
                     a {
                         key: "{page.id}",
                         href: if let Some(template) = preview { format!(

@@ -13,15 +13,15 @@ pub fn Admin() -> Element {
             p { class: "eyebrow", "ADMINISTRAÇÃO" }
             h1 { "Visão geral" }
             p {
-                "Acompanhe seus clientes, organize os planos e controle os módulos da plataforma."
+                "Acompanhe os usuários e clientes, organize os planos e controle os módulos da plataforma."
             }
         }
         div { class: "feature-grid",
             for (title, text, to) in [
                 (
-                    "Clientes",
-                    "Cadastros, contatos, acesso e planos das contas.",
-                    Route::AdminAccounts {},
+                    "Usuários",
+                    "Gerencie os usuários, os clientes e seus tipos de conta.",
+                    Route::AdminUsers {},
                 ),
                 (
                     "Planos",
@@ -43,11 +43,11 @@ pub fn Admin() -> Element {
 #[component]
 fn ClientTabs(active: &'static str) -> Element {
     rsx! {
-        nav { class: "dashboard-tabs", aria_label: "Gestão de clientes",
+        nav { class: "dashboard-tabs", aria_label: "Gestão de usuários",
             for (key, label, to) in [
-                ("clients", "Clientes", Route::AdminAccounts {}),
                 ("users", "Usuários", Route::AdminUsers {}),
-                ("types", "Tipos de conta", Route::AdminTypes {}),
+                ("clients", "Clientes", Route::AdminAccounts {}),
+                ("types", "Tipos de usuário", Route::AdminTypes {}),
             ] {
                 Link { to, class: if active == key { "dashboard-tab dashboard-tab-active" } else { "dashboard-tab" }, "{label}" }
             }
@@ -637,7 +637,7 @@ pub fn AdminTypes() -> Element {
     let mut data = use_server_future(super::api::types)?;
     rsx! {
         div { class: "page-heading",
-            p { class: "eyebrow", "TIPOS DE CONTA" }
+            p { class: "eyebrow", "TIPOS DE USUÁRIO" }
             h1 { "Individual ou organização" }
         }
         ClientTabs { active: "types" }
