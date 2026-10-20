@@ -36,7 +36,7 @@ Informe seu e-mail ou identificador de usuário e sua senha. O identificador pod
 3. Ao receber o link, abra-o, informe a nova senha e clique em **Atualizar senha**.
 4. Entre novamente com a nova senha.
 
-Se o link expirar ou já tiver sido usado, solicite outro. Se não receber as instruções, procure o atendimento. Após muitas tentativas de entrada, aguarde 15 minutos antes de tentar novamente.
+Se o link expirar ou já tiver sido usado, solicite outro. Se não receber as instruções, procure o atendimento. Se a senha estiver incorreta, confira os dados ou solicite a redefinição. As tentativas de entrada não geram bloqueio por tempo.
 
 ### Sair
 

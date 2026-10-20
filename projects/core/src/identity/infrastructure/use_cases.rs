@@ -213,8 +213,6 @@ pub fn login(db: &mut Database, email: &str, password: &str) -> Result<String, S
     if password.len() > 1024 {
         return Err("E-mail ou senha inválidos ou conta ainda não confirmada.".into());
     }
-    throttle(db, "login:global", 200)?;
-    throttle(db, &format!("login:{email}"), 5)?;
     let record: Option<(String, String, bool, bool)> = db
         .connection
         .query_row(

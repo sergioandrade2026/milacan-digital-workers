@@ -475,7 +475,7 @@ fn platform_admin_and_account_suspension_fail_closed() {
     .is_err());
 }
 #[test]
-fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
+fn invalid_inputs_duplicates_sql_payload_and_login_without_timed_lockout() {
     let mut db = db();
     let (_, a) = customer(&mut db, "a@example.com");
     let count: i64 = db
@@ -520,12 +520,16 @@ fn invalid_inputs_duplicates_sql_payload_and_rate_limit() {
     .is_err());
     assert!(crate::identity::domain::email("x' OR 1=1 --").is_err());
     assert!(crate::identity::domain::password("short").is_err());
-    for _ in 0..5 {
-        assert!(identity::login(&mut db, "unknown@example.com", PASSWORD).is_err());
+    for _ in 0..6 {
+        assert!(identity::login(&mut db, "a@example.com", "WrongPassword1!")
+            .unwrap_err()
+            .contains("E-mail ou senha inválidos"));
     }
-    assert!(identity::login(&mut db, "unknown@example.com", PASSWORD)
-        .unwrap_err()
-        .contains("15 minutos"));
+    // Previously persisted lockouts must not stop a correct login after deployment.
+    for key in ["login:global", "login:a@example.com"] {
+        db.connection.execute("INSERT INTO core_attempts(key,count,window_start) VALUES($1,1000,$2) ON CONFLICT(key) DO UPDATE SET count=1000,window_start=excluded.window_start", params![key,crate::runtime::clock::now()]).unwrap();
+    }
+    assert!(identity::login(&mut db, "a@example.com", PASSWORD).is_ok());
     let foreign = db.connection.execute(
         "INSERT INTO core_members VALUES($1,$2,'owner')",
         params![a.user.id, "not-an-account"],
