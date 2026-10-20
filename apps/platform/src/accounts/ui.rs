@@ -192,8 +192,8 @@ fn PlanStatus() -> Element {
                 div {
                     p { class: "eyebrow", "SEU PLANO" }
                     h2 { "{sub.plan.name}" }
-                    p { "Até {sub.plan.max_items} produtos e serviços" }
-                    p { "Limite máximo de integrantes: {sub.plan.max_members} (inclui o proprietário)" }
+                    p { class: "plan-description", "Até {sub.plan.max_items} produtos e serviços" }
+                    p { class: "plan-description", "Limite máximo de integrantes: {sub.plan.max_members}" }
                 }
                 Link {
                     to: crate::application::Route::Plans {

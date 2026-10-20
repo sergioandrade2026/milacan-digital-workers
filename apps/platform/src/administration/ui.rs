@@ -395,9 +395,9 @@ pub fn AdminPlans() -> Element {
                     for p in plans {
                         article { class: "card",
                             h2 { "{p.name}" }
-                            p { "Limite máximo de integrantes: {p.max_members} (inclui o proprietário)" }
-                            p { "{p.max_items} itens" }
-                            p {
+                            p { class: "plan-description", "Limite máximo de integrantes: {p.max_members}" }
+                            p { class: "plan-description", "{p.max_items} itens" }
+                            p { class: "plan-description",
                                 if p.enabled {
                                     "Disponível para novas assinaturas"
                                 } else {

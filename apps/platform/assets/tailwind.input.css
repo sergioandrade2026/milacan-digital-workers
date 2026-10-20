@@ -8,6 +8,7 @@
 }
 
 @layer components {
+  .plan-description, .workspace .card .plan-description { @apply font-sans text-sm font-normal leading-6 tracking-normal text-slate-600; }
   /* Shared elevation for actions across dashboards, dialogs and public pages. */
   button, .button.button, .icon-button.icon-button, .site-action.site-action, .site-action-secondary.site-action-secondary {
     @apply shadow-[0_3px_0_rgb(15_23_42/0.16),0_7px_14px_-3px_rgb(15_23_42/0.24)] transition-[background-color,border-color,color,box-shadow,translate] duration-150 motion-reduce:transition-none not-disabled:hover:shadow-[0_4px_0_rgb(15_23_42/0.18),0_12px_24px_-4px_rgb(15_23_42/0.28)] motion-safe:not-disabled:hover:-translate-y-0.5 motion-safe:not-disabled:active:translate-y-px not-disabled:active:shadow-[0_1px_0_rgb(15_23_42/0.16),0_2px_4px_rgb(15_23_42/0.2)] disabled:translate-y-0 disabled:shadow-none;
