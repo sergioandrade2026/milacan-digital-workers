@@ -447,7 +447,7 @@ async fn verify_public_portfolio_pages(
             .await
             .unwrap()
             .preview
-            .starts_with("data:image/jpeg;base64,")
+            .starts_with("data:image/webp;base64,")
     );
     for (item, image) in [
         (&ids[2], &images[2]),
@@ -541,7 +541,7 @@ async fn verify_public_portfolio_pages(
         .unwrap();
     assert_eq!(revealed.price, Some(12345));
     assert_eq!(revealed.stock, Some(7));
-    assert_eq!(revealed.sku, "PRIVATE-SKU-0");
+    assert_eq!(revealed.sku, revealed.id);
 
     numamatsu_core::module_access::application::toggle(db, &sessions[0], "portfolio", false)
         .unwrap();

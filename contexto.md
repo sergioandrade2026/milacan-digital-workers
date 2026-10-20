@@ -11,9 +11,9 @@ Fonte única de especificações para mantenedores e agentes. Plataforma modular
 - Admin global provisionado por CLI, nunca por cadastro público. Navegação: **Clientes → Planos → Módulos**. Gerir cadastros, estados de conta/usuário, assinaturas, tipos de conta, limites e disponibilidade; proteger último administrador e proprietário. Não retornar senhas/hashes.
 - Cliente: **Meu perfil → Planos → Módulos → aplicações habilitadas**. Perfil inclui cadastro e acesso; equipe/permissões pertencem à conta. Uma assinatura vigente; downgrade exige uso dentro dos limites. Limites versionados preservam contratos; direitos de módulos têm efeito imediato. Contratação demonstrativa somente se habilitada, sem cobrança.
 - Módulo exige implementação, disponibilidade global, inclusão no plano, ativação pela conta e permissão do integrante. Desativação global desliga ativações; reativação não as restaura. Remoção retira direitos/ativações e preserva dados; bootstrap não restaura módulo removido. Auditar alterações.
-- Portfólio por conta: CRUD de produtos/serviços e categorias/subcategorias. Item exige nome, descrição, categoria principal e imagem; subcategoria, SKU, atributos, preço e estoque opcionais. Preço em centavos; ausência não significa zero. SKU único por conta. Validar hierarquia, duplicidades, ciclos e dependências antes de editar/excluir categorias.
+- Portfólio por conta: CRUD de produtos/serviços e categorias/subcategorias. Item exige nome, tipo, descrição e categoria principal; ID automático; imagem, subcategoria, atributos, preço e estoque opcionais. Preço em centavos; ausência não significa zero. UUID único global. Validar hierarquia, duplicidades, ciclos e dependências antes de editar/excluir categorias.
 - Imagens PNG/JPEG/WebP decodificadas e validadas, até 5 MB e 4096×4096; nomes opacos, upload em blocos, arquivos fora de assets públicos. Persistir imagens em `NUMAMATSU_PORTFOLIO_DATA_DIR/images/<conta>/`; acesso público exige publicação e elegibilidade da conta/módulo.
-- Publicação: slug único `/p/<slug>`, marca, Sobre, Contato, templates Executivo/Minimalista e paletas Grafite/Oceano/Champagne. Somente itens ativos selecionados. Preço/estoque/SKU inicialmente ocultos e removidos da resposta pública pelo servidor. Rota `/p/slug` não é destino DNS.
+- Publicação: slug único `/p/<slug>`, marca, Sobre, Contato, templates Executivo/Minimalista e paletas Grafite/Oceano/Champagne. Somente itens ativos selecionados. Preço/estoque inicialmente ocultos e removidos da resposta pública pelo servidor; UUID automático sempre público. Rota `/p/slug` não é destino DNS.
 
 ## Implementação e operação
 
@@ -59,11 +59,13 @@ Na página inicial dos templates Executivo e Minimalista, substituir os filtros 
 
 ## Rodapé e campos obrigatórios do Portfólio
 
-Nos dois templates, todas as páginas públicas têm rodapé com fundo da cor de destaque da paleta e apenas copyright centralizado com nome do Portfólio, sem links. Produtos e serviços exigem somente ID (antigo SKU), nome, tipo, descrição e categoria; imagens e demais informações são opcionais na interface e na validação.
+Nos dois templates, todas as páginas públicas têm rodapé com fundo da cor de destaque da paleta e apenas copyright centralizado com nome do Portfólio, sem links. Produtos e serviços exigem somente nome, tipo, descrição e categoria; imagens e demais informações são opcionais na interface e na validação.
 
-## ID obrigatório dos itens
+## IDs automáticos e imagens otimizadas
 
-ID substitui o rótulo SKU e é obrigatório e único por conta em produtos e serviços. Preservar o campo interno `sku` para compatibilidade dos dados. Itens antigos sem código usam o identificador existente como ID inicial nas leituras. O ID é público nos detalhes e no link do WhatsApp, independentemente da antiga opção `hide_sku`, que não aparece mais na interface. Mensagem: “Olá! Gostaria de tirar dúvidas sobre <nome> (ID: <código>)”.
+Produtos e serviços usam um UUID v4 gerado exclusivamente pelo servidor, sem edição pelo usuário. O campo legado `sku` espelha `id`. A migração Portfólio 003 substitui uma única vez os UUIDs existentes, atualiza referências de imagens e exclusões do Atendente e preserva URLs antigas com aliases por conta. Índices PostgreSQL: UUID global único, catálogo por conta/ordem, aliases únicos, imagens por conta/item e índice parcial para imagens pendentes. Não apagar o catálogo para reiniciar IDs.
+
+Upload PNG/JPEG/WebP até 5 MB e 4096×4096: aplicar orientação EXIF, redimensionar proporcionalmente até 1600 px e gerar miniatura até 800 px. WebP com qualidade adaptativa e transparência; metadados removidos, sem ampliar imagens pequenas. Arquivos salvos atomicamente; leituras usam miniaturas prontas. Imagens PNG antigas são convertidas em lotes no início e sob demanda, preservando o arquivo antigo até a atualização dos metadados. Alvos de tamanho são orientativos e dependem do conteúdo. O ID público e a mensagem de WhatsApp usam o mesmo UUID automático.
 
 ## Atendente Comercial integrado
 

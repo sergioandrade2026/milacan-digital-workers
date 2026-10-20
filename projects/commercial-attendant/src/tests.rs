@@ -100,13 +100,17 @@ fn whatsapp_identifies_exact_id_and_ambiguity_does_not_guess() {
     let p = Portfolio::default();
     let i = item();
     let q = Question {
-        text: "Olá! Gostaria de tirar dúvidas sobre Mesa Café (ID: MESA-01)".into(),
+        text: format!(
+            "Olá! Gostaria de tirar dúvidas sobre Mesa Café (ID: {})",
+            i.id
+        ),
         ..Question::default()
     };
     let a = answer(&s, &p, std::slice::from_ref(&i), &q).unwrap();
     assert_eq!(a.status, "answered");
-    assert_eq!(a.items[0].id, "MESA-01");
+    assert_eq!(a.items[0].id, i.id);
     let second = Item {
+        id: "b".repeat(32),
         sku: "MESA-02".into(),
         ..i.clone()
     };

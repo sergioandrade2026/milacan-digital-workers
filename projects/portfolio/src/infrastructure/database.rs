@@ -18,6 +18,8 @@ pub(crate) fn id() -> String {
     use rand::RngCore;
     let mut bytes = [0u8; 16];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
     bytes.iter().map(|v| format!("{v:02x}")).collect()
 }
 impl Repository {
@@ -44,8 +46,12 @@ impl Repository {
     }
 }
 
-fn migrate(connection: &mut Connection) -> Result<(), String> {
+pub(super) fn migrate(connection: &mut Connection) -> Result<(), String> {
     let tx = connection.transaction().map_err(error)?;
+    tx.execute_batch(
+        "SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'portfolio_migrations'))",
+    )
+    .map_err(error)?;
     tx.execute_batch("CREATE TABLE IF NOT EXISTS portfolio_migrations(version BIGINT PRIMARY KEY, checksum TEXT NOT NULL)").map_err(error)?;
     let latest: i64 = tx
         .query_row(
@@ -54,13 +60,14 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
             |r| r.get(0),
         )
         .map_err(error)?;
-    if latest > 2 {
+    if latest > 3 {
         return Err("Banco do Portfólio mais recente que esta aplicação.".into());
     }
     use numamatsu_storage::OptionalExtension;
     for (version, sql) in [
         (1_i64, include_str!("migrations/postgres/001.sql")),
         (2_i64, include_str!("migrations/postgres/002.sql")),
+        (3_i64, include_str!("migrations/postgres/003.sql")),
     ] {
         let checksum = numamatsu_storage::checksum(sql);
         let stored: Option<String> = tx
@@ -92,6 +99,100 @@ mod tests {
     use super::*;
     use crate::catalog::domain::{Category, Item};
     use numamatsu_storage::params;
+
+    #[test]
+    fn uuid_reset_preserves_aliases_images_and_tenant_exclusions_once() {
+        let connection = numamatsu_storage::test_connection("uuid_reset").unwrap();
+        connection
+            .execute_batch(include_str!("migrations/postgres/001.sql"))
+            .unwrap();
+        connection
+            .execute_batch(include_str!("migrations/postgres/002.sql"))
+            .unwrap();
+        connection.execute_batch("CREATE TABLE portfolio_migrations(version BIGINT PRIMARY KEY,checksum TEXT NOT NULL); CREATE TABLE attendant_settings(account TEXT PRIMARY KEY,data TEXT NOT NULL)").unwrap();
+        for (version, sql) in [
+            (1_i64, include_str!("migrations/postgres/001.sql")),
+            (2_i64, include_str!("migrations/postgres/002.sql")),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO portfolio_migrations VALUES($1,$2)",
+                    params![version, numamatsu_storage::checksum(sql)],
+                )
+                .unwrap();
+        }
+        let account = "a".repeat(32);
+        let other = "b".repeat(32);
+        let old = "c".repeat(32);
+        let foreign = "d".repeat(32);
+        for (owner, key) in [(&account, &old), (&other, &foreign)] {
+            let item = Item {
+                id: key.clone(),
+                sku: "CUSTOM-ID".into(),
+                name: "Produto".into(),
+                ..Item::new()
+            };
+            connection
+                .execute(
+                    "INSERT INTO items(account,id,data) VALUES($1,$2,$3)",
+                    params![owner, key, serde_json::to_string(&item).unwrap()],
+                )
+                .unwrap();
+            connection.execute("INSERT INTO images(account,id,item,path,mime) VALUES($1,$2,$2,'untouched.png','image/png')",params![owner,key]).unwrap();
+        }
+        connection
+            .execute(
+                "INSERT INTO attendant_settings VALUES($1,$2)",
+                params![
+                    account,
+                    serde_json::json!({"excluded_items":[old,foreign],"enabled":true}).to_string()
+                ],
+            )
+            .unwrap();
+        let mut repo = Repository {
+            connection,
+            root: std::env::temp_dir(),
+        };
+        migrate(&mut repo.connection).unwrap();
+        let item = repo.item(&account, &old).unwrap();
+        assert_ne!(item.id, old);
+        assert_eq!(item.sku, item.id);
+        assert_eq!(&item.id[12..13], "4");
+        assert!(repo.item(&other, &old).is_err());
+        assert_eq!(
+            repo.account_by_item_uuid(&old).unwrap(),
+            (account.clone(), item.id.clone())
+        );
+        let image_item: String = repo
+            .connection
+            .query_row(
+                "SELECT item FROM images WHERE account=$1",
+                params![account],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(image_item, item.id);
+        let settings: String = repo
+            .connection
+            .query_row(
+                "SELECT data FROM attendant_settings WHERE account=$1",
+                params![account],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
+        assert_eq!(
+            settings["excluded_items"],
+            serde_json::json!([item.id, foreign])
+        );
+        assert_eq!(settings["enabled"], true);
+        migrate(&mut repo.connection).unwrap();
+        assert_eq!(repo.item(&account, &old).unwrap().id, item.id);
+        repo.connection
+            .execute("DELETE FROM items WHERE account=$1", params![account])
+            .unwrap();
+        assert!(repo.account_by_item_uuid(&old).is_err());
+    }
 
     #[test]
     fn postgres_catalog_preserves_isolation_uniqueness_quota_and_rollback() {
@@ -154,8 +255,26 @@ mod tests {
         assert!(repo
             .save_item(&account, item(&image_ids[1], "SKU2"), 1)
             .is_err());
+        let original_id = repo.items(&account).unwrap()[0].id.clone();
+        repo.save_item(
+            &account,
+            Item {
+                id: original_id.clone(),
+                ..item(&image_ids[0], "FORGED-ID")
+            },
+            10,
+        )
+        .unwrap();
+        assert_eq!(repo.item(&account, &original_id).unwrap().sku, original_id);
         assert!(repo
-            .save_item(&account, item(&image_ids[1], "SKU1"), 10)
+            .save_item(
+                &account,
+                Item {
+                    id: "f".repeat(32),
+                    ..item(&image_ids[1], "FORGED-ID")
+                },
+                10
+            )
             .is_err());
         assert!(repo
             .save_item(&other, item(&image_ids[2], "SKU2"), 10)
@@ -163,7 +282,9 @@ mod tests {
         assert_eq!(repo.count(&account).unwrap(), 1);
         assert_eq!(repo.count(&other).unwrap(), 0);
         let stored = repo.items(&account).unwrap();
-        assert_eq!(stored[0].sku, "SKU1");
+        assert_eq!(stored[0].sku, stored[0].id);
+        assert_eq!(&stored[0].id[12..13], "4");
+        assert!(matches!(&stored[0].id[16..17], "8" | "9" | "a" | "b"));
         assert_eq!(repo.account_by_item_uuid(&stored[0].id).unwrap().0, account);
         let raw = &stored[0].id;
         let dashed = format!(
@@ -201,9 +322,11 @@ mod tests {
         let legacy = repo.item(&account, &stored[0].id).unwrap();
         assert_eq!(legacy.sku, legacy.id);
         assert_eq!(repo.items(&account).unwrap()[0].sku, legacy.id);
-        assert!(repo
+        let generated = repo
             .save_item(&account, item(&image_ids[1], &legacy.id), 10)
-            .is_err());
+            .unwrap();
+        assert_ne!(generated, legacy.id);
+        assert_eq!(repo.item(&account, &generated).unwrap().sku, generated);
 
         repo.connection
             .execute(

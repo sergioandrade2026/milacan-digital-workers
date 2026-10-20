@@ -39,16 +39,10 @@ impl Item {
         }
     }
     pub fn display_id(&self) -> &str {
-        if self.sku.trim().is_empty() {
-            &self.id
-        } else {
-            &self.sku
-        }
+        &self.id
     }
     pub fn with_display_id(mut self) -> Self {
-        if self.sku.trim().is_empty() {
-            self.sku = self.id.clone();
-        }
+        self.sku = self.id.clone();
         self
     }
     pub fn validate(mut self) -> Result<Self, String> {
@@ -64,7 +58,7 @@ impl Item {
         if !matches!(self.kind.as_str(), "product" | "service") {
             return Err("Tipo inválido.".into());
         }
-        self.sku = text(&self.sku, 100, "ID", true)?;
+        self.sku = self.id.clone();
         self.colors = text(&self.colors, 500, "Cores", false)?;
         self.variants = text(&self.variants, 4000, "Tipos e atributos", false)?;
         if self.price.is_some_and(|v| v < 0) || self.stock.is_some_and(|v| v < 0) {
@@ -107,7 +101,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn products_and_services_require_id_but_not_images() {
+    fn products_and_services_get_their_id_on_the_server_and_do_not_require_images() {
         for kind in ["product", "service"] {
             let item = Item {
                 name: "Item sem foto".into(),
@@ -123,7 +117,7 @@ mod tests {
                 ..item.clone()
             }
             .validate()
-            .is_err());
+            .is_ok());
             assert!(Item {
                 name: String::new(),
                 ..item.clone()
@@ -162,7 +156,7 @@ mod tests {
 mod compatibility_tests {
     use super::*;
     #[test]
-    fn existing_items_keep_codes_and_empty_legacy_codes_use_the_item_identifier() {
+    fn display_always_uses_the_server_identifier_even_with_legacy_or_forged_codes() {
         let item = Item {
             id: "a".repeat(32),
             ..Item::new()
@@ -176,7 +170,7 @@ mod compatibility_tests {
             }
             .with_display_id()
             .display_id(),
-            "CODE-1"
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         );
     }
 }

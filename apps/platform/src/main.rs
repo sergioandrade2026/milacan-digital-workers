@@ -91,5 +91,22 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1)
     });
+    #[cfg(feature = "server")]
+    if let Err(error) = std::thread::Builder::new()
+        .name("portfolio-image-optimizer".into())
+        .spawn(|| {
+            let result = numamatsu_portfolio::infrastructure::database::Repository::configured()
+                .and_then(|repo| repo.optimize_existing_images());
+            match result {
+                Ok((optimized, failures)) if optimized > 0 || failures > 0 => {
+                    eprintln!("Portfolio media optimization: {optimized} converted; {failures} pending retry.");
+                }
+                Ok(_) => {}
+                Err(_) => eprintln!("Portfolio media optimization deferred until next startup/read."),
+            }
+        })
+    {
+        eprintln!("Portfolio media optimizer unavailable: {error}");
+    }
     dioxus::launch(application::App);
 }

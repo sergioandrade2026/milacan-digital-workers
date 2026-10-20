@@ -113,7 +113,7 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Subcategoria | Escolha uma subdivisão, se necessário. |
 | Descrição | Explique o produto ou serviço. Obrigatória. |
 | Imagens | Adicione fotos, se desejar. Opcional. |
-| ID | Código que identifica o produto ou serviço. Obrigatório; não repita o de outro item da conta. |
+| ID automático | Identificador único criado pela plataforma ao salvar. Não pode ser alterado. |
 | Cores | Informe as cores disponíveis, se necessário. |
 | Preço (R$) | Informe o preço ou deixe vazio para não informar. |
 | Unidades em estoque | Quantidade disponível. Aparece para produtos e é opcional. |
@@ -121,11 +121,11 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Item ativo | Mantenha marcado para que o item possa aparecer no site. |
 | Exibir no site público | Marque para publicar o item. Ele também precisa estar ativo. |
 
-Somente **ID**, **Nome**, **Tipo**, **Descrição** e **Categoria** são obrigatórios. Códigos cadastrados anteriormente como SKU são preservados. Itens antigos sem código usam seu identificador existente como ID inicial, que pode ser alterado na edição. É possível salvar e publicar um produto ou serviço sem foto.
+Somente **Nome**, **Tipo**, **Descrição** e **Categoria** precisam ser preenchidos. O ID é gerado automaticamente ao salvar e aparece na edição e na mensagem de WhatsApp. É possível salvar e publicar um produto ou serviço sem foto.
 
 ### Imagens
 
-Use arquivos **PNG, JPEG ou WebP**, com até **5 MB** e **4096 × 4096 pixels** por imagem. Durante o envio, as fotos aparecem no próprio formulário, sem fechar a janela. Aguarde o envio terminar antes de salvar. Use **Remover imagem** para retirar uma foto do item.
+Use arquivos **PNG, JPEG ou WebP**, com até **5 MB** e **4096 × 4096 pixels** por imagem. A plataforma reduz o tamanho das imagens automaticamente e preserva suas proporções e transparência. Durante o envio, as fotos aparecem no próprio formulário, sem fechar a janela. Aguarde o envio terminar antes de salvar. Use **Remover imagem** para retirar uma foto do item.
 
 ### Editar ou excluir
 

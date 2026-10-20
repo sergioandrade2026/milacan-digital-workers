@@ -191,7 +191,7 @@ mod tests {
         let public = settings.public_item(item.clone()).unwrap();
         assert_eq!(public.price, None);
         assert_eq!(public.stock, None);
-        assert_eq!(public.sku, "PRIVATE-SKU");
+        assert_eq!(public.sku, public.id);
         assert!(settings
             .public_item(Item {
                 active: false,
@@ -235,7 +235,7 @@ mod tests {
                 public.stock,
                 if settings.hide_stock { None } else { Some(7) }
             );
-            assert_eq!(public.sku, "SKU1");
+            assert_eq!(public.sku, public.id);
         }
     }
 }

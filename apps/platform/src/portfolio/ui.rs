@@ -302,13 +302,13 @@ fn ItemForm(
                         legend { "Dados principais" }
                         div { class: "form-grid",
                             label {
-                                "ID *"
+                                "ID automático"
                                 input {
-                                    required: true,
-                                    maxlength: 100,
-                                    value: item().sku,
-                                    oninput: move |e| item.write().sku = e.value(),
+                                    readonly: true,
+                                    value: if item().id.is_empty() { "Gerado automaticamente ao salvar".to_owned() } else { item().id },
+                                    class: "font-mono text-xs",
                                 }
+                                small { "Identificador único gerado pela plataforma. Não pode ser alterado." }
                             }
                             label {
                                 "Nome *"

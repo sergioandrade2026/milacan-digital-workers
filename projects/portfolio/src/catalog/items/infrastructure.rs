@@ -30,7 +30,7 @@ impl Repository {
         let data: String = self
             .connection
             .query_row(
-                "SELECT data FROM items WHERE account=$1 AND id=$2",
+                "SELECT data FROM items WHERE account=$1 AND id=COALESCE((SELECT item_id FROM portfolio_item_aliases WHERE account=$1 AND old_id=$2),$2)",
                 params![account, id],
                 |r| r.get(0),
             )
@@ -45,15 +45,10 @@ impl Repository {
     pub fn account_by_item_uuid(&self, uuid: &str) -> Result<(String, String), String> {
         let id = normalize_uuid(uuid)?;
         use numamatsu_storage::OptionalExtension;
-        let account: Option<String> = self
-            .connection
-            .query_row("SELECT account FROM items WHERE id=$1", params![id], |r| {
-                r.get(0)
-            })
-            .optional()
-            .map_err(error)?;
-        Ok((account.ok_or("Item indisponível.")?, id))
+        let resolved:Option<(String,String)>=self.connection.query_row("SELECT account,id FROM items WHERE id=$1 UNION ALL SELECT account,item_id FROM portfolio_item_aliases WHERE old_id=$1 LIMIT 1",params![id],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)?;
+        resolved.ok_or_else(|| "Item indisponível.".into())
     }
+
     pub fn count(&self, account: &str) -> Result<i64, String> {
         valid_id(account)?;
         self.connection
@@ -66,11 +61,13 @@ impl Repository {
     }
     pub fn save_item(&mut self, account: &str, item: Item, limit: i64) -> Result<String, String> {
         valid_id(account)?;
-        let mut item = item.validate()?;
+        let mut item = item;
         let new = item.id.is_empty();
         if new {
             item.id = id();
         }
+        item.sku = item.id.clone();
+        let item = item.validate()?;
         let tx = self.connection.transaction().map_err(error)?;
         if new {
             let n: i64 = tx
@@ -101,12 +98,6 @@ impl Repository {
             let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM categories WHERE account=$1 AND id=$2 AND parent=$3)",params![account,sub,item.category_id],|r|r.get(0)).map_err(error)?;
             if !valid {
                 return Err("Subcategoria não pertence à categoria selecionada.".into());
-            }
-        }
-        if !item.sku.is_empty() {
-            let duplicate:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM items WHERE account=$1 AND id<>$2 AND COALESCE(NULLIF(btrim(data::jsonb->>'sku'),''),id)=$3)",params![account,item.id,item.sku],|r|r.get(0)).map_err(error)?;
-            if duplicate {
-                return Err("ID já utilizado nesta conta.".into());
             }
         }
         for image in &item.images {
@@ -153,13 +144,17 @@ impl Repository {
         .map_err(error)?;
         tx.commit().map_err(error)?;
         for photo in photos {
-            let path = self
-                .root
-                .join("images")
-                .join(account)
-                .join(format!("{}.png", photo));
-            if let Err(e) = std::fs::remove_file(path) {
-                eprintln!("Portfolio media cleanup: {e}");
+            for suffix in ["png", "webp", "preview.webp"] {
+                let path = self
+                    .root
+                    .join("images")
+                    .join(account)
+                    .join(format!("{photo}.{suffix}"));
+                if let Err(e) = std::fs::remove_file(path) {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        eprintln!("Portfolio media cleanup: {e}");
+                    }
+                }
             }
         }
         Ok(())
