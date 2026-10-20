@@ -309,7 +309,27 @@ fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
         modules: vec!["portfolio".into()],
     };
     plans::save(&mut db, &ad, draft).unwrap();
-    assert_eq!(crate::subscriptions::get(&db, id).unwrap(), previous);
+    let current = crate::subscriptions::get(&db, id).unwrap();
+    assert_eq!(current.plan.max_members, 2);
+    assert_eq!(current.plan.max_items, 200);
+    assert!(current.plan.version > previous.plan.version);
+    // An account saved by an older release must also resolve current conditions on read.
+    db.connection
+        .execute(
+            "UPDATE core_subscriptions SET plan_version=$1 WHERE account_id=$2",
+            params![previous.plan.version, id],
+        )
+        .unwrap();
+    assert_eq!(crate::subscriptions::get(&db, id).unwrap(), current);
+    modules::toggle(&mut db, &a, "portfolio", true).unwrap();
+    let mut checked_limit = false;
+    crate::module_registry::catalog_mutation(&mut db, &a, |_, limit| {
+        assert_eq!(limit, 200);
+        checked_limit = true;
+        Ok(((), 0))
+    })
+    .unwrap();
+    assert!(checked_limit);
     assert_eq!(
         plans::list(&db)
             .unwrap()
@@ -849,7 +869,34 @@ fn invitations_can_be_declined_cancelled_expired_and_rechecked_against_capacity(
     assert!(team::respond(&mut db, &person, &invite, true).is_err());
     let invite =
         team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
-    crate::subscriptions::admin_assign(&mut db, &ad, account, "basic").unwrap();
+    plans::save(
+        &mut db,
+        &ad,
+        PlanDraft {
+            key: "pro".into(),
+            name: "Pro".into(),
+            enabled: true,
+            max_members: 1,
+            max_items: 50,
+            max_domains: 0,
+            modules: vec!["portfolio".into()],
+        },
+    )
+    .unwrap();
+    db.connection
+        .execute(
+            "UPDATE core_subscriptions SET plan_version=1 WHERE account_id=$1",
+            params![account],
+        )
+        .unwrap();
+    assert_eq!(
+        crate::subscriptions::get(&db, account)
+            .unwrap()
+            .plan
+            .max_members,
+        1
+    );
+
     assert!(team::respond(&mut db, &person, &invite, true)
         .unwrap_err()
         .contains("Limite máximo"));

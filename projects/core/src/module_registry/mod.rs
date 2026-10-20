@@ -40,7 +40,7 @@ pub fn catalog_mutation<T>(
     if !active {
         return Err("Conta indisponível.".into());
     }
-    let limit:u32=tx.query_row("SELECT v.max_items FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key AND v.version=s.plan_version WHERE s.account_id=$1", numamatsu_storage::params![account],|r|r.get(0)).map_err(error)?;
+    let limit:u32=tx.query_row("SELECT v.max_items FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key AND v.version=(SELECT max(current.version) FROM core_plan_versions current WHERE current.plan_key=s.plan_key) WHERE s.account_id=$1", numamatsu_storage::params![account],|r|r.get(0)).map_err(error)?;
     let (result, count) = operation(account, limit)?;
     if count < 0 || count > i64::from(limit) {
         return Err("Uso atual excede o plano.".into());

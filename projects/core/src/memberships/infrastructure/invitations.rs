@@ -27,7 +27,7 @@ fn permissions_valid(s: &Session, permissions: &[Permission]) -> Result<(), Stri
     Ok(())
 }
 fn capacity(db: &Connection, id: &str) -> Result<(), String> {
-    let limit:u32=db.query_row("SELECT v.max_members FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key AND v.version=s.plan_version WHERE s.account_id=$1",params![id],|r|r.get(0)).map_err(error)?;
+    let limit:u32=db.query_row("SELECT v.max_members FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key AND v.version=(SELECT max(current.version) FROM core_plan_versions current WHERE current.plan_key=s.plan_key) WHERE s.account_id=$1",params![id],|r|r.get(0)).map_err(error)?;
     let count: u32 = db
         .query_row(
             "SELECT count(*) FROM core_members WHERE account_id=$1",

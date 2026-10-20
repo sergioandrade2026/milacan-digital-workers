@@ -288,7 +288,7 @@ Use **Criar plano** para adicionar uma oferta ou **Editar plano** para ajustar u
 | Disponível para novas assinaturas | Define se o plano pode ser escolhido para novas assinaturas. |
 | Salvar versão | Grava as condições do plano. |
 
-Alterar os limites de um plano não muda automaticamente os limites das assinaturas anteriores. Para aplicar as novas condições a uma conta, atribua o plano novamente em **Clientes**. Alterações nos módulos incluídos têm efeito imediato. O plano Basic deve permanecer disponível.
+As alterações de limites e módulos valem também para quem já usa o plano. Ao abrir os cards, a assinatura vigente mostra as condições atuais. Dados existentes não são excluídos quando um limite diminui; ajuste o uso antes de adicionar mais recursos. O plano Basic deve permanecer disponível.
 
 ### Módulos
 

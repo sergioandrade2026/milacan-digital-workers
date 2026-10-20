@@ -7,9 +7,16 @@ use crate::{
 use numamatsu_contracts::access::Permission;
 use numamatsu_storage::params;
 pub fn get(db: &Database, account: &str) -> Result<Subscription, String> {
-    let (key,version,demo,updated_at):(String,i64,bool,i64)=db.connection.query_row("SELECT plan_key,plan_version,demo,updated_at FROM core_subscriptions WHERE account_id=$1", numamatsu_storage::params![account],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(error)?;
+    let (key, demo, updated_at): (String, bool, i64) = db
+        .connection
+        .query_row(
+            "SELECT plan_key,demo,updated_at FROM core_subscriptions WHERE account_id=$1",
+            numamatsu_storage::params![account],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .map_err(error)?;
     Ok(Subscription {
-        plan: infrastructure::get(&db.connection, &key, Some(version))?,
+        plan: infrastructure::get(&db.connection, &key, None)?,
         demo,
         updated_at,
     })

@@ -53,7 +53,12 @@ pub fn save(db: &mut Database, s: &Session, draft: PlanDraft) -> Result<(), Stri
         params![d.key, version, d.max_members, d.max_items, d.max_domains],
     )
     .map_err(error)?;
-    // Entitlements are current platform policy; historical versions retain their limits.
+    // All subscriptions follow the current plan policy; versions retain change history.
+    tx.execute(
+        "UPDATE core_subscriptions SET plan_version=$2 WHERE plan_key=$1",
+        params![d.key, version],
+    )
+    .map_err(error)?;
     tx.execute(
         "DELETE FROM core_plan_modules WHERE plan_key=$1",
         numamatsu_storage::params![&d.key],
