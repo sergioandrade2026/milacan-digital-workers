@@ -90,12 +90,14 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
                 .await
                 .is_err());
             assert!(crate::identity::api::complete_initial_admin(
+                "admin".into(),
                 "StrongSecure123!".into(),
                 "invalid".into()
             )
             .await
             .is_err());
             assert!(crate::identity::api::complete_initial_admin(
+                "admin".into(),
                 "admin".into(),
                 setup_csrf.clone()
             )
@@ -106,6 +108,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     context("", &setup_csrf)
         .scope(async {
             assert!(crate::identity::api::complete_initial_admin(
+                "admin".into(),
                 "StrongSecure123!".into(),
                 setup_csrf.clone()
             )
@@ -113,9 +116,23 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
             .is_err());
         })
         .await;
+    context(&initial, &setup_csrf)
+        .scope(async {
+            let error = crate::identity::api::complete_initial_admin(
+                "WrongCurrent1!".into(),
+                "StrongSecure123!".into(),
+                setup_csrf.clone(),
+            )
+            .await
+            .err()
+            .unwrap();
+            assert!(error.to_string().contains("Senha atual inválida"));
+        })
+        .await;
     let initialized = context(&initial, &setup_csrf)
         .scope(async {
             crate::identity::api::complete_initial_admin(
+                "admin".into(),
                 "StrongSecure123!".into(),
                 setup_csrf.clone(),
             )
@@ -152,6 +169,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
                 .await
                 .is_ok());
             assert!(crate::identity::api::complete_initial_admin(
+                "admin".into(),
                 "AnotherSecure1!".into(),
                 setup_csrf.clone()
             )

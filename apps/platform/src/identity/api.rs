@@ -3,17 +3,45 @@ use numamatsu_core::identity::domain::{Registration, Session};
 type CookieResponse = (
     dioxus::fullstack::SetHeader<dioxus::fullstack::SetCookie>,
     dioxus::fullstack::SetHeader<dioxus::fullstack::SetCookie>,
-    dioxus::fullstack::Json<()>,
+    CookieBody,
 );
+/// Cookie responses must decode server errors before attempting the success body.
+/// Dioxus 0.7 Json<()> otherwise tries to parse the error object as unit.
+pub struct CookieBody;
+impl dioxus::fullstack::FromResponse for CookieBody {
+    async fn from_response(res: dioxus::fullstack::ClientResponse) -> Result<Self, ServerFnError> {
+        use dioxus::fullstack::{FromResponse, Json};
+        if !res.status().is_success() {
+            #[derive(serde::Deserialize)]
+            struct ErrorMessage {
+                message: String,
+            }
+            let error = res.json::<ErrorMessage>().await?;
+            return Err(ServerFnError::new(error.message));
+        }
+        let _ = <Json<()> as FromResponse>::from_response(res).await?;
+        Ok(Self)
+    }
+}
+#[cfg(feature = "server")]
+impl dioxus::fullstack::response::IntoResponse for CookieBody {
+    fn into_response(self) -> dioxus::fullstack::response::Response {
+        dioxus::fullstack::Json(()).into_response()
+    }
+}
 #[cfg(feature = "server")]
 fn cookie_response(session: &str, csrf: &str, age: u32) -> Result<CookieResponse, ServerFnError> {
-    use dioxus::fullstack::{Json, SetCookie, SetHeader};
+    use dioxus::fullstack::{SetCookie, SetHeader};
     let header = |kind, value| {
         let value = crate::transport::security::cookie_header(kind, value, age)?;
         SetHeader::<SetCookie>::new(value.to_str().map_err(ServerFnError::new)?.to_owned())
             .map_err(ServerFnError::new)
     };
-    Ok((header("session", session)?, header("csrf", csrf)?, Json(())))
+    Ok((
+        header("session", session)?,
+        header("csrf", csrf)?,
+        CookieBody,
+    ))
 }
 #[server]
 pub async fn account_types(
@@ -211,6 +239,7 @@ pub async fn update_identity(
 
 #[server]
 pub async fn complete_initial_admin(
+    current_password: String,
     password: String,
     csrf: String,
 ) -> Result<CookieResponse, ServerFnError> {
@@ -229,7 +258,7 @@ pub async fn complete_initial_admin(
         &s,
         &s.user.name,
         &s.user.email,
-        "admin",
+        &current_password,
         &password,
         &previous,
     )

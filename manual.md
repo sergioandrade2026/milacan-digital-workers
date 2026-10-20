@@ -243,7 +243,7 @@ Esta área é exclusiva dos administradores da plataforma. Em **Usuários**, as 
 
 ### Primeiro acesso
 
-Entre com o acesso fornecido pelo responsável. Se aparecer **Defina sua senha de administrador**, preencha a nova senha e sua confirmação e clique em **Salvar senha e acessar painel**. Depois, use essa senha nos próximos acessos.
+Entre com o acesso fornecido pelo responsável. Se aparecer **Defina sua senha de administrador**, informe em **Senha atual** a senha que acabou de usar para entrar. Depois preencha a nova senha e sua confirmação e clique em **Salvar senha e acessar painel**. Depois, use essa senha nos próximos acessos.
 
 ### Clientes
 

@@ -500,6 +500,7 @@ pub fn InitialAdmin() -> Element {
             nav.replace(route);
         }
     });
+    let mut current_password = use_signal(String::new);
     let mut password = use_signal(String::new);
     let mut confirmation = use_signal(String::new);
     let mut error = use_signal(String::new);
@@ -510,7 +511,7 @@ pub fn InitialAdmin() -> Element {
     rsx! {
         Frame {
             title: "Defina sua senha de administrador",
-            description: "Substitua a senha inicial para liberar o painel. Use de 8 a 16 caracteres, com maiúscula, número e símbolo.",
+            description: "Informe a senha usada para entrar e escolha uma nova senha para liberar o painel. Use de 8 a 16 caracteres, com maiúscula, número e símbolo.",
             form {
                 onsubmit: move |e| {
                     e.prevent_default();
@@ -523,8 +524,9 @@ pub fn InitialAdmin() -> Element {
                         busy.set(true);
                         let result = async {
                             let csrf = super::api::csrf().await?;
-                            super::api::complete_initial_admin(password(), csrf).await
+                            super::api::complete_initial_admin(current_password(), password(), csrf).await
                         }.await;
+                        current_password.set(String::new());
                         password.set(String::new());
                         confirmation.set(String::new());
                         match result {
@@ -536,6 +538,17 @@ pub fn InitialAdmin() -> Element {
                         busy.set(false);
                     }
                 },
+                label {
+                    "Senha atual"
+                    input {
+                        r#type: "password",
+                        autocomplete: "current-password",
+                        required: true,
+                        maxlength: 1024,
+                        value: current_password(),
+                        oninput: move |e| current_password.set(e.value()),
+                    }
+                }
                 label {
                     "Nova senha"
                     input {

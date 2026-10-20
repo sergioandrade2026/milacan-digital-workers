@@ -662,25 +662,37 @@ fn initial_admin_requires_a_strong_password_and_is_never_reset_on_restart() {
     assert!(crate::administration::application::users(&db, &s, "", 0).is_err());
     bootstrap_initial_admin(&mut db).unwrap();
     assert!(identity::session(&db, &token).is_ok());
+    // A recovery reset may leave a temporary password while still requiring setup.
+    use crate::identity::ports::Secrets;
+    let temporary = "Temporary123!";
+    let hash = crate::identity::infrastructure::secrets::ArgonSecrets
+        .hash(temporary)
+        .unwrap();
+    db.connection
+        .execute(
+            "UPDATE core_users SET password_hash=$1 WHERE id=$2",
+            params![hash, s.user.id],
+        )
+        .unwrap();
     for weak in ["", "admin"] {
         assert!(update_identity(
             &mut db,
             &s,
             &s.user.name,
             &s.user.email,
-            "admin",
+            temporary,
             weak,
             &token
         )
         .is_err());
     }
-    let other = identity::login(&mut db, "admin", "admin").unwrap();
+    let other = identity::login(&mut db, "admin", temporary).unwrap();
     let next = update_identity(
         &mut db,
         &s,
         &s.user.name,
         &s.user.email,
-        "admin",
+        temporary,
         PASSWORD,
         &token,
     )
