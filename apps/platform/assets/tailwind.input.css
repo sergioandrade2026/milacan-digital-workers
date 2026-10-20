@@ -8,6 +8,14 @@
 }
 
 @layer components {
+  /* Shared elevation for actions across dashboards, dialogs and public pages. */
+  .button.button, .icon-button.icon-button, .site-action.site-action, .site-action-secondary.site-action-secondary {
+    @apply shadow-md shadow-slate-900/12 transition-[background-color,border-color,color,box-shadow,translate] duration-150 motion-reduce:transition-none not-disabled:hover:shadow-lg not-disabled:hover:shadow-slate-900/18 motion-safe:not-disabled:hover:-translate-y-0.5 motion-safe:not-disabled:active:translate-y-px not-disabled:active:shadow-sm disabled:translate-y-0 disabled:shadow-none;
+  }
+  .button.button, .icon-button.icon-button { @apply border-slate-400; }
+  .button.primary { @apply border-indigo-700; }
+  .button.secondary { @apply border-slate-400 text-slate-800; }
+  .button.danger { @apply border-rose-300; }
   .dashboard-nav-link {
     @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap text-slate-400 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 lg:gap-3;
   }
@@ -37,10 +45,10 @@
   }
   .workspace .checkbox-label { @apply min-h-11 gap-2.5 text-sm font-normal text-slate-600; }
   .workspace .checkbox-label input { @apply size-4.5 min-h-0 shrink-0 rounded border-slate-300 accent-brand; }
-  .workspace .button { @apply min-h-11 rounded-xl px-4 py-2.5 text-sm leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-40; }
-  .workspace .button.primary { @apply border-brand bg-brand bg-none text-white shadow-sm hover:border-indigo-800 hover:bg-indigo-800; }
-  .workspace .button.secondary { @apply border-slate-200 bg-white text-slate-600 shadow-xs hover:bg-slate-50 hover:text-slate-900; }
-  .workspace .button.danger { @apply border-rose-200 bg-rose-50 text-rose-700 shadow-none hover:bg-rose-100; }
+  .workspace .button { @apply min-h-11 rounded-xl px-4 py-2.5 text-sm leading-5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-40; }
+  .workspace .button.primary { @apply border-brand bg-brand bg-none text-white hover:border-indigo-800 hover:bg-indigo-800; }
+  .workspace .button.secondary { @apply border-slate-400 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900; }
+  .workspace .button.danger { @apply border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100; }
   .workspace form > .button.primary:not(.full) { @apply w-full sm:w-auto; }
   .workspace .actions { @apply gap-3; }
   .workspace .inline-form { @apply grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:flex xl:flex-wrap; }
@@ -60,7 +68,7 @@
   .workspace .module-copy p { @apply mt-1 mb-3 text-sm leading-6; }
   .workspace .module-row > .switch { @apply col-start-3 row-start-1; }
   .workspace .module-row > .icon-button, .workspace .module-removal { @apply col-start-2 row-start-2 sm:col-start-4 sm:row-start-1; }
-  .workspace .icon-button { @apply inline-flex size-11 items-center justify-center rounded-xl border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50; }
+  .workspace .icon-button { @apply inline-flex size-11 items-center justify-center rounded-xl border border-slate-400 bg-white text-slate-600 hover:bg-slate-50; }
   .workspace .modal-backdrop { @apply z-50 bg-navy/60 p-3 backdrop-blur-sm sm:p-6; }
   .workspace .modal { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6; }
   .workspace .notice { @apply rounded-xl border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800; }
@@ -89,7 +97,7 @@
   .site-filter { @apply inline-flex min-h-11 items-center justify-center rounded-full border border-black/15 bg-transparent px-4 py-2 text-sm font-medium text-portfolio-ink/70 transition-colors hover:border-portfolio-accent hover:text-portfolio-accent; }
   .site-filter-active { @apply border-portfolio-accent bg-portfolio-accent text-white hover:text-white; }
   .site-action { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-portfolio-accent bg-portfolio-accent px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-portfolio-accent; }
-  .site-action-secondary { @apply inline-flex min-h-11 items-center justify-center rounded-xl border border-black/15 bg-white px-5 py-3 text-sm font-medium text-portfolio-ink transition-colors hover:border-portfolio-accent hover:text-portfolio-accent; }
+  .site-action-secondary { @apply inline-flex min-h-11 items-center justify-center rounded-xl border border-black/30 bg-white px-5 py-3 text-sm font-medium text-portfolio-ink transition-colors hover:border-portfolio-accent hover:text-portfolio-accent; }
   .site-thumbnail { @apply size-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white p-1 transition-colors; }
   .theme-minimal .site-title { @apply font-serif font-normal; }
   .theme-minimal .site-hero { @apply border-b border-black/10 bg-white bg-none text-portfolio-ink; }
