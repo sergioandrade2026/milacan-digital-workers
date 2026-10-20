@@ -63,6 +63,11 @@ impl Repository {
             params![account, serde_json::to_string(&settings).map_err(error)?],
         )
         .map_err(error)?;
+        tx.execute(
+            "DELETE FROM portfolio_template_selection WHERE account=$1",
+            params![account],
+        )
+        .map_err(error)?;
         tx.commit().map_err(error)
     }
     pub fn account_by_slug(&self, slug: &str) -> Result<String, String> {

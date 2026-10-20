@@ -29,6 +29,7 @@ pub fn Admin() -> Element {
                     Route::AdminPlans {},
                 ),
                 ("Módulos", "Disponibilidade global das aplicações.", Route::AdminModules {}),
+                ("Templates", "Páginas HTML e campos para personalizar os portfólios.", Route::AdminTemplates {}),
             ]
             {
                 Link { to, class: "card navigation-card",

@@ -60,7 +60,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), String> {
             |r| r.get(0),
         )
         .map_err(error)?;
-    if latest > 3 {
+    if latest > 4 {
         return Err("Banco do Portfólio mais recente que esta aplicação.".into());
     }
     use numamatsu_storage::OptionalExtension;
@@ -68,6 +68,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), String> {
         (1_i64, include_str!("migrations/postgres/001.sql")),
         (2_i64, include_str!("migrations/postgres/002.sql")),
         (3_i64, include_str!("migrations/postgres/003.sql")),
+        (4_i64, include_str!("migrations/postgres/004.sql")),
     ] {
         let checksum = numamatsu_storage::checksum(sql);
         let stored: Option<String> = tx

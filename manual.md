@@ -177,6 +177,20 @@ Você pode experimentar qualquer paleta sem alterar seu site. Clique em **Aplica
 
 Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
 
+### Templates criados pela equipe
+
+Os modelos liberados pela Numamatsu aparecem em **Templates da plataforma**, com uma prévia de cada um.
+
+1. Clique em **Personalizar template**.
+2. Preencha os campos exibidos. Os campos marcados com asterisco são obrigatórios.
+3. Nome, Sobre, Contato e catálogo podem ser preenchidos automaticamente com os dados que você já cadastrou.
+4. Clique em **Salvar e aplicar template**.
+5. Use **Ver prévia com dados salvos** ou **Abrir Portfólio** para conferir o resultado.
+
+Cada modelo pode ter várias páginas. Os links do modelo abrem as páginas do seu próprio Portfólio. Um campo pode aparecer em mais de uma página; você só precisa preenchê-lo uma vez.
+
+Se o modelo for retirado da plataforma, o site volta ao modelo Executivo ou Minimalista que você usava antes. Você também pode voltar a esses modelos pela galeria de estilos.
+
 ### Conferir e compartilhar o site
 
 Depois de salvar, clique em **Abrir Portfólio**. Confira as informações e copie o endereço do navegador para compartilhar.
@@ -216,6 +230,8 @@ A inclusão depende do limite de integrantes do plano.
 Só é possível conceder acessos que você tem autorização para administrar. O único proprietário da conta não pode ser removido por essa opção. Após uma alteração, o integrante pode precisar entrar novamente.
 
 ## 10. Administração — uso dos funcionários autorizados
+
+O menu administrativo contém **Dashboard**, **Clientes**, **Planos**, **Módulos** e **Templates**.
 
 Esta área é exclusiva dos administradores da plataforma. O menu apresenta **Dashboard**, **Clientes**, **Planos** e **Módulos**. Dentro de Clientes, há também **Usuários** e **Tipos de conta**.
 
@@ -280,6 +296,44 @@ Controle quais ferramentas a plataforma libera para os clientes, incluindo **Por
 - **Remover:** solicita confirmação para retirar o módulo de todos os planos e desativá-lo nas contas. Os cadastros existentes são preservados.
 
 Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu WhatsApp pela Meta.
+
+### Templates
+
+Acesse **Administração → Templates** para gerenciar os modelos disponíveis aos clientes.
+
+- **Criar template:** inicia um novo modelo, ainda indisponível para os clientes.
+- **Editar:** permite alterar nome, descrição, campos e páginas.
+- **Disponibilizar / Indisponibilizar:** controla se o modelo pode ser escolhido e usado pelos clientes. É preciso ter uma página inicial para disponibilizar.
+- **Excluir:** pede confirmação e remove o modelo, suas páginas e seus campos. Os portfólios que o utilizavam voltam ao modelo padrão.
+
+**Adicionar páginas**
+
+1. No template, clique em **Adicionar página**.
+2. Preencha o nome. Deixe o slug vazio para a página inicial ou informe um nome curto, como `equipe`, para outra página.
+3. Envie o arquivo HTML ou cole seu conteúdo em **Conteúdo HTML**.
+4. Clique em **Salvar página**. Repita para cada página do modelo.
+5. Confira **IDs encontrados** e os avisos. Use **Pré-visualizar** para ver a página.
+
+Você pode criar quantas páginas o modelo precisar. Cada página precisa ter seu próprio slug. A página inicial de um template disponível não pode ser excluída; indisponibilize o template primeiro.
+
+**Cadastrar campos**
+
+Em **Identidade e campos**, clique em **Adicionar campo** ou em um dos IDs encontrados na página. Informe:
+
+| Opção | Como usar |
+| --- | --- |
+| Nome para o cliente | Nome que aparecerá no formulário de personalização. |
+| ID no HTML | O mesmo ID do elemento que receberá o conteúdo. |
+| Tipo | Texto curto, texto longo, endereço de imagem ou endereço de link. |
+| Preenchimento | Escolha se o cliente preencherá ou se o valor virá dos dados do Portfólio. |
+| Valor inicial | Conteúdo sugerido quando o cliente ainda não preencheu. Opcional. |
+| Preenchimento obrigatório | Exige que o cliente preencha esse campo antes de aplicar. |
+
+As origens **Catálogo de produtos e serviços** e **Menu de páginas** mostram o catálogo publicado e os links entre as páginas, respectivamente. Para essas opções, use um elemento de área no HTML, como uma seção ou divisão.
+
+Clique em **Salvar template e campos**. Um mesmo campo pode aparecer em várias páginas. Se o ID não existir em uma página, ela continua funcionando e o campo é ignorado nela.
+
+A equipe que prepara o HTML deve usar IDs únicos em cada página e classes Tailwind para o visual. Links como `sobre.html` ou `/sobre` são ajustados para o endereço de cada cliente. Imagens devem usar endereços HTTPS. Arquivos HTML devem estar em UTF-8 e ter até 1 MB cada. Scripts enviados dentro do HTML não são importados.
 
 ### WhatsApp oficial e n8n
 

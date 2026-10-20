@@ -1,0 +1,42 @@
+# Preparação de templates
+
+No painel do administrador, abra **Templates → Criar template**. Não é necessário ZIP, Rust, RSX ou recompilar a aplicação. Envie cada HTML em **Adicionar página**. A importação transforma o documento em uma árvore de elementos Dioxus.
+
+## Exemplo pronto
+
+Os arquivos de `exemplo/` podem ser importados individualmente:
+
+| Arquivo | Nome | Slug |
+| --- | --- | --- |
+| `index.html` | Início | vazio |
+| `sobre.html` | Sobre | `sobre` |
+| `contato.html` | Contato | `contato` |
+
+Depois, cadastre os campos (clique nos **IDs encontrados** para começar):
+
+| ID | Tipo | Preenchimento |
+| --- | --- | --- |
+| `titulo` | Texto curto | Nome do Portfólio |
+| `chamada` | Texto longo | Preenchido pelo cliente |
+| `sobre` | Texto longo | Sobre do Portfólio |
+| `contato` | Texto longo | Contato do Portfólio |
+| `whatsapp` | Endereço de link | Número do WhatsApp |
+| `catalogo` | Texto curto | Catálogo de produtos e serviços |
+| `menu` | Texto curto | Menu de páginas |
+| `marca-rodape` | Texto curto | Nome do Portfólio |
+
+Salve os campos, confira a prévia e clique em **Disponibilizar**. Os clientes poderão escolher o template e preencher `chamada` com seus próprios dados. O link de WhatsApp usa o número salvo no Portfólio e a mensagem genérica de contato.
+
+## Convenções
+
+- HTML em UTF-8, até 1 MB por arquivo. Sem quantidade fixa máxima de páginas.
+- Uma página inicial por template, com slug vazio. Os demais slugs usam letras minúsculas, números e hífens. `produtos` e `servicos` são reservados ao catálogo.
+- IDs únicos por página. O mesmo ID pode ser reutilizado em outras páginas para receber o mesmo valor. IDs inexistentes são ignorados e sinalizados no editor.
+- Classes Tailwind 4 são processadas pelo runtime local da plataforma; não inclua CDN ou scripts Tailwind. Prefixos responsivos, estados e valores arbitrários são suportados.
+- Links relativos como `sobre.html`, `./sobre.html#equipe` ou `/sobre` são convertidos para `/p/<endereço-do-cliente>/sobre`. O nome do arquivo enviado e o slug identificam o destino. Fragmentos `#id`, HTTPS, e-mail e telefone também são aceitos. Links internos sem destino válido ficam como `#`.
+- Imagens usam URLs HTTPS ou caminhos absolutos internos. A importação não inclui arquivos de imagens, fontes ou pacotes ZIP.
+- Para textos, prefira IDs em `h1`, `p` ou `span`, sem envolver outros campos dentro deles.
+- Texto é aplicado no conteúdo do elemento, imagem no `src` de `img` e link no `href` de `a`. Conteúdo preenchido pelo cliente é tratado como texto; não admite HTML executável.
+- Use um contêiner como `section`, `div` ou `nav` para campos de catálogo e menu. Seus filhos serão substituídos pelo componente correspondente.
+- Scripts, handlers como `onclick`, iframes, embeds e URLs executáveis são removidos. CSS inline e blocos `style` simples são aceitos; imports, expressões e URLs dentro do CSS não são importados. Avisos aparecem na página salva.
+- É possível editar o HTML e os campos depois. Essas alterações se aplicam aos clientes que usam o template. Indisponibilizar pausa o uso e retorna ao estilo nativo; reativar restaura as escolhas e valores. Excluir remove também os valores personalizados desse template, com confirmação no painel.

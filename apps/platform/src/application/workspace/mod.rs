@@ -70,6 +70,7 @@ fn AuthorizedShell(session: Session) -> Element {
             | Route::AdminTypes {}
             | Route::AdminAttendant {}
             | Route::AdminModules {}
+            | Route::AdminTemplates {}
     );
     use_effect(move || {
         if must_change_password {
@@ -119,6 +120,12 @@ fn AuthorizedShell(session: Session) -> Element {
                 "Módulos",
                 "modules",
                 matches!(route, Route::AdminModules {} | Route::AdminAttendant {}),
+            ),
+            (
+                Route::AdminTemplates {},
+                "Templates",
+                "modules",
+                matches!(route, Route::AdminTemplates {}),
             ),
         ]
     } else {
@@ -174,6 +181,7 @@ fn AuthorizedShell(session: Session) -> Element {
         }
     }
     let section = match route {
+        Route::AdminTemplates {} => "Templates",
         Route::Attendant {} => "Atendente Comercial",
         Route::AdminPlans {} | Route::Plans {} => "Planos",
         Route::AdminAttendant {} | Route::AdminModules {} | Route::Modules {} => "Módulos",

@@ -7,6 +7,7 @@ mod memberships;
 mod modules;
 mod plans;
 mod portfolio;
+mod template_studio;
 mod transport;
 fn main() {
     #[cfg(feature = "server")]

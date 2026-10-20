@@ -227,6 +227,23 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
                     .await
                     .is_ok()
             );
+            assert!(crate::template_studio::api::admin_templates()
+                .await
+                .is_err());
+            assert!(crate::template_studio::api::save_design(
+                numamatsu_portfolio::templates::domain::Design {
+                    name: "Tentativa do cliente".into(),
+                    ..Default::default()
+                },
+                csrf.clone()
+            )
+            .await
+            .is_err());
+            assert!(
+                crate::template_studio::api::delete_design("f".repeat(32), csrf.clone())
+                    .await
+                    .is_err()
+            );
             assert!(
                 crate::modules::api::global_toggle("portfolio".into(), true, csrf.clone())
                     .await

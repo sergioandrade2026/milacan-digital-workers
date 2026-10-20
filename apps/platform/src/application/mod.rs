@@ -40,6 +40,10 @@ pub enum Route {
     PublicService { slug: String, item: String },
     #[route("/portfolio-preview/:theme/:palette")]
     PortfolioPreview { theme: String, palette: String },
+    #[route("/p/:slug/:page")]
+    CustomPublicPage { slug: String, page: String },
+    #[route("/template-preview/:template/:page")]
+    TemplatePreview { template: String, page: String },
     #[layout(Shell)]
     #[route("/app")]
     Dashboard {},
@@ -69,6 +73,8 @@ pub enum Route {
     AdminTypes {},
     #[route("/admin/atendente-comercial")]
     AdminAttendant {},
+    #[route("/admin/templates")]
+    AdminTemplates {},
     #[route("/admin/modulos")]
     AdminModules {},
     #[end_layout]
@@ -88,11 +94,18 @@ use crate::portfolio::public::{
     PortfolioPreview, PublicAbout, PublicContact, PublicPortfolio, PublicProduct, PublicService,
 };
 use crate::portfolio::ui::{Portfolio, PortfolioSettings};
+use crate::template_studio::{
+    renderer::{CustomPublicPage, TemplatePreview},
+    ui::AdminTemplates,
+};
 #[component]
 pub fn App() -> Element {
     #[cfg(feature = "server")]
     if let Some(c) = dioxus::fullstack::FullstackContext::current() {
-        let preview = c.parts_mut().uri.path().starts_with("/portfolio-preview/");
+        let preview = {
+            let path = c.parts_mut().uri.path().to_owned();
+            path.starts_with("/portfolio-preview/") || path.starts_with("/template-preview/")
+        };
         c.add_response_header(
             http::header::X_FRAME_OPTIONS,
             http::HeaderValue::from_static(if preview { "SAMEORIGIN" } else { "DENY" }),
@@ -152,6 +165,7 @@ fn Seo() -> Element {
             | Route::PublicContact { .. }
             | Route::PublicProduct { .. }
             | Route::PublicService { .. }
+            | Route::CustomPublicPage { .. }
     );
     if portfolio {
         return rsx! {};

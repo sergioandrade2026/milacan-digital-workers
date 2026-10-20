@@ -86,10 +86,18 @@ fn PortfolioHero(eyebrow: String, title: String, description: String) -> Element
 
 #[component]
 pub fn PublicPortfolio(slug: String) -> Element {
+    let custom = use_server_future(use_reactive((&slug,), |(slug,)| {
+        crate::template_studio::api::public_document(slug, String::new())
+    }))?;
+
     let data = use_server_future(use_reactive((&slug,), |(slug,)| {
         super::api::public_site(slug)
     }))?;
     let loaded = data.suspend()?;
+    let custom_loaded = custom.suspend()?;
+    if let Ok(Some((document, settings, categories, items))) = custom_loaded() {
+        return rsx! {crate::template_studio::renderer::DesignPage{document,settings,categories,items}};
+    }
     match loaded() {
         Ok((settings, categories, items)) => rsx! {
             PortfolioFrame { key: "{slug}", settings: settings.clone(), active: "home",
@@ -103,11 +111,12 @@ pub fn PublicPortfolio(slug: String) -> Element {
 }
 
 #[component]
-fn PublicCatalog(
+pub(crate) fn PublicCatalog(
     slug: String,
     categories: Vec<Category>,
     items: Vec<Item>,
     #[props(default = false)] preview: bool,
+    #[props(default = false)] embedded: bool,
 ) -> Element {
     let groups: Vec<_> = categories
         .iter()
@@ -123,7 +132,7 @@ fn PublicCatalog(
         .filter(|(_, category_items)| !category_items.is_empty())
         .collect();
     rsx! {
-        main { id: "catalogo", class: "site-container min-w-0 py-8 sm:py-12",
+        main { id: if embedded { None } else { Some("catalogo") }, class: "site-container min-w-0 py-8 sm:py-12",
             div { class: "mb-8 flex flex-wrap items-end justify-between gap-3",
                 div {
                     p { class: "site-eyebrow text-portfolio-accent", "CONHEÇA NOSSO TRABALHO" }
@@ -199,10 +208,19 @@ pub fn PublicContact(slug: String) -> Element {
 
 #[component]
 fn PortfolioInformation(slug: String, page: String) -> Element {
+    let custom_slug = if page == "about" { "sobre" } else { "contato" }.to_owned();
+    let custom = use_server_future(use_reactive((&slug, &custom_slug), |(slug, page)| {
+        crate::template_studio::api::public_document(slug, page)
+    }))?;
+
     let data = use_server_future(use_reactive((&slug,), |(slug,)| {
         super::api::public_information(slug)
     }))?;
     let loaded = data.suspend()?;
+    let custom_loaded = custom.suspend()?;
+    if let Ok(Some((document, settings, categories, items))) = custom_loaded() {
+        return rsx! {crate::template_studio::renderer::DesignPage{document,settings,categories,items}};
+    }
     match loaded() {
         Ok((settings, account)) => {
             let about = page == "about";

@@ -126,7 +126,7 @@ pub async fn preview_site(
     ))
 }
 #[cfg(feature = "server")]
-fn publication(
+pub(crate) fn publication(
     slug: &str,
 ) -> Result<
     (

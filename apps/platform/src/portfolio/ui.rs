@@ -710,6 +710,8 @@ fn Configuration() -> Element {
 }
 #[component]
 fn SettingsForm(initial: Settings) -> Element {
+    let custom_selected = use_signal(|| None::<String>);
+    let custom_pages = use_signal(Vec::<numamatsu_portfolio::templates::domain::PageInfo>::new);
     let mut applied = use_signal(|| (initial.theme.clone(), initial.palette.clone()));
     let mut ready = use_signal(|| !initial.slug.is_empty() && !initial.logo.is_empty());
     let mut revision = use_signal(|| 0_u32);
@@ -717,12 +719,14 @@ fn SettingsForm(initial: Settings) -> Element {
     let mut message = use_signal(String::new);
     let mut busy = use_signal(|| false);
     rsx! {
-        super::templates::TemplateGallery {
+        crate::template_studio::client::CustomerTemplates { selected: custom_selected, pages:custom_pages, ready: ready() }
+        {rsx!{super::templates::TemplateGallery {
+            custom_selected,
             key: "{revision()}",
             settings: s,
             applied,
             ready: ready(),
-        }
+        }}}
         form {
             class: "card mt-6",
             onsubmit: move |e| {
@@ -772,11 +776,20 @@ fn SettingsForm(initial: Settings) -> Element {
             }
             div { class: "public-url space-y-2",
                 p { class: "m-0 text-sm font-medium", "Páginas do seu Portfólio" }
+                if custom_selected().is_some(){
+                    for page in custom_pages(){
+                        p {key:"{page.id}",class:"m-0 flex flex-wrap gap-x-2 gap-y-1 text-sm",
+                            span{"{page.name}:"}
+                            code{if page.slug.is_empty(){"/p/{s().slug}"}else{"/p/{s().slug}/{page.slug}"}}
+                        }
+                    }
+                }else{
                 for (label, suffix) in [("Início", ""), ("Sobre", "/sobre"), ("Contato", "/contato")] {
                     p { class: "m-0 flex flex-wrap gap-x-2 gap-y-1 text-sm",
                         span { "{label}:" }
                         code { "/p/{s().slug}{suffix}" }
                     }
+                }
                 }
                 p { class: "m-0 text-xs text-slate-500",
                     "Produtos e serviços publicados ganham uma página própria com todos os detalhes."

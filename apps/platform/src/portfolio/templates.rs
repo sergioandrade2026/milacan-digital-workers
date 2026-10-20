@@ -49,6 +49,7 @@ fn palette_name(key: &str) -> &'static str {
 
 #[component]
 pub fn TemplateGallery(
+    mut custom_selected: Signal<Option<String>>,
     mut settings: Signal<Settings>,
     mut applied: Signal<(String, String)>,
     ready: bool,
@@ -68,7 +69,7 @@ pub fn TemplateGallery(
                     }
                 }
                 span { class: "badge self-start whitespace-nowrap",
-                    "{theme_name(&applied().0)} · {palette_name(&applied().1)}"
+                    if custom_selected().is_some() { "Template da plataforma" } else { "{theme_name(&applied().0)} · {palette_name(&applied().1)}" }
                 }
             }
             div { class: "grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5",
@@ -76,7 +77,7 @@ pub fn TemplateGallery(
                     button {
                         key: "{key}",
                         r#type: "button",
-                        class: if applied().0 == key { "group min-w-0 overflow-hidden rounded-2xl border-2 border-indigo-500 bg-white text-left shadow-xs transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600" } else { "group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-xs transition-shadow hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600" },
+                        class: if custom_selected().is_none() && applied().0 == key { "group min-w-0 overflow-hidden rounded-2xl border-2 border-indigo-500 bg-white text-left shadow-xs transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600" } else { "group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-xs transition-shadow hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600" },
                         aria_label: format!("Personalizar template {name}"),
                         onclick: move |_| {
                             message.set(String::new());
@@ -98,7 +99,7 @@ pub fn TemplateGallery(
                                 span { class: "text-base font-semibold text-slate-900",
                                     "{name}"
                                 }
-                                if applied().0 == key {
+                                if custom_selected().is_none() && applied().0 == key {
                                     span { class: "rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700",
                                         "Em uso"
                                     }
@@ -127,6 +128,7 @@ pub fn TemplateGallery(
                 ready,
                 onclose: move |_| selected.set(None),
                 onapplied: move |(theme, palette): (String, String)| {
+                    custom_selected.set(None);
                     settings.write().theme = theme.clone();
                     settings.write().palette = palette.clone();
                     applied.set((theme, palette));
@@ -339,12 +341,14 @@ fn TemplateDialog(
 
 /// A real responsive document, scaled to its preview surface. Palette changes only update CSS.
 #[component]
-fn PreviewFrame(
+pub(crate) fn PreviewFrame(
     id: String,
     theme: String,
     palette: String,
     viewport: u32,
     #[props(default = false)] thumbnail: bool,
+    #[props(default)] source: Option<String>,
+    #[props(default)] label: Option<String>,
 ) -> Element {
     let initial_palette = use_signal(|| palette.clone());
     let mut loaded = use_signal(|| false);
@@ -377,8 +381,8 @@ fn PreviewFrame(
                 });
             },
             iframe {
-                title: format!("Prévia do template {}", theme_name(&theme)),
-                src: format!("/portfolio-preview/{theme}/{}", initial_palette()),
+                title: label.unwrap_or_else(||format!("Prévia do template {}", theme_name(&theme))),
+                src: source.unwrap_or_else(||format!("/portfolio-preview/{theme}/{}", initial_palette())),
                 class: if thumbnail { "pointer-events-none absolute top-0 left-0 origin-top-left border-0" } else { "absolute top-0 left-0 origin-top-left border-0" },
                 style: format!(
                     "width:{viewport}px;height:var(--preview-height,900px);transform:scale(var(--preview-scale,.25))",
