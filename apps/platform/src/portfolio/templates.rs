@@ -210,6 +210,7 @@ fn TemplateDialog(
                                 aria_label: "Dispositivo da prévia",
                                 for (phone, label) in [(true, "Celular"), (false, "Computador")] {
                                     button {
+                                        key: "{label}",
                                         r#type: "button",
                                         class: if mobile() == phone { "inline-flex min-h-11 items-center rounded-lg bg-indigo-50 px-3 text-xs font-semibold text-indigo-700" } else { "inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-medium text-slate-500 hover:bg-slate-50" },
                                         aria_pressed: mobile() == phone,

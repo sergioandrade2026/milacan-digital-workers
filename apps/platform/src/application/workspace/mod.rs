@@ -232,7 +232,10 @@ fn AuthorizedShell(session: Session) -> Element {
                 }
                 nav { class: "-mx-1 mt-4 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:mt-0 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:p-0", aria_label: "Navegação principal",
                     for (to, label, icon, selected) in links {
-                        Link { to, class: if selected { "dashboard-nav-link dashboard-nav-active" } else { "dashboard-nav-link" },
+                        Link {
+                            key: "{to}",
+                            to,
+                            class: if selected { "dashboard-nav-link dashboard-nav-active" } else { "dashboard-nav-link" },
                             numamatsu_ui::Icon { name: icon }
                             "{label}"
                         }

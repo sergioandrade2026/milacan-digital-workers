@@ -45,7 +45,7 @@ fn ModuleList(global: bool) -> Element {
             match &*data.read() {
                 Some(Ok(items)) => rsx! {
                     for m in items {
-                        div { class: "module-row",
+                        div { key: "{m.manifest.key}", class: "module-row",
                             div { class: "module-icon",
                                 numamatsu_ui::Icon { name: "modules", class: "size-5 sm:size-6" }
                             }

@@ -34,6 +34,8 @@ pub fn Portfolio(#[props(default="items".to_owned())] initial_tab: String) -> El
             ]
             {
                 button {
+                    key: "{key}",
+                    r#type: "button",
                     class: if tab() == key { "button primary" } else { "button secondary" },
                     onclick: move |_| tab.set(key.into()),
                     "{label}"
