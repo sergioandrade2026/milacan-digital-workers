@@ -42,3 +42,22 @@ pub struct Member {
     pub role: MemberRole,
     pub permissions: Vec<Permission>,
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Invitation {
+    pub id: String,
+    pub account_id: String,
+    pub company: String,
+    pub inviter: String,
+    pub recipient_id: String,
+    pub recipient: String,
+    pub role: MemberRole,
+    pub permissions: Vec<Permission>,
+    pub expires_at: i64,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TeamOverview {
+    pub members: Vec<Member>,
+    pub invitations: Vec<Invitation>,
+    pub max_members: u32,
+}

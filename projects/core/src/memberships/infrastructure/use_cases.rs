@@ -1,6 +1,5 @@
 use crate::{
-    authorization::application::account,
-    identity::domain::{email, Session},
+    identity::domain::Session,
     memberships::{
         domain::{Member, MemberRole},
         infrastructure,
@@ -10,50 +9,23 @@ use crate::{
 use numamatsu_contracts::access::Permission;
 use numamatsu_storage::{params, OptionalExtension};
 pub fn list(db: &Database, s: &Session) -> Result<Vec<Member>, String> {
-    let id = account(s, Permission::TeamManage)?;
+    let id = super::invitations::owner(db, s)?;
     infrastructure::list(&db.connection, id)
 }
 pub fn add(db: &mut Database, s: &Session, address: &str, role: MemberRole) -> Result<(), String> {
-    let id = account(s, Permission::TeamManage)?;
-    if role == MemberRole::Owner {
-        return Err("Não é possível criar outro proprietário por este fluxo.".into());
-    }
-    if Permission::ALL
-        .into_iter()
-        .any(|p| role.permits(p) && !s.permissions.contains(&p))
-    {
-        return Err("Você não pode delegar permissões que não possui.".into());
-    }
-    let address = email(address)?;
-    let tx = db.connection.transaction().map_err(error)?;
-    let user:Option<String>=tx.query_row("SELECT id FROM core_users WHERE email=$1 AND verified=1 AND active=1 AND platform_admin=0", numamatsu_storage::params![address],|r|r.get(0)).optional().map_err(error)?;
-    let user = user.ok_or("Usuário não disponível. Ele deve ter uma conta confirmada.")?;
-    let count: u32 = tx
-        .query_row(
-            "SELECT count(*) FROM core_members WHERE account_id=$1",
-            numamatsu_storage::params![id],
-            |r| r.get(0),
-        )
-        .map_err(error)?;
-    let (key, version): (String, i64) = tx
-        .query_row(
-            "SELECT plan_key,plan_version FROM core_subscriptions WHERE account_id=$1",
-            numamatsu_storage::params![id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .map_err(error)?;
-    let plan = crate::plans::infrastructure::get(&tx, &key, Some(version))?;
-    if count >= plan.max_members {
-        return Err("Limite de integrantes atingido. Escolha outro plano.".into());
-    }
-    tx.execute(
-        "INSERT INTO core_members(user_id,account_id,role) VALUES($1,$2,$3)",
-        params![user, id, role.key()],
+    super::invitations::invite(
+        db,
+        s,
+        address,
+        role,
+        Permission::ALL
+            .into_iter()
+            .filter(|p| role.permits(*p))
+            .collect(),
     )
-    .map_err(|_| "Este usuário já integra a conta.".to_string())?;
-    crate::audit::record(&tx, &s.user.id, Some(id), "member.added", &user)?;
-    tx.commit().map_err(error)
+    .map(|_| ())
 }
+
 fn protect(db: &numamatsu_storage::Connection, id: &str, user: &str) -> Result<(), String> {
     let role: String = db
         .query_row(
@@ -76,12 +48,15 @@ pub fn update(
     role: MemberRole,
     permissions: Vec<Permission>,
 ) -> Result<(), String> {
-    let id = account(s, Permission::TeamManage)?;
+    if permissions
+        .iter()
+        .any(|p| *p == Permission::TeamManage || !s.permissions.contains(p))
+    {
+        return Err("Você não pode delegar permissões que não possui.".into());
+    }
+    let id = super::invitations::owner(db, s)?;
     if role == MemberRole::Owner || user == s.user.id {
         return Err("Não altere o proprietário nem suas próprias permissões neste fluxo.".into());
-    }
-    if permissions.iter().any(|p| !s.permissions.contains(p)) {
-        return Err("Você não pode delegar permissões que não possui.".into());
     }
     let tx = db.connection.transaction().map_err(error)?;
     protect(&tx, id, user)?;
@@ -103,8 +78,8 @@ pub fn update(
         .map_err(error)?;
     }
     tx.execute(
-        "DELETE FROM core_sessions WHERE user_id=$1",
-        numamatsu_storage::params![user],
+        "DELETE FROM core_sessions WHERE user_id=$1 AND account_id=$2",
+        numamatsu_storage::params![user, id],
     )
     .map_err(error)?;
     crate::audit::record(
@@ -117,7 +92,7 @@ pub fn update(
     tx.commit().map_err(error)
 }
 pub fn remove(db: &mut Database, s: &Session, user: &str) -> Result<(), String> {
-    let id = account(s, Permission::TeamManage)?;
+    let id = super::invitations::owner(db, s)?;
     if user == s.user.id {
         return Err("Não é possível remover seu próprio acesso.".into());
     }
@@ -129,8 +104,8 @@ pub fn remove(db: &mut Database, s: &Session, user: &str) -> Result<(), String> 
     )
     .map_err(error)?;
     tx.execute(
-        "DELETE FROM core_sessions WHERE user_id=$1",
-        numamatsu_storage::params![user],
+        "DELETE FROM core_sessions WHERE user_id=$1 AND account_id=$2",
+        numamatsu_storage::params![user, id],
     )
     .map_err(error)?;
     crate::audit::record(&tx, &s.user.id, Some(id), "member.removed", user)?;
@@ -138,6 +113,27 @@ pub fn remove(db: &mut Database, s: &Session, user: &str) -> Result<(), String> 
 }
 
 impl crate::memberships::ports::Repository for crate::runtime::database::Database {
+    fn invite(
+        &mut self,
+        s: &Session,
+        user: &str,
+        role: MemberRole,
+        permissions: Vec<Permission>,
+    ) -> Result<String, String> {
+        super::invitations::invite(self, s, user, role, permissions)
+    }
+    fn received(&self, s: &Session) -> Result<Vec<crate::memberships::domain::Invitation>, String> {
+        super::invitations::received(self, s)
+    }
+    fn overview(&self, s: &Session) -> Result<crate::memberships::domain::TeamOverview, String> {
+        super::invitations::overview(self, s)
+    }
+    fn respond(&mut self, s: &Session, id: &str, accept: bool) -> Result<(), String> {
+        super::invitations::respond(self, s, id, accept)
+    }
+    fn cancel(&mut self, s: &Session, id: &str) -> Result<(), String> {
+        super::invitations::cancel(self, s, id)
+    }
     fn list(&self, s: &Session) -> Result<Vec<Member>, String> {
         list(self, s)
     }

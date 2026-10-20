@@ -97,7 +97,15 @@ pub fn text(raw: &str, max: usize, label: &str) -> Result<String, String> {
 }
 impl Registration {
     pub fn validate(mut self) -> Result<Self, String> {
-        self.name = person_name(&self.name, 120, "Nome completo")?;
+        self.name = person_name(
+            &self.name,
+            120,
+            if self.kind == AccountKind::Organization {
+                "Nome do responsável"
+            } else {
+                "Nome completo"
+            },
+        )?;
         self.email = email(&self.email)?;
         if self.email == "admin@numamatsu.local" {
             return Err("Esse endereço é reservado. Informe outro e-mail.".into());
@@ -108,9 +116,7 @@ impl Registration {
         }
         self.account_name = text(&self.account_name, 200, "Nome da conta")?;
         self.profile.name = self.account_name.clone();
-        if self.kind == AccountKind::Individual {
-            self.profile.responsible = self.name.clone();
-        }
+        self.profile.responsible = self.name.clone();
         for (value, max, label) in [
             (&mut self.profile.document, 24, "CPF/CNPJ"),
             (&mut self.profile.phone, 40, "Telefone"),

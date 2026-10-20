@@ -8,6 +8,7 @@ pub fn Profile() -> Element {
     match loaded() {
         Ok(p) => rsx! {
             PlanStatus {}
+            UserIdentifier {}
             ProfileForm { initial: p.clone() }
             Credentials {}
         },
@@ -192,6 +193,7 @@ fn PlanStatus() -> Element {
                     p { class: "eyebrow", "SEU PLANO" }
                     h2 { "{sub.plan.name}" }
                     p { "Até {sub.plan.max_items} produtos e serviços" }
+                    p { "Limite máximo de integrantes: {sub.plan.max_members} (inclui o proprietário)" }
                 }
                 Link {
                     to: crate::application::Route::Plans {
@@ -318,4 +320,10 @@ fn Credentials() -> Element {
             button { class: "button primary", disabled: busy(), "Salvar dados de acesso" }
         }
     }
+}
+
+#[component]
+fn UserIdentifier() -> Element {
+    let session: Session = use_context();
+    rsx! {section {class:"card mb-6",h2 {"Seu ID de usuário"}p {class:"text-sm text-slate-500","Compartilhe este ID com o proprietário da empresa para receber um convite. O acesso só é liberado após você aceitar em Notificações."}label {"ID do usuário" input {readonly:true,value:session.user.id.clone(),class:"font-mono text-xs",onclick:move |_|{let _=document::eval("document.activeElement?.select?.()");}}}}}
 }

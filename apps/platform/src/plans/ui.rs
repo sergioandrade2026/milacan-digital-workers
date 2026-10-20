@@ -39,6 +39,7 @@ pub fn Plans() -> Element {
                 p { class: "eyebrow", "SUA ASSINATURA VIGENTE" }
                 h2 { "{p.name}" }
                 p { "Até {p.max_items} produtos e serviços" }
+                p { "Limite máximo de integrantes: {p.max_members} (inclui o proprietário)" }
             }
         }
         numamatsu_ui::Notice {
@@ -66,6 +67,7 @@ pub fn Plans() -> Element {
                             ),
                             h2 { "{p.name}" }
                             p { "Até {p.max_items} produtos e serviços" }
+                p { "Limite máximo de integrantes: {p.max_members} (inclui o proprietário)" }
                             small {
                                 "Incluído no plano: "
                                 {p.modules.iter().map(|key| match key.as_str() { "portfolio" => "Portfólio", "commercial-attendant" => "Atendente Comercial", "wms" => "Gestão de estoque", _ => "Módulo adicional" }).collect::<Vec<_>>().join(", ")}

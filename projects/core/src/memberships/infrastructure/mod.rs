@@ -35,3 +35,5 @@ pub fn list(db: &Connection, account: &str) -> Result<Vec<Member>, String> {
     Ok(members)
 }
 pub mod use_cases;
+
+pub mod invitations;

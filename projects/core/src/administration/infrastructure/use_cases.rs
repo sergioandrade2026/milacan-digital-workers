@@ -30,7 +30,7 @@ pub fn save_client(
     db: &mut Database,
     s: &Session,
     id: &str,
-    profile: crate::accounts::domain::Profile,
+    mut profile: crate::accounts::domain::Profile,
     name: &str,
     email: &str,
 ) -> Result<(), String> {
@@ -41,6 +41,10 @@ pub fn save_client(
     let (kind,user,old_email,is_admin):(String,String,String,bool)=tx.query_row("SELECT a.kind,u.id,u.email,u.platform_admin FROM core_accounts a JOIN core_members m ON m.account_id=a.id AND m.role='owner' JOIN core_users u ON u.id=m.user_id WHERE a.id=$1", numamatsu_storage::params![id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(error)?;
     if is_admin {
         return Err("Edite identidades administrativas pela gestão de acessos.".into());
+    }
+    if kind == "individual" {
+        profile.name = name.clone();
+        profile.responsible = name.clone();
     }
     let p = profile.validate(if kind == "organization" {
         AccountKind::Organization
@@ -288,4 +292,49 @@ impl crate::administration::ports::Repository for crate::runtime::database::Data
     ) -> Result<(), String> {
         save_type(self, s, kind, label, enabled)
     }
+}
+
+pub fn save_account_settings(
+    db: &mut Database,
+    s: &Session,
+    id: &str,
+    plan: &str,
+    active: bool,
+) -> Result<(), String> {
+    admin(s)?;
+    let tx = db.connection.transaction().map_err(error)?;
+    let previous: bool = tx
+        .query_row(
+            "SELECT active FROM core_accounts WHERE id=$1 FOR UPDATE",
+            params![id],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    let current: String = tx
+        .query_row(
+            "SELECT plan_key FROM core_subscriptions WHERE account_id=$1",
+            params![id],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if current != plan {
+        crate::subscriptions::assign_in(&tx, s, id, plan, false)?;
+    }
+    if previous != active {
+        if active {
+            let eligible:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM core_members m JOIN core_users u ON u.id=m.user_id WHERE m.account_id=$1 AND m.role='owner' AND u.active=1 AND u.verified=1)",params![id],|r|r.get(0)).map_err(error)?;
+            if !eligible {
+                return Err("Conta precisa de um proprietário ativo e confirmado.".into());
+            }
+        }
+        tx.execute(
+            "UPDATE core_accounts SET active=$1 WHERE id=$2",
+            params![active, id],
+        )
+        .map_err(error)?;
+        tx.execute("DELETE FROM core_sessions WHERE account_id=$1", params![id])
+            .map_err(error)?;
+        crate::audit::record(&tx, &s.user.id, Some(id), "account.state_changed", id)?;
+    }
+    tx.commit().map_err(error)
 }

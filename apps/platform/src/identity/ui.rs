@@ -4,17 +4,17 @@ use numamatsu_core::{accounts::domain::AccountKind, identity::domain::Registrati
 #[component]
 fn Frame(title: String, description: String, children: Element) -> Element {
     rsx! {
-        main { class: "auth-page",
-            Link { to: Route::Home {}, class: "brand",
-                "numamatsu"
-                span { class: "brand-dot", "●" }
-            }
+        div {class:"flex min-h-dvh flex-col",
+        crate::application::marketing::PublicHeader {}
+        main { class: "auth-page min-h-0 flex-1 py-10",
             div { class: "auth-card",
                 p { class: "eyebrow", "SEU NEGÓCIO CONECTADO" }
                 h1 { "{title}" }
                 p { class: "muted", "{description}" }
                 {children}
             }
+        }
+        crate::application::marketing::PublicFooter {}
         }
     }
 }
@@ -161,7 +161,7 @@ pub fn Register() -> Element {
                 },
                 p { class: "muted", "Todos os campos são obrigatórios, exceto nome fantasia e complemento do endereço." }
                 label {
-                    "Nome completo"
+                    if input().kind==AccountKind::Organization {"Nome do responsável"} else {"Nome completo"}
                     input {
                         required: true,
                         autocomplete: "name",
@@ -212,15 +212,6 @@ pub fn Register() -> Element {
                     }
                 }
                 if input().kind == AccountKind::Organization {
-                    label {
-                        "Responsável pela organização"
-                        input {
-                            required: true,
-                            maxlength: 120,
-                            value: input().profile.responsible,
-                            oninput: move |e| input.write().profile.responsible = crate::application::forms::name(e.value()),
-                        }
-                    }
                     label {
                         "Nome fantasia (opcional)"
                         input {

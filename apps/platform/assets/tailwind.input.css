@@ -9,10 +9,12 @@
 
 @layer components {
   /* Shared elevation for actions across dashboards, dialogs and public pages. */
-  .button.button, .icon-button.icon-button, .site-action.site-action, .site-action-secondary.site-action-secondary {
-    @apply shadow-md shadow-slate-900/12 transition-[background-color,border-color,color,box-shadow,translate] duration-150 motion-reduce:transition-none not-disabled:hover:shadow-lg not-disabled:hover:shadow-slate-900/18 motion-safe:not-disabled:hover:-translate-y-0.5 motion-safe:not-disabled:active:translate-y-px not-disabled:active:shadow-sm disabled:translate-y-0 disabled:shadow-none;
+  button, .button.button, .icon-button.icon-button, .site-action.site-action, .site-action-secondary.site-action-secondary {
+    @apply shadow-[0_3px_0_rgb(15_23_42/0.16),0_7px_14px_-3px_rgb(15_23_42/0.24)] transition-[background-color,border-color,color,box-shadow,translate] duration-150 motion-reduce:transition-none not-disabled:hover:shadow-[0_4px_0_rgb(15_23_42/0.18),0_12px_24px_-4px_rgb(15_23_42/0.28)] motion-safe:not-disabled:hover:-translate-y-0.5 motion-safe:not-disabled:active:translate-y-px not-disabled:active:shadow-[0_1px_0_rgb(15_23_42/0.16),0_2px_4px_rgb(15_23_42/0.2)] disabled:translate-y-0 disabled:shadow-none;
   }
   .button.button, .icon-button.icon-button { @apply border-slate-400; }
+  .button.button { @apply min-w-0 max-w-full; }
+  .button > svg, .icon-button > svg { @apply shrink-0; }
   .button.primary { @apply border-indigo-700; }
   .button.secondary { @apply border-slate-400 text-slate-800; }
   .button.danger { @apply border-rose-300; }
@@ -67,7 +69,8 @@
   .workspace .module-copy h2 { @apply text-base leading-6; }
   .workspace .module-copy p { @apply mt-1 mb-3 text-sm leading-6; }
   .workspace .module-row > .switch { @apply col-start-3 row-start-1; }
-  .workspace .module-row > .icon-button, .workspace .module-removal { @apply col-start-2 row-start-2 sm:col-start-4 sm:row-start-1; }
+  .workspace .module-row > .icon-button, .workspace .module-row > .module-removal { @apply col-start-2 row-start-2 sm:col-start-4 sm:row-start-1; }
+  .workspace .module-actions { @apply col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap items-start gap-3 sm:col-span-1 sm:col-start-4 sm:row-start-1; }
   .workspace .icon-button { @apply inline-flex size-11 items-center justify-center rounded-xl border border-slate-400 bg-white text-slate-600 hover:bg-slate-50; }
   .workspace .modal-backdrop { @apply z-50 bg-navy/60 p-3 backdrop-blur-sm sm:p-6; }
   .workspace .modal { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6; }

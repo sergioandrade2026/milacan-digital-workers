@@ -35,6 +35,13 @@ fn password_policy_and_registration_validation() {
         profile: crate::test_support::profile("validation", false),
     };
     assert!(valid.clone().validate().is_ok());
+    let mut organization = valid.clone();
+    organization.kind = AccountKind::Organization;
+    organization.account_name = "Empresa Horizonte".into();
+    organization.profile = crate::test_support::profile("organization-validation", true);
+    organization.profile.responsible.clear();
+    let organization = organization.validate().unwrap();
+    assert_eq!(organization.profile.responsible, organization.name);
     let mut numeric_name = valid.clone();
     numeric_name.name = "Alice 123".into();
     assert!(numeric_name.validate().is_err());
@@ -374,11 +381,19 @@ fn team_limits_owner_protection_and_immediate_revocation() {
     let mut db = db();
     let ad = admin(&mut db);
     let (_, a) = customer(&mut db, "a@example.com");
+    db.connection
+        .execute(
+            "UPDATE core_accounts SET kind='organization' WHERE id=$1",
+            params![a.account_id],
+        )
+        .unwrap();
     let (bt, b) = customer(&mut db, "b@example.com");
-    assert!(team::add(&mut db, &a, "b@example.com", MemberRole::Editor).is_err());
+    assert!(team::add(&mut db, &a, &b.user.id, MemberRole::Editor).is_err());
     crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "pro")
         .unwrap();
-    team::add(&mut db, &a, "b@example.com", MemberRole::Viewer).unwrap();
+    team::add(&mut db, &a, &b.user.id, MemberRole::Viewer).unwrap();
+    let invitation = team::received(&db, &b).unwrap().remove(0);
+    team::respond(&mut db, &b, &invitation.id, true).unwrap();
     identity::switch_account(&mut db, &bt, a.account_id.as_deref().unwrap()).unwrap();
     let reader = identity::session(&db, &bt).unwrap();
     assert!(crate::accounts::application::update(
@@ -729,4 +744,168 @@ fn concurrent_initial_admin_bootstrap_creates_only_one_user() {
         .unwrap();
     assert_eq!(count, 1);
     assert!(identity::login(&mut db, "admin", "admin").is_ok());
+}
+
+fn company(db: &mut Database, email: &str) -> crate::identity::domain::Session {
+    let (_, confirmation) = identity::register(
+        db,
+        Registration {
+            name: "Responsável Empresa".into(),
+            email: email.into(),
+            password: PASSWORD.into(),
+            kind: AccountKind::Organization,
+            account_name: "Empresa de testes".into(),
+            profile: crate::test_support::profile(email, true),
+        },
+    )
+    .unwrap()
+    .unwrap();
+    identity::confirm(db, &confirmation).unwrap();
+    let token = identity::login(db, email, PASSWORD).unwrap();
+    identity::session(db, &token).unwrap()
+}
+#[test]
+fn invitations_require_consent_and_scope_permissions_to_the_company() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let owner = company(&mut db, "empresa@example.com");
+    let (token, person) = customer(&mut db, "pessoa@example.com");
+    let (_, other) = customer(&mut db, "outro@example.com");
+    let account = owner.account_id.as_deref().unwrap();
+    crate::subscriptions::admin_assign(&mut db, &ad, account, "pro").unwrap();
+    let invitation = team::invite(
+        &mut db,
+        &owner,
+        &person.user.id,
+        MemberRole::Editor,
+        vec![Permission::PortfolioUse],
+    )
+    .unwrap();
+    assert_eq!(team::list(&db, &owner).unwrap().len(), 1);
+    assert!(identity::switch_account(&mut db, &token, account).is_err());
+    assert!(team::respond(&mut db, &other, &invitation, true).is_err());
+    assert!(team::received(&db, &other).unwrap().is_empty());
+    assert_eq!(
+        team::received(&db, &person).unwrap()[0].company,
+        "Empresa de testes"
+    );
+    assert!(team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).is_err());
+    team::respond(&mut db, &person, &invitation, true).unwrap();
+    assert!(team::respond(&mut db, &person, &invitation, true).is_err());
+    assert_eq!(team::list(&db, &owner).unwrap().len(), 2);
+    identity::switch_account(&mut db, &token, account).unwrap();
+    let member = identity::session(&db, &token).unwrap();
+    assert_eq!(member.permissions, vec![Permission::PortfolioUse]);
+    assert_eq!(member.accounts.len(), 2);
+    assert!(team::invite(&mut db, &member, &other.user.id, MemberRole::Viewer, vec![]).is_err());
+    assert!(team::update(
+        &mut db,
+        &member,
+        &owner.user.id,
+        MemberRole::Manager,
+        vec![]
+    )
+    .is_err());
+    identity::switch_account(&mut db, &token, person.account_id.as_deref().unwrap()).unwrap();
+    assert!(identity::session(&db, &token)
+        .unwrap()
+        .permissions
+        .contains(&Permission::PlansManage));
+    team::remove(&mut db, &owner, &person.user.id).unwrap();
+    assert!(
+        identity::session(&db, &token).is_ok(),
+        "Revogar a empresa não encerra a sessão individual"
+    );
+    assert!(identity::switch_account(&mut db, &token, account).is_err());
+}
+#[test]
+fn invitations_can_be_declined_cancelled_expired_and_rechecked_against_capacity() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let owner = company(&mut db, "empresa2@example.com");
+    let (_, person) = customer(&mut db, "pessoa2@example.com");
+    let account = owner.account_id.as_deref().unwrap();
+    assert!(
+        team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).is_err(),
+        "Basic inclui apenas o proprietário"
+    );
+    crate::subscriptions::admin_assign(&mut db, &ad, account, "pro").unwrap();
+    let invite =
+        team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
+    team::respond(&mut db, &person, &invite, false).unwrap();
+    assert_eq!(team::list(&db, &owner).unwrap().len(), 1);
+    let invite =
+        team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
+    team::cancel(&mut db, &owner, &invite).unwrap();
+    assert!(team::respond(&mut db, &person, &invite, true).is_err());
+    let invite =
+        team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
+    db.connection
+        .execute(
+            "UPDATE core_team_invitations SET expires_at=0 WHERE id=$1",
+            params![invite],
+        )
+        .unwrap();
+    assert!(team::respond(&mut db, &person, &invite, true).is_err());
+    let invite =
+        team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
+    crate::subscriptions::admin_assign(&mut db, &ad, account, "basic").unwrap();
+    assert!(team::respond(&mut db, &person, &invite, true)
+        .unwrap_err()
+        .contains("Limite máximo"));
+    assert_eq!(team::list(&db, &owner).unwrap().len(), 1);
+    assert!(
+        team::invite(&mut db, &person, &owner.user.id, MemberRole::Viewer, vec![]).is_err(),
+        "Conta individual não gerencia equipes"
+    );
+}
+#[test]
+fn administrative_save_is_atomic_and_preserves_contract_when_only_status_changes() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let owner = company(&mut db, "empresa3@example.com");
+    let account = owner.account_id.as_deref().unwrap();
+    crate::subscriptions::admin_assign(&mut db, &ad, account, "pro").unwrap();
+    db.connection
+        .execute(
+            "UPDATE core_usage SET items=500 WHERE account_id=$1",
+            params![account],
+        )
+        .unwrap();
+    assert!(
+        crate::administration::infrastructure::use_cases::save_account_settings(
+            &mut db, &ad, account, "basic", false
+        )
+        .is_err()
+    );
+    assert_eq!(
+        crate::subscriptions::get(&db, account).unwrap().plan.key,
+        "pro"
+    );
+    assert!(db
+        .connection
+        .query_row(
+            "SELECT active FROM core_accounts WHERE id=$1",
+            params![account],
+            |r| r.get::<_, bool>(0)
+        )
+        .unwrap());
+    crate::administration::infrastructure::use_cases::save_account_settings(
+        &mut db, &ad, account, "pro", false,
+    )
+    .unwrap();
+    assert!(!db
+        .connection
+        .query_row(
+            "SELECT active FROM core_accounts WHERE id=$1",
+            params![account],
+            |r| r.get::<_, bool>(0)
+        )
+        .unwrap());
+    assert!(
+        crate::administration::infrastructure::use_cases::save_account_settings(
+            &mut db, &owner, account, "pro", true
+        )
+        .is_err()
+    );
 }

@@ -1,7 +1,7 @@
 mod dashboard;
 pub(crate) mod forms;
 mod guest;
-mod marketing;
+pub(crate) mod marketing;
 pub(crate) mod workspace;
 use dashboard::Dashboard;
 use dioxus::prelude::*;
@@ -53,6 +53,8 @@ pub enum Route {
     Plans {},
     #[route("/app/modulos")]
     Modules {},
+    #[route("/app/notificacoes")]
+    Notifications {},
     #[route("/app/equipe")]
     Team {},
     #[route("/app/atendente-comercial")]
@@ -87,7 +89,7 @@ use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, Ad
 use crate::attendant::admin::AdminAttendant;
 use crate::attendant::ui::Attendant;
 use crate::identity::ui::{Confirm, InitialAdmin, Login, Recovery, Register, Reset};
-use crate::memberships::ui::Team;
+use crate::memberships::ui::{Notifications, Team};
 use crate::modules::ui::{AdminModules, Modules};
 use crate::plans::ui::Plans;
 use crate::portfolio::public::{

@@ -226,7 +226,7 @@ fn UserCard(user: User, onchange: EventHandler<()>) -> Element {
                     message().as_str(),
                     "Plano atualizado." | "Disponibilidade atualizada." | "Integrante adicionado."
                     | "Permissões atualizadas." | "Usuário atualizado." | "Plano atribuído."
-                    | "Disponibilidade salva." | "Tipo atualizado."
+                    | "Disponibilidade salva." | "Tipo atualizado." | "Alterações salvas."
                 ),
             }
         }
@@ -329,33 +329,6 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                         }
                     }
                 }
-                button {
-                    class: "button primary",
-                    disabled: busy(),
-                    onclick: {
-                        let id = id.clone();
-                        move |_| {
-                            let id = id.clone();
-                            async move {
-                                busy.set(true);
-                                let r = async {
-                                    let csrf = crate::identity::api::csrf().await?;
-                                    super::api::assign_plan(id, selected(), csrf).await
-                                }
-                                    .await;
-                                match r {
-                                    Ok(()) => {
-                                        message.set("Plano atribuído.".into());
-                                        onchange.call(());
-                                    }
-                                    Err(e) => message.set(e.to_string()),
-                                }
-                                busy.set(false);
-                            }
-                        }
-                    },
-                    "Atribuir plano"
-                }
                 label { class: "checkbox-label",
                     input {
                         r#type: "checkbox",
@@ -365,7 +338,7 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                     "Conta ativa"
                 }
                 button {
-                    class: "button secondary",
+                    class: "button primary",
                     disabled: busy(),
                     onclick: move |_| {
                         let id = id.clone();
@@ -373,12 +346,12 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                             busy.set(true);
                             let r = async {
                                 let csrf = crate::identity::api::csrf().await?;
-                                super::api::account_state(id, active(), csrf).await
+                                super::api::save_account_settings(id, selected(), active(), csrf).await
                             }
                                 .await;
                             match r {
                                 Ok(()) => {
-                                    message.set("Disponibilidade salva.".into());
+                                    message.set("Alterações salvas.".into());
                                     onchange.call(());
                                 }
                                 Err(e) => message.set(e.to_string()),
@@ -386,7 +359,7 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                             busy.set(false);
                         }
                     },
-                    "Salvar disponibilidade"
+                    "Salvar"
                 }
             }
             numamatsu_ui::Notice {
@@ -395,7 +368,7 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                     message().as_str(),
                     "Plano atualizado." | "Disponibilidade atualizada." | "Integrante adicionado."
                     | "Permissões atualizadas." | "Usuário atualizado." | "Plano atribuído."
-                    | "Disponibilidade salva." | "Tipo atualizado."
+                    | "Disponibilidade salva." | "Tipo atualizado." | "Alterações salvas."
                 ),
             }
         }
@@ -422,7 +395,7 @@ pub fn AdminPlans() -> Element {
                     for p in plans {
                         article { class: "card",
                             h2 { "{p.name}" }
-                            p { "{p.max_members} integrantes" }
+                            p { "Limite máximo de integrantes: {p.max_members} (inclui o proprietário)" }
                             p { "{p.max_items} itens" }
                             p {
                                 if p.enabled {
@@ -548,7 +521,7 @@ fn PlanForm(initial: PlanDraft, onclose: EventHandler<()>, onsaved: EventHandler
                             }
                         }
                         label {
-                            "Integrantes"
+                            "Número máximo de integrantes"
                             input {
                                 r#type: "number",
                                 min: 1,
@@ -623,7 +596,7 @@ fn PlanForm(initial: PlanDraft, onclose: EventHandler<()>, onsaved: EventHandler
                             message().as_str(),
                             "Plano atualizado." | "Disponibilidade atualizada." | "Integrante adicionado."
                             | "Permissões atualizadas." | "Usuário atualizado." | "Plano atribuído."
-                            | "Disponibilidade salva." | "Tipo atualizado."
+                            | "Disponibilidade salva." | "Tipo atualizado." | "Alterações salvas."
                         ),
                     }
                     button { class: "button primary full", disabled: busy(), "Salvar versão" }
@@ -710,7 +683,7 @@ fn TypeCard(account_type: AccountType, onchange: EventHandler<()>) -> Element {
                     message().as_str(),
                     "Plano atualizado." | "Disponibilidade atualizada." | "Integrante adicionado."
                     | "Permissões atualizadas." | "Usuário atualizado." | "Plano atribuído."
-                    | "Disponibilidade salva." | "Tipo atualizado."
+                    | "Disponibilidade salva." | "Tipo atualizado." | "Alterações salvas."
                 ),
             }
             button { class: "button primary", disabled: busy(), "Salvar tipo" }
@@ -796,12 +769,12 @@ fn ClientEditor(
                     },
                     div { class: "form-grid",
                         label {
-                            "Nome completo"
+                            if org {"Nome do titular do acesso"} else {"Nome completo"}
                             input {
                                 required: true,
                                 maxlength: 120,
                                 value: name(),
-                                oninput: move |e| name.set(crate::application::forms::name(e.value())),
+                                oninput: move |e| {let value=crate::application::forms::name(e.value());name.set(value.clone());if !org {profile.write().name=value.clone();profile.write().responsible=value;}},
                             }
                         }
                         label {
@@ -814,6 +787,7 @@ fn ClientEditor(
                                 oninput: move |e| email.set(e.value()),
                             }
                         }
+                        if org {
                         label {
                             if org {
                                 "Razão social"
@@ -826,6 +800,7 @@ fn ClientEditor(
                                 value: profile().name,
                                 oninput: move |e| profile.write().name = e.value(),
                             }
+                        }
                         }
                         if org {
                             label {
@@ -874,6 +849,7 @@ fn ClientEditor(
                             ("region", "Estado", profile().region),
                         ]
                         {
+                            if org || key!="responsible" {
                             label {
                                 "{label}"
                                 input {
@@ -900,6 +876,7 @@ fn ClientEditor(
                                     },
                                 }
                             }
+                        }
                         }
                     }
                     numamatsu_ui::Notice { message: error() }

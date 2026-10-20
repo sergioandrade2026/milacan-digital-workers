@@ -29,7 +29,23 @@ pub fn admin_assign(db: &mut Database, s: &Session, id: &str, key: &str) -> Resu
 }
 fn assign(db: &mut Database, s: &Session, id: &str, key: &str, demo: bool) -> Result<(), String> {
     let tx = db.connection.transaction().map_err(error)?;
-    let p = infrastructure::get(&tx, key, None)?;
+    tx.query_row(
+        "SELECT id FROM core_accounts WHERE id=$1 FOR UPDATE",
+        params![id],
+        |r| r.get::<_, String>(0),
+    )
+    .map_err(error)?;
+    assign_in(&tx, s, id, key, demo)?;
+    tx.commit().map_err(error)
+}
+pub(crate) fn assign_in(
+    tx: &numamatsu_storage::Transaction<'_>,
+    s: &Session,
+    id: &str,
+    key: &str,
+    demo: bool,
+) -> Result<(), String> {
+    let p = infrastructure::get(tx, key, None)?;
     if !p.enabled {
         return Err("Plano indisponível.".into());
     }
@@ -54,6 +70,6 @@ fn assign(db: &mut Database, s: &Session, id: &str, key: &str, demo: bool) -> Re
     }
     tx.execute("UPDATE core_subscriptions SET plan_key=$1,plan_version=$2,demo=$3,updated_at=(extract(epoch from now())::bigint) WHERE account_id=$4",params![key,p.version,demo,id]).map_err(error)?;
     tx.execute("UPDATE core_account_modules SET enabled=0 WHERE account_id=$1 AND module_key NOT IN(SELECT module_key FROM core_plan_modules WHERE plan_key=$2 AND version=$3)",params![id,key,p.version]).map_err(error)?;
-    crate::audit::record(&tx, &s.user.id, Some(id), "subscription.changed", key)?;
-    tx.commit().map_err(error)
+    crate::audit::record(tx, &s.user.id, Some(id), "subscription.changed", key)?;
+    Ok(())
 }

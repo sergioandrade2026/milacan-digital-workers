@@ -147,6 +147,27 @@ fn AuthorizedShell(session: Session) -> Element {
             ),
         ]
     };
+    if !admin {
+        links.push((
+            Route::Notifications {},
+            "Notificações",
+            "profile",
+            matches!(route, Route::Notifications {}),
+        ));
+        if session.role == Some(numamatsu_core::memberships::domain::MemberRole::Owner)
+            && session.accounts.iter().any(|a| {
+                Some(&a.id) == session.account_id.as_ref()
+                    && a.kind == numamatsu_core::accounts::domain::AccountKind::Organization
+            })
+        {
+            links.push((
+                Route::Team {},
+                "Equipe",
+                "users",
+                matches!(route, Route::Team {}),
+            ));
+        }
+    }
     if !admin && session.permissions.contains(&Permission::PortfolioUse) {
         if let Some(Ok(items)) = &*modules.read() {
             if items
@@ -178,6 +199,8 @@ fn AuthorizedShell(session: Session) -> Element {
         }
     }
     let section = match route {
+        Route::Notifications {} => "Notificações",
+        Route::Team {} => "Equipe",
         Route::AdminTemplates {} => "Portfólio · Templates",
         Route::AdminAttendant {} => "Atendente Comercial · WhatsApp e n8n",
         Route::Attendant {} => "Atendente Comercial",
@@ -267,6 +290,15 @@ fn AuthorizedShell(session: Session) -> Element {
                     span { class: "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-100",
                         numamatsu_ui::Icon { name: if admin { "shield" } else { "profile" }, class: "size-3.5" }
                         if admin { "Admin" } else { "Cliente" }
+                    }
+                }
+                if !admin {
+                    div {class:"border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8",
+                        label {class:"!mb-0 max-w-md", "Conta em uso",
+                            select {value:session.account_id.clone().unwrap_or_default(),disabled:busy(),onchange:move |e|{let id=e.value();async move {busy.set(true);let result=async {let csrf=crate::identity::api::csrf().await?;crate::identity::api::switch_account(id,csrf).await}.await;match result {Ok(())=>{let _=document::eval("window.location.replace('/app/perfil')").await;},Err(e)=>{error.set(e.to_string());busy.set(false);}}}},
+                                for account in &session.accounts {option {key:"{account.id}",value:account.id.clone(),"{account.name} · {account.kind.label()}"}}
+                            }
+                        }
                     }
                 }
                 main { id: "main-content", class: "dashboard-content mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10",

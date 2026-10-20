@@ -76,3 +76,17 @@ pub async fn save_client(
     )
     .map_err(ServerFnError::new)
 }
+
+#[server]
+pub async fn save_account_settings(
+    id: String,
+    plan: String,
+    active: bool,
+    csrf: String,
+) -> Result<(), ServerFnError> {
+    let (mut db, s) = crate::transport::security::write(&csrf)?;
+    numamatsu_core::administration::infrastructure::use_cases::save_account_settings(
+        &mut db, &s, &id, &plan, active,
+    )
+    .map_err(ServerFnError::new)
+}

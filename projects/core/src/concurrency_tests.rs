@@ -72,7 +72,7 @@ fn customer(db: &mut Database, email: &str) -> crate::identity::domain::Session 
     identity::session(db, &token).unwrap()
 }
 #[test]
-fn concurrent_team_additions_cannot_exceed_plan_quota() {
+fn concurrent_invitation_acceptances_cannot_exceed_plan_quota() {
     let fixture = numamatsu_storage::test_connection("core").unwrap();
     let path: String = fixture
         .query_row(
@@ -86,8 +86,14 @@ fn concurrent_team_additions_cannot_exceed_plan_quota() {
     let token = identity::login(&mut db, "admin@example.com", PASSWORD).unwrap();
     let ad = identity::session(&db, &token).unwrap();
     let a = customer(&mut db, "a@example.com");
-    customer(&mut db, "b@example.com");
-    customer(&mut db, "c@example.com");
+    let b = customer(&mut db, "b@example.com");
+    let c = customer(&mut db, "c@example.com");
+    db.connection
+        .execute(
+            "UPDATE core_accounts SET kind='organization' WHERE id=$1",
+            numamatsu_storage::params![a.account_id],
+        )
+        .unwrap();
     crate::plans::application::save(
         &mut db,
         &ad,
@@ -106,14 +112,15 @@ fn concurrent_team_additions_cannot_exceed_plan_quota() {
         .unwrap();
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
     let mut handles = Vec::new();
-    for email in ["b@example.com", "c@example.com"] {
+    for recipient in [b, c] {
+        let invitation =
+            team::invite(&mut db, &a, &recipient.user.id, MemberRole::Viewer, vec![]).unwrap();
         let path = path.clone();
-        let a = a.clone();
         let barrier = barrier.clone();
         handles.push(std::thread::spawn(move || {
             let mut db = Database::open(&path).unwrap();
             barrier.wait();
-            team::add(&mut db, &a, email, MemberRole::Viewer)
+            team::respond(&mut db, &recipient, &invitation, true)
         }));
     }
     let outcomes = handles

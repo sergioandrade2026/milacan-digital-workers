@@ -3,17 +3,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn Home() -> Element {
     rsx! {
-        header { class: "public-header",
-            Link { to: Route::Home {}, class: "brand",
-                "numamatsu"
-                span { class: "brand-dot", "●" }
-            }
-            nav { aria_label: "Navegação principal",
-                a { href: "#como-funciona", "A plataforma" }
-                a { href: "#planos", "Planos" }
-                Link { to: Route::Login {}, class: "button secondary", "Entrar" }
-            }
-        }
+        PublicHeader {}
         main {
             section { class: "hero",
                 div { class: "hero-copy",
@@ -125,26 +115,80 @@ pub fn Home() -> Element {
             section { id: "planos", class: "section plans-section",
                 p { class: "eyebrow", "NO SEU RITMO" }
                 h2 { "Conheça nossos planos" }
-                div { class: "plan-grid",
-                    for (name, detail) in [
-                        ("Basic", "Portifolio Profissional"),
-                    ]
-                    {
-                        article { class: "card",
-                            h3 { "{name}" }
-                            p { "{detail}" }
-                            Link {
-                                to: Route::Register {},
-                                class: "button secondary",
-                                "Começar"
-                            }
-                        }
-                    }
-                }
+                PublicPlans {}
             }
         }
-        footer { class: "public-footer",
-            p { "© 2026 Numamatsu. Todos os direitos reservados." }
-        }
+        PublicFooter {}
     }
+}
+
+#[component]
+pub fn PublicHeader() -> Element {
+    rsx! {header {class:"public-header flex-wrap gap-3 px-4 py-4 sm:px-8",Link {to:Route::Home {},class:"brand","numamatsu" span {class:"brand-dot","●"}}nav {class:"ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm",aria_label:"Navegação principal",a {class:"inline-flex min-h-11 items-center",href:"/#como-funciona","A plataforma"}a {class:"inline-flex min-h-11 items-center",href:"/#planos","Planos"}Link {to:Route::Login {},class:"button secondary","Entrar"}}}}
+}
+#[component]
+pub fn PublicFooter() -> Element {
+    rsx! {footer {class:"public-footer",p {"© 2026 Numamatsu. Todos os direitos reservados."}}}
+}
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PublicPlan {
+    pub key: String,
+    pub name: String,
+    pub max_members: u32,
+    pub max_items: u32,
+    pub modules: Vec<String>,
+}
+#[server]
+pub async fn public_plans() -> Result<Vec<PublicPlan>, ServerFnError> {
+    let db =
+        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
+    Ok(numamatsu_core::plans::application::list(&db)
+        .map_err(ServerFnError::new)?
+        .into_iter()
+        .filter(|p| p.enabled)
+        .map(|p| PublicPlan {
+            key: p.key,
+            name: p.name,
+            max_members: p.max_members,
+            max_items: p.max_items,
+            modules: p
+                .modules
+                .into_iter()
+                .map(|key| match key.as_str() {
+                    "portfolio" => "Portfólio".into(),
+                    "commercial-attendant" => "Atendente Comercial".into(),
+                    "wms" => "Gestão de estoque".into(),
+                    _ => "Recurso adicional".into(),
+                })
+                .collect(),
+        })
+        .collect())
+}
+#[component]
+fn PublicPlans() -> Element {
+    let initial = use_server_future(public_plans)?;
+    let mut data = use_signal(|| {
+        initial
+            .read()
+            .as_ref()
+            .map(|r| r.clone().map_err(|e| e.to_string()))
+            .unwrap_or_else(|| Ok(Vec::new()))
+    });
+    use_effect(move || {
+        spawn(async move {
+            let mut eval=document::eval("const el=document.getElementById('public-plans');if(!el)return;const tick=()=>{if(document.visibilityState==='visible')dioxus.send(true)};window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);const timer=setInterval(tick,30000);const cleanup=new MutationObserver(()=>{if(!el.isConnected){clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);cleanup.disconnect()}});cleanup.observe(document.body,{childList:true,subtree:true});");
+            while eval.recv::<bool>().await.is_ok() {
+                if let Ok(plans) = public_plans().await {
+                    data.set(Ok(plans));
+                }
+            }
+        });
+    });
+    rsx! {div {id:"public-plans",class:"plan-grid",
+        match &*data.read() {
+            Ok(plans)=>rsx!{for plan in plans {article {key:"{plan.key}",class:"card flex flex-col gap-4",h3 {"{plan.name}"}p {class:"!m-0","Até {plan.max_items} produtos e serviços"}p {class:"!m-0","Limite máximo de integrantes: {plan.max_members}"}small {"Inclui o proprietário"}ul {class:"mb-2 space-y-2 text-sm text-slate-600",for module in &plan.modules {li {"{module}"}}}Link {to:Route::Register {},class:"button primary mt-auto","Começar"}}}},
+            Err(_)=>rsx!{p {"Não foi possível carregar os planos agora. Tente novamente em instantes."}},
+        }
+    }}
 }

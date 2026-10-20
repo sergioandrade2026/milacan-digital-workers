@@ -121,7 +121,9 @@ fn ModuleList(global: bool) -> Element {
                                     numamatsu_ui::Icon { name: "settings", class: "size-5" }
                                 }
                             }
-                            if global && (m.manifest.key == "portfolio" || m.manifest.key == "commercial-attendant") {
+                            if global {
+                            div {class:"module-actions",
+                            if m.manifest.key == "portfolio" || m.manifest.key == "commercial-attendant" {
                                 Link {
                                     to: if m.manifest.key == "portfolio" { crate::application::Route::AdminTemplates {} } else { crate::application::Route::AdminAttendant {} },
                                     class: "button secondary min-h-11",
@@ -138,6 +140,8 @@ fn ModuleList(global: bool) -> Element {
                                         data.restart();
                                     },
                                 }
+                            }
+                            }
                             }
                         }
                     }

@@ -208,24 +208,28 @@ Para aparecer no site, o item deve estar **ativo** e com **Exibir no site públi
 
 ## 9. Equipe
 
-Quando essa área estiver disponível para seu acesso, use-a para gerenciar quem participa da conta.
+A área **Equipe** é exclusiva do proprietário de uma conta de organização. O limite máximo do plano inclui o próprio proprietário.
 
-### Adicionar integrante
+### Convidar uma pessoa
 
-1. Informe o **E-mail do integrante**, que já deve ter cadastro na plataforma.
-2. Escolha o **Papel**: Leitor, Editor ou Gestor.
-3. Clique em **Adicionar integrante**.
+1. Peça que a pessoa crie sua conta individual e copie o **ID do usuário**, disponível em **Meu perfil**.
+2. Na conta da empresa, abra **Equipe**, informe esse ID e escolha o papel e as permissões.
+3. Clique em **Enviar convite**.
+4. A pessoa abre **Notificações** em sua própria conta e escolhe **Aceitar convite** ou **Recusar**.
 
-A inclusão depende do limite de integrantes do plano.
+O convite vale por sete dias. A pessoa só recebe acesso depois de aceitar, se ainda houver uma vaga no plano. Você pode cancelar um convite pendente. A conta individual da pessoa continua separada da empresa.
+
+### Usar a conta da empresa
+
+Após aceitar, selecione a empresa em **Conta em uso**. Use esse mesmo seletor para voltar à conta pessoal. Cada conta mostra apenas os dados e opções permitidos para ela.
 
 ### Alterar acesso ou remover integrante
 
-- **Papel:** define o nível de participação do integrante.
-- **Permissões nesta conta:** permite escolher as atividades que ele pode realizar.
-- **Salvar permissões:** aplica as alterações.
-- **Remover integrante:** solicita confirmação para retirar o acesso à conta.
+- **Papel:** sugere um conjunto de permissões.
+- **Permissões nesta conta:** escolha o que a pessoa pode fazer e clique em **Salvar permissões**.
+- **Remover integrante:** confirme para encerrar o acesso à empresa. A conta pessoal permanece disponível.
 
-Só é possível conceder acessos que você tem autorização para administrar. O único proprietário da conta não pode ser removido por essa opção. Após uma alteração, o integrante pode precisar entrar novamente.
+Somente o proprietário administra a equipe. Alterações de permissões podem exigir que a pessoa entre novamente na conta da empresa.
 
 ## 10. Administração — uso dos funcionários autorizados
 
@@ -249,9 +253,9 @@ Consulte as contas individuais e organizações e localize o cliente que deseja 
 | --- | --- |
 | Editar dados do cliente | Altere os dados apresentados e clique em **Salvar cliente**. |
 | Plano | Escolha o plano desejado. |
-| Atribuir plano | Aplica o plano selecionado à conta, substituindo o anterior. Confira os limites antes de confirmar. |
+| Plano | Escolha o plano que deseja atribuir à conta. Confira os limites antes de salvar. |
 | Conta ativa | Marcado: a conta pode ser utilizada. Desmarcado: fica suspensa, inclusive seu Portfólio público. |
-| Salvar disponibilidade | Confirma a situação ativa ou suspensa da conta. |
+| Salvar | Salva juntos o plano selecionado e a situação da conta. Se houver algum impedimento, nenhuma das duas mudanças é aplicada. |
 
 ### Usuários
 
@@ -279,7 +283,7 @@ Use **Criar plano** para adicionar uma oferta ou **Editar plano** para ajustar u
 | --- | --- |
 | Identificador | Código curto do plano. Use letras minúsculas, números e hífens. Não pode ser alterado depois de criado. |
 | Nome | Nome apresentado aos clientes. |
-| Limites | Defina as quantidades permitidas de integrantes e itens. |
+| Limites | Defina o número máximo de integrantes, incluindo o proprietário, e de itens. |
 | Módulos | Selecione as ferramentas incluídas no plano. |
 | Disponível para novas assinaturas | Define se o plano pode ser escolhido para novas assinaturas. |
 | Salvar versão | Grava as condições do plano. |
@@ -433,3 +437,7 @@ Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos est
 Ao pedir ajuda, informe a página, o que tentou fazer e a mensagem apresentada. Se possível, envie uma captura da tela sem dados sensíveis. Nunca envie sua senha ou links de recuperação.
 
 </div>
+
+Os planos disponíveis na página inicial acompanham as alterações salvas pela administração. Ao voltar à página, a lista é atualizada; enquanto ela estiver aberta, a atualização acontece em até 30 segundos.
+
+No cadastro, contas individuais informam **Nome completo**; organizações informam **Nome do responsável** e **Razão social**. As páginas de entrada e cadastro também oferecem os links **A plataforma** e **Planos** no cabeçalho e o copyright no rodapé.
