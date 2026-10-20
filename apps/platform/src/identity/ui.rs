@@ -328,7 +328,7 @@ pub fn Register() -> Element {
                     }
                 }
             }
-            Link { to: Route::Login {}, class: "text-link", "Já tenho uma conta" }
+            Link { to: Route::Login {}, class: "text-link w-full text-center", "Já tenho uma conta" }
         }
     }
 }
