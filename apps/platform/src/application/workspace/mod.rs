@@ -198,7 +198,20 @@ fn AuthorizedShell(session: Session) -> Element {
             }
         }
     }
+    if !admin && session.permissions.contains(&Permission::WmsUse) {
+        if let Some(Ok(items)) = &*modules.read() {
+            if items.iter().any(|m| m.manifest.key == "wms" && m.usable()) {
+                links.push((
+                    Route::Stock {},
+                    "Gestão de estoques",
+                    "modules",
+                    matches!(route, Route::Stock {}),
+                ));
+            }
+        }
+    }
     let section = match route {
+        Route::Stock {} => "Gestão de estoques",
         Route::Notifications {} => "Notificações",
         Route::Team {} => "Equipe",
         Route::AdminTemplates {} => "Portfólio · Templates",
@@ -263,10 +276,11 @@ fn AuthorizedShell(session: Session) -> Element {
                     for (to, label, icon, selected) in links {
                         Link {
                             key: "{to}",
-                            to,
+                            to: to.clone(),
                             class: if selected { "dashboard-nav-link dashboard-nav-active" } else { "dashboard-nav-link" },
                             numamatsu_ui::Icon { name: icon }
                             "{label}"
+                            if matches!(to,Route::Notifications {}) {crate::wms::ui::StockBadge {}}
                         }
                     }
                 }

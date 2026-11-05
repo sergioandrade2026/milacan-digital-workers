@@ -72,7 +72,9 @@ pub fn Notifications() -> Element {
         .cloned()
         .unwrap_or_default();
     rsx! {
-        div {class:"page-heading",p {class:"eyebrow","NOTIFICAÇÕES"}h1 {"Convites para empresas"}p {"Confira a empresa, o responsável e as permissões antes de aceitar. Sua conta individual continua separada."}}
+        div {class:"page-heading",p {class:"eyebrow","NOTIFICAÇÕES"}h1 {"Suas notificações"}p {"Veja os avisos da sua conta e os convites para participar de empresas."}}
+        crate::wms::ui::StockNotifications {}
+        h2 {class:"mb-4 text-xl font-semibold","Convites para empresas"}
         numamatsu_ui::Notice {message:message()}
         if invitations.is_empty() {section {class:"card",h2 {"Nenhum convite pendente"}p {"Depois de aceitar um convite, a empresa aparece no seletor Conta em uso. Você pode alternar entre ela e sua conta individual."}}}
         div {class:"stack",

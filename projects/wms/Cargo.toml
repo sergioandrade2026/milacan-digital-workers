@@ -4,3 +4,12 @@ version.workspace = true
 edition.workspace = true
 [dependencies]
 numamatsu-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+numamatsu-storage = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+aes-gcm = { version = "0.10", optional = true }
+url = "2"
+[features]
+default = []
+server = ["dep:numamatsu-storage", "dep:rand", "dep:aes-gcm"]

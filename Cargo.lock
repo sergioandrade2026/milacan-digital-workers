@@ -2845,7 +2845,13 @@ dependencies = [
 name = "numamatsu-wms"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm",
  "numamatsu-contracts",
+ "numamatsu-storage",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

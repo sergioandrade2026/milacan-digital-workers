@@ -57,6 +57,8 @@ pub enum Route {
     Notifications {},
     #[route("/app/equipe")]
     Team {},
+    #[route("/app/estoques")]
+    Stock {},
     #[route("/app/atendente-comercial")]
     Attendant {},
     #[route("/app/portfolio")]
@@ -100,6 +102,7 @@ use crate::template_studio::{
     renderer::{CustomPublicPage, TemplatePreview},
     ui::AdminTemplates,
 };
+use crate::wms::ui::Stock;
 #[component]
 pub fn App() -> Element {
     #[cfg(feature = "server")]

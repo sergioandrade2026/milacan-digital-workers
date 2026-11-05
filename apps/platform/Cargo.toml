@@ -15,10 +15,11 @@ rpassword = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+tokio = { workspace = true, optional = true }
 [features]
 default = []
 web = ["dioxus/web"]
-server = ["dioxus/server", "numamatsu-core/server", "numamatsu-portfolio/server", "numamatsu-commercial-attendant/server", "dep:rpassword", "dep:http", "dep:serde_json", "dep:reqwest"]
+server = ["dep:tokio","dioxus/server", "numamatsu-core/server", "numamatsu-wms/server", "numamatsu-portfolio/server", "numamatsu-commercial-attendant/server", "dep:rpassword", "dep:http", "dep:serde_json", "dep:reqwest"]
 [dev-dependencies]
 tokio.workspace = true
 dioxus-ssr = "=0.7.10"

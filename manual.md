@@ -418,7 +418,61 @@ Abra esta opção para consultar os registros. Mostra consultas, bloqueios e alt
 
 Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos estão ativos e se os itens desejados estão marcados para compartilhamento. Muitas consultas seguidas podem exigir uma espera de um minuto.
 
-## 12. Dúvidas e problemas comuns
+## 12. Gestão de estoques
+
+Use este módulo para controlar produtos e insumos, receber avisos de baixa e solicitar reposição ao fornecedor.
+
+### Ativar o módulo
+
+O administrador disponibiliza **Gestão de estoques** em **Módulos** e o inclui nos planos desejados. O cliente ativa o módulo em **Módulos**. Integrantes da equipe precisam da permissão **Usar Gestão de estoques**.
+
+### Itens
+
+- **Novo item:** informe nome, unidade, saldo inicial, limite para avisar reposição e quantidade para comprar.
+- **Pesquisar:** localiza itens pelo nome.
+- **Editar:** altera os dados e a configuração do fornecedor.
+- **Entrada ou saída:** registra uma quantidade e o motivo. Uma saída não pode deixar o saldo negativo.
+- **Excluir:** retira o item da lista e desliga seus envios automáticos. O histórico é preservado.
+
+As quantidades aceitam até três casas decimais, por exemplo, 1,250 kg. O saldo deste módulo é controlado pelas movimentações registradas nele.
+
+### Reposição e notificações
+
+Um item aparece em **Reposição** quando seu saldo fica **menor** que o limite definido. Se o limite for 5, o aviso aparece com 4; com saldo 5, ele não aparece.
+
+A baixa também aparece em **Notificações**, com nome, saldo e limite. **Marcar como lida** retira a indicação de nova notificação para você; o item continua precisando de reposição. Ao registrar uma entrada suficiente, o aviso é encerrado automaticamente. Uma nova baixa gera outro aviso.
+
+### Configurar o POST do fornecedor
+
+Peça ao fornecedor os dados da integração e preencha em **Editar**:
+
+| Campo | Como usar |
+| --- | --- |
+| Endereço HTTPS do fornecedor | Endereço que recebe o pedido de compra. |
+| Cabeçalhos do POST (JSON) | Dados de autorização fornecidos pelo fornecedor. Ao editar, deixe vazio para manter os dados salvos; use `{}` para limpar. |
+| Corpo do POST (JSON) | Conteúdo do pedido, no formato solicitado pelo fornecedor. |
+| Quantidade para comprar | Quantidade enviada quando o pedido usar o campo automático correspondente. |
+| Intervalo entre envios | Tempo mínimo para repetir a solicitação automática, entre 1 minuto e 7 dias. |
+
+O corpo pode usar `{{item_id}}`, `{{name}}`, `{{unit}}`, `{{quantity}}`, `{{threshold}}`, `{{order_quantity}}` e `{{request_id}}`. A plataforma substitui esses campos pelos dados do item em cada envio. Não é necessário escrever um programa; preencha o JSON fornecido pela integração.
+
+### Enviar manualmente ou automaticamente
+
+**Manual:** mantenha o switch **Envio automático** desligado. Na aba **Reposição**, clique em **Solicitar compra** quando quiser enviar o pedido.
+
+**Automático:** configure o POST e ative o switch individual do item. A plataforma verifica periodicamente o estoque, mesmo com a página fechada, e envia no intervalo escolhido enquanto o saldo continuar abaixo do limite. A primeira solicitação aguarda o intervalo configurado. Cada envio pode gerar uma compra no fornecedor.
+
+Os envios param quando o saldo deixa de estar baixo, o switch é desligado, o item é excluído ou a conta/módulo fica indisponível.
+
+### Envios e movimentações
+
+**Envios ao fornecedor** mostra as últimas 50 solicitações, se foram manuais ou automáticas, o resultado, a data e o protocolo. **Recebido pelo fornecedor** indica que a integração aceitou a solicitação; não confirma entrega ou pagamento.
+
+Se o recebimento ficar incerto, o automático é pausado. Consulte o fornecedor antes de reenviar ou reativar. Um envio em andamento impede outro envio simultâneo do mesmo item.
+
+**Movimentações** mostra os últimos 50 registros de entrada e saída, com motivo e saldo resultante. Solicitar uma compra não aumenta o estoque: use **Entrada ou saída** quando receber o material.
+
+## 13. Dúvidas e problemas comuns
 
 | Situação | O que fazer |
 | --- | --- |

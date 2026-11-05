@@ -9,6 +9,7 @@ mod plans;
 mod portfolio;
 mod template_studio;
 mod transport;
+mod wms;
 fn main() {
     #[cfg(feature = "server")]
     {
@@ -41,6 +42,10 @@ fn main() {
                     eprintln!("{e}");
                     std::process::exit(1)
                 });
+            numamatsu_wms::infrastructure::Repository::configured().unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
             println!("Migrações PostgreSQL aplicadas.");
             return;
         }
@@ -109,5 +114,10 @@ fn main() {
     {
         eprintln!("Portfolio media optimizer unavailable: {error}");
     }
+    #[cfg(feature = "server")]
+    wms::worker::start().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     dioxus::launch(application::App);
 }

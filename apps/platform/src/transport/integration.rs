@@ -338,6 +338,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     let admin = identity::session(&db, &setup_token).unwrap();
     verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
     verify_attendant(&mut db, &sessions, &admin, &setup_token, &setup_csrf).await;
+    verify_stock(&mut db, &sessions, &admin).await;
 }
 
 fn fixture_profile(email: &str) -> Profile {
@@ -1271,4 +1272,130 @@ async fn verify_attendant(
         .events
         .iter()
         .any(|e| e.outcome == "blocked"));
+}
+
+async fn verify_stock(
+    db: &mut Database,
+    sessions: &[numamatsu_core::identity::domain::Session],
+    admin: &numamatsu_core::identity::domain::Session,
+) {
+    use crate::wms::api;
+    use numamatsu_core::{
+        module_access::application as modules,
+        plans::{application as plans, domain::PlanDraft},
+    };
+    use numamatsu_wms::{domain::Draft, infrastructure::Repository};
+    let account = sessions[0].account_id.as_deref().unwrap();
+    numamatsu_core::administration::application::account_state(db, admin, account, true).unwrap();
+    let csrf = "c".repeat(64);
+    let a = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
+    let b = identity::login(db, "bob@example.com", "TestSecure123!").unwrap();
+    assert!(context("", &csrf)
+        .scope(api::overview(String::new()))
+        .await
+        .is_err());
+    assert!(
+        context(&a, &csrf)
+            .scope(api::overview(String::new()))
+            .await
+            .is_err(),
+        "A plan without WMS must not expose stock"
+    );
+    modules::global_toggle(db, admin, "wms", true).unwrap();
+    let mut plan = plans::list(db)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.key == "basic")
+        .unwrap();
+    plan.modules.push("wms".into());
+    plans::save(
+        db,
+        admin,
+        PlanDraft {
+            key: plan.key,
+            name: plan.name,
+            enabled: true,
+            max_members: plan.max_members,
+            max_items: plan.max_items,
+            max_domains: plan.max_domains,
+            modules: plan.modules,
+        },
+    )
+    .unwrap();
+    for session in sessions {
+        modules::toggle(db, session, "wms", true).unwrap();
+    }
+    let draft = Draft {
+        name: "Farinha".into(),
+        unit: "kg".into(),
+        initial_quantity: "1".into(),
+        threshold: "2".into(),
+        supplier_url: "https://supplier.example/orders".into(),
+        ..Default::default()
+    };
+    assert!(context(&a, &csrf)
+        .scope(api::save(draft.clone(), "invalid".into()))
+        .await
+        .is_err());
+    let id = context(&a, &csrf)
+        .scope(api::save(draft, csrf.clone()))
+        .await
+        .unwrap();
+    assert!(context(&b, &csrf)
+        .scope(api::edit(id.clone()))
+        .await
+        .is_err());
+    assert!(context(&b, &csrf)
+        .scope(api::remove(id.clone(), csrf.clone()))
+        .await
+        .is_err());
+    assert!(context(&b, &csrf)
+        .scope(api::automation(id.clone(), true, csrf.clone()))
+        .await
+        .is_err());
+    assert!(context(&b, &csrf)
+        .scope(api::request_purchase(id.clone(), csrf.clone()))
+        .await
+        .is_err());
+    assert!(context(&b, &csrf)
+        .scope(api::overview(String::new()))
+        .await
+        .unwrap()
+        .items
+        .is_empty());
+    let alerts = context(&a, &csrf).scope(api::alerts()).await.unwrap();
+    assert_eq!(alerts.len(), 1);
+    assert!(alerts[0].unread);
+    context(&a, &csrf)
+        .scope(api::read_alert(alerts[0].id.clone(), csrf.clone()))
+        .await
+        .unwrap();
+    assert!(!context(&a, &csrf).scope(api::alerts()).await.unwrap()[0].unread);
+    let job = Repository::configured()
+        .unwrap()
+        .claim(account, &id, false)
+        .unwrap();
+    modules::global_toggle(db, admin, "wms", false).unwrap();
+    assert!(
+        crate::wms::worker::dispatch(job).await.is_err(),
+        "A queued purchase must not send after module deactivation"
+    );
+    assert!(context(&a, &csrf)
+        .scope(api::alerts())
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(context(&a, &csrf)
+        .scope(api::request_purchase(id.clone(), csrf.clone()))
+        .await
+        .is_err());
+    assert_eq!(
+        Repository::configured()
+            .unwrap()
+            .overview(account, &sessions[0].user.id, "")
+            .unwrap()
+            .attempts[0]
+            .status,
+        "cancelled"
+    );
 }

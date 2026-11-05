@@ -35,7 +35,7 @@ impl Permission {
             Self::ModulesManage => "Ativar módulos",
             Self::TeamManage => "Gerenciar equipe",
             Self::PortfolioUse => "Usar Portfólio",
-            Self::WmsUse => "Usar WMS",
+            Self::WmsUse => "Usar Gestão de estoques",
         }
     }
 }

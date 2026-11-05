@@ -158,7 +158,7 @@ pub async fn public_plans() -> Result<Vec<PublicPlan>, ServerFnError> {
                 .map(|key| match key.as_str() {
                     "portfolio" => "Portfólio".into(),
                     "commercial-attendant" => "Atendente Comercial".into(),
-                    "wms" => "Gestão de estoque".into(),
+                    "wms" => "Gestão de estoques".into(),
                     _ => "Recurso adicional".into(),
                 })
                 .collect(),
