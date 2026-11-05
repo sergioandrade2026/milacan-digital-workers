@@ -178,8 +178,9 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
     let mut items: Vec<numamatsu_portfolio::catalog::domain::Item> = if admin || !catalog {
         vec![]
     } else {
-        repo.items(&account)
-            .map_err(ServerFnError::new)?
+        let mut source = repo.items(&account).map_err(ServerFnError::new)?;
+        crate::wms::publication::apply(&account, &mut settings, &mut source);
+        source
             .into_iter()
             .filter_map(|i| settings.public_item(i))
             .collect()
@@ -201,7 +202,7 @@ pub async fn public_document(
     slug: String,
     page: String,
 ) -> Result<Option<Rendered>, ServerFnError> {
-    let (settings, account, repo) = crate::portfolio::api::publication(&slug)?;
+    let (mut settings, account, repo) = crate::portfolio::api::publication(&slug)?;
     let selection = repo
         .template_selection(&account)
         .map_err(ServerFnError::new)?;
@@ -222,9 +223,9 @@ pub async fn public_document(
         return Ok(None);
     }
     let categories = repo.categories(&account).map_err(ServerFnError::new)?;
-    let items = repo
-        .items(&account)
-        .map_err(ServerFnError::new)?
+    let mut source = repo.items(&account).map_err(ServerFnError::new)?;
+    crate::wms::publication::apply(&account, &mut settings, &mut source);
+    let items = source
         .into_iter()
         .filter_map(|i| settings.public_item(i))
         .collect();

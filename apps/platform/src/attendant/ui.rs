@@ -246,7 +246,7 @@ fn Configuration(
                         }
                     }
                     p { class: "mt-3 text-sm text-slate-500",
-                        "Preço e estoque também precisam estar liberados no Portfólio. Informações bloqueadas não são enviadas e não geram encaminhamento para outras pessoas."
+                        "O estoque vem somente do WMS, que precisa estar ativo. Preço e estoque também precisam estar liberados no Portfólio. Informações bloqueadas não são enviadas."
                     }
                     button { class: "button primary mt-4", disabled: busy(), "Salvar configurações" }
                 }

@@ -24,7 +24,9 @@ pub struct Item {
     pub colors: String,
     pub variants: String,
     pub price: Option<i64>,
-    pub stock: Option<i64>,
+    /// Read-only publication value populated exclusively from WMS. Never saved by the catalog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<serde_json::Number>,
     pub active: bool,
     pub published: bool,
     pub images: Vec<String>,
@@ -61,8 +63,8 @@ impl Item {
         self.sku = self.id.clone();
         self.colors = text(&self.colors, 500, "Cores", false)?;
         self.variants = text(&self.variants, 4000, "Tipos e atributos", false)?;
-        if self.price.is_some_and(|v| v < 0) || self.stock.is_some_and(|v| v < 0) {
-            return Err("Preço e estoque não podem ser negativos.".into());
+        if self.price.is_some_and(|v| v < 0) {
+            return Err("Preço não pode ser negativo.".into());
         }
         if self.kind == "service" {
             self.stock = None;

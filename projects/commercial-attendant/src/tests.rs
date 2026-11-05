@@ -8,7 +8,7 @@ fn item() -> Item {
         category_id: "b".repeat(32),
         description: "Peça artesanal".into(),
         price: Some(12345),
-        stock: Some(17),
+        stock: Some(17.into()),
         ..Item::new()
     }
 }
@@ -60,7 +60,7 @@ fn restrictions_are_intersection_and_apply_to_categories_and_publication() {
     assert!(s.project(&p, &i).unwrap().price_cents.is_none());
     p.hide_price = false;
     p.hide_stock = false;
-    assert_eq!(s.project(&p, &i).unwrap().stock, Some(17));
+    assert_eq!(s.project(&p, &i).unwrap().stock, Some(17.into()));
     s.all_categories = false;
     assert!(s.project(&p, &i).is_none());
     s.categories.push(i.category_id.clone());

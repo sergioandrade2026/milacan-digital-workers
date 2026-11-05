@@ -45,7 +45,7 @@ mod tests {
                 name: "Produto do catálogo".into(),
                 description: "Descrição de demonstração".repeat(10),
                 price: Some(987654),
-                stock: Some(1234),
+                stock: Some(1234.into()),
                 ..Item::new()
             })
             .collect();

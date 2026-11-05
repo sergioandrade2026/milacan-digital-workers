@@ -60,7 +60,21 @@ fn not_sending(
 }
 impl Repository {
     pub fn configured() -> Result<Self, String> {
-        Self::open(Connection::configured_for("wms").map_err(error)?)
+        let connection = Connection::configured_for("wms").map_err(error)?;
+        static MIGRATED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+            std::sync::OnceLock::new();
+        let schema =
+            std::env::var("NUMAMATSU_DATABASE_SCHEMA").unwrap_or_else(|_| "numamatsu".into());
+        let mut migrated = MIGRATED
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| "Falha no controle de migrações de estoque.".to_owned())?;
+        if migrated.contains(&schema) {
+            return Ok(Self { connection });
+        }
+        let repo = Self::open(connection)?;
+        migrated.insert(schema);
+        Ok(repo)
     }
     fn open(mut connection: Connection) -> Result<Self, String> {
         let tx = connection.transaction().map_err(error)?;
@@ -68,6 +82,7 @@ impl Repository {
         for (version, sql) in [
             (1_i64, include_str!("001.sql")),
             (2_i64, include_str!("002.sql")),
+            (3_i64, include_str!("003.sql")),
         ] {
             let checksum = numamatsu_storage::checksum(sql);
             let stored: Option<String> = tx
@@ -386,6 +401,30 @@ impl Repository {
             request_id,
             supplier,
         })
+    }
+    pub fn balances(
+        &self,
+        account: &str,
+    ) -> Result<std::collections::BTreeMap<String, i64>, String> {
+        let mut query=self.connection.prepare("SELECT id,quantity FROM wms_items WHERE account=$1 AND active=1 AND catalog_active=1 AND catalog_id=id").map_err(error)?;
+        query
+            .query_map(params![account], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(error)?
+            .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
+            .map_err(error)
+    }
+    pub fn balances_for(
+        &self,
+        account: &str,
+        ids: &[String],
+    ) -> Result<std::collections::BTreeMap<String, i64>, String> {
+        let ids = serde_json::to_string(ids).map_err(error)?;
+        let mut query=self.connection.prepare("SELECT id,quantity FROM wms_items WHERE account=$1 AND active=1 AND catalog_active=1 AND catalog_id=id AND id IN(SELECT jsonb_array_elements_text($2::text::jsonb))").map_err(error)?;
+        query
+            .query_map(params![account, ids], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(error)?
+            .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
+            .map_err(error)
     }
     pub fn can_dispatch(
         &self,

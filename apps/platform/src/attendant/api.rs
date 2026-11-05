@@ -127,9 +127,10 @@ pub(super) fn integration_for(
     let mut settings = ensure_access(&repo, &account, operation)?;
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
-    let portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
+    let mut portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
     settings.whatsapp = portfolio.whatsapp.clone();
-    let items = catalog.items(&account).map_err(ServerFnError::new)?;
+    let mut items = catalog.items(&account).map_err(ServerFnError::new)?;
+    crate::wms::publication::apply(&account, &mut portfolio, &mut items);
     Ok(Integration {
         account,
         repo,

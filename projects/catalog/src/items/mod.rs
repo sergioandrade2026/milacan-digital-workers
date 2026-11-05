@@ -11,5 +11,4 @@ pub struct StockProduct {
     pub id: String,
     pub name: String,
     pub active: bool,
-    pub stock: Option<i64>,
 }

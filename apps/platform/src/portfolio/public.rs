@@ -311,7 +311,7 @@ pub(crate) fn ItemDetails(settings: Settings, item: Item) -> Element {
                             p { class: "mb-6 text-base leading-8 whitespace-pre-line break-words text-portfolio-ink/75", "{item.description}" }
                             if item.stock.is_some() || !item.sku.is_empty() || !item.colors.is_empty() || !item.variants.is_empty() {
                                 dl { class: "mb-7 space-y-4 border-y border-black/10 py-5 text-sm",
-                                    if let Some(stock) = item.stock { div { dt { class: "mb-1 font-semibold", "Estoque" } dd { class: "m-0 text-portfolio-ink/65", "{stock}" } } }
+                                    if let Some(stock) = item.stock.as_ref().filter(|_|!settings.hide_stock) { div { dt { class: "mb-1 font-semibold", "Estoque" } dd { class: "m-0 text-portfolio-ink/65", "{stock}" } } }
                                     if !item.sku.is_empty() { div { dt { class: "mb-1 font-semibold", "ID" } dd { class: "m-0 break-words text-portfolio-ink/65", "{item.sku}" } } }
                                     if !item.colors.is_empty() { div { dt { class: "mb-1 font-semibold", "Cores" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.colors}" } } }
                                     if !item.variants.is_empty() { div { dt { class: "mb-1 font-semibold", "Detalhes" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.variants}" } } }

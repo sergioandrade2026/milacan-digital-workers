@@ -116,12 +116,13 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | ID automático | Identificador único criado pela plataforma ao salvar. Não pode ser alterado. |
 | Cores | Informe as cores disponíveis, se necessário. |
 | Preço (R$) | Informe o preço ou deixe vazio para não informar. |
-| Unidades em estoque | Quantidade disponível. Aparece para produtos e é opcional. |
 | Tipos, medidas e outros atributos | Informe tamanhos, materiais, formatos ou outras características. |
 | Item ativo | Mantenha marcado para que o item possa aparecer no site. |
 | Exibir no site público | Marque para publicar o item. Ele também precisa estar ativo. |
 
 Somente **Nome**, **Tipo**, **Descrição** e **Categoria** precisam ser preenchidos. O ID é gerado automaticamente ao salvar e aparece na edição e na mensagem de WhatsApp. É possível salvar e publicar um produto ou serviço sem foto.
+
+O estoque é administrado exclusivamente em **Gestão de estoques (WMS)**, por meio de entradas e saídas.
 
 ### Imagens
 
@@ -165,7 +166,7 @@ Configure a apresentação que seus visitantes verão.
 | Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
 | WhatsApp de contato | Informe código do país, DDD e número, como 5511999999999. O número aparece na página Contato. Nela, o botão abre uma conversa com pedido geral de informações. Nos itens, a mensagem inclui nome e ID. |
 | Ocultar preços | Marcado: os preços não aparecem para visitantes. |
-| Ocultar estoque | Marcado: as quantidades não aparecem para visitantes. |
+| Ocultar estoque | Com Gestão de estoques ativa, permite ocultar ou exibir o saldo do WMS. Sem o módulo ativo, o estoque nunca é mostrado e esta opção fica desabilitada. |
 | Salvar configurações | Grava as alterações. |
 | Visualizar portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
 
@@ -173,7 +174,7 @@ A galeria usa os produtos e imagens publicados da sua conta. Se o catálogo esti
 
 Confira as páginas pelo seletor de prévia e clique em **Salvar e aplicar template** para confirmar. Se ainda não cadastrou o site, salve primeiro o nome e o endereço no formulário abaixo da galeria.
 
-Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O campo também precisa estar preenchido no cadastro do item.
+Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O preço precisa estar preenchido no cadastro do item. O saldo vem somente do WMS e só aparece com Gestão de estoques ativa.
 
 ### Templates criados pela equipe
 
@@ -390,7 +391,7 @@ Cadastrar um número no Portfólio não comprova que ele pertence à empresa. A 
 | Imagens | Permite consultar as fotos dos itens autorizados. |
 | Cores, medidas e características | Libera esses detalhes do cadastro. |
 | Preço | Permite informar preços, desde que também estejam liberados no Portfólio. Começa bloqueado. |
-| Estoque e disponibilidade | Permite informar quantidades e disponibilidade, desde que o estoque também esteja liberado no Portfólio. Começa bloqueado. |
+| Estoque e disponibilidade | Permite consultar o saldo do WMS, desde que Gestão de estoques esteja ativa e o estoque esteja liberado no Portfólio. Começa bloqueado. |
 
 Nome, ID e tipo identificam os itens. Somente itens ativos e publicados podem ser consultados; as subcategorias acompanham sua categoria principal.
 
@@ -436,7 +437,7 @@ O **Catálogo é o único local de cadastro dos produtos**. Os produtos da sua c
 - **Entrada ou saída:** registra uma quantidade e o motivo. Uma saída não pode deixar o saldo negativo.
 - Para excluir um produto, use o **Catálogo**. Ele sai da lista de estoque, os envios são interrompidos e o histórico é preservado.
 
-Na primeira importação, o WMS utiliza o estoque informado no cadastro do catálogo; se não houver saldo informado, começa em zero. Depois disso, as entradas e saídas são registradas no WMS. Atualizar o catálogo não sobrescreve o saldo nem duplica movimentações.
+Os novos produtos começam com saldo zero no WMS. Registre a contagem inicial e todas as entradas e saídas em Gestão de estoques. O catálogo não possui campo para alterar quantidades. Saldos antigos do catálogo são migrados uma única vez, preservando qualquer saldo já controlado pelo WMS. Atualizar o catálogo não sobrescreve o saldo nem duplica movimentações.
 
 As quantidades aceitam até três casas decimais, por exemplo, 1,250 kg. Produtos inativos no catálogo continuam visíveis para consulta e movimentação, mas não geram pedidos ao fornecedor. Após reativá-los no catálogo, confira e ligue novamente o automático, se desejar.
 

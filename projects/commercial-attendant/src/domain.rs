@@ -107,7 +107,7 @@ impl Settings {
                 .then_some(item.price)
                 .flatten(),
             stock: (self.stock && !portfolio.hide_stock)
-                .then_some(item.stock)
+                .then_some(item.stock.clone())
                 .flatten(),
         })
     }
@@ -135,7 +135,7 @@ pub struct CatalogItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price_cents: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stock: Option<i64>,
+    pub stock: Option<serde_json::Number>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -288,7 +288,7 @@ pub fn answer(
                 message.push_str(&item.price_cents.map(|p| format!("\nPreço: R$ {},{:02}",p/100,p%100)).unwrap_or_else(|| "\nPreço não informado.".into()));
             }
             if stock {
-                message.push_str(&item.stock.map(|s|format!("\nEstoque: {s}")).unwrap_or_else(||"\nEstoque não informado.".into()));
+                message.push_str(&item.stock.as_ref().map(|s|format!("\nEstoque: {s}")).unwrap_or_else(||"\nEstoque não informado.".into()));
             }
             if !price && !stock {
                 if let Some(description) = &item.description {

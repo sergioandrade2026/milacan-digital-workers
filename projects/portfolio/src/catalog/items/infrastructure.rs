@@ -18,7 +18,10 @@ impl Repository {
         rows.iter()
             .map(|s| {
                 serde_json::from_str::<Item>(s)
-                    .map(Item::with_display_id)
+                    .map(|mut item| {
+                        item.stock = None;
+                        item.with_display_id()
+                    })
                     .map_err(error)
             })
             .collect()
@@ -38,7 +41,10 @@ impl Repository {
             .map_err(error)?
             .ok_or("Item indisponível.")?;
         serde_json::from_str::<Item>(&data)
-            .map(Item::with_display_id)
+            .map(|mut item| {
+                item.stock = None;
+                item.with_display_id()
+            })
             .map_err(error)
     }
 
@@ -62,6 +68,7 @@ impl Repository {
     pub fn save_item(&mut self, account: &str, item: Item, limit: i64) -> Result<String, String> {
         valid_id(account)?;
         let mut item = item;
+        item.stock = None;
         let new = item.id.is_empty();
         if new {
             item.id = id();
@@ -185,20 +192,19 @@ pub fn normalize_uuid(value: &str) -> Result<String, String> {
 }
 
 impl Repository {
-    /// Stock receives only product identity, activity and an optional starting balance.
+    /// Stock receives product identity and activity only. Quantities belong to WMS.
     pub fn stock_products(
         &self,
         account: &str,
     ) -> Result<Vec<numamatsu_catalog::items::StockProduct>, String> {
         valid_id(account)?;
-        let mut query=self.connection.prepare("SELECT id,data::jsonb->>'name',COALESCE((data::jsonb->>'active')::boolean,false),(data::jsonb->>'stock')::bigint FROM items WHERE account=$1 AND data::jsonb->>'kind'='product' ORDER BY id").map_err(error)?;
+        let mut query=self.connection.prepare("SELECT id,data::jsonb->>'name',COALESCE((data::jsonb->>'active')::boolean,false) FROM items WHERE account=$1 AND data::jsonb->>'kind'='product' ORDER BY id").map_err(error)?;
         query
             .query_map(params![account], |r| {
                 Ok(numamatsu_catalog::items::StockProduct {
                     id: r.get(0)?,
                     name: r.get(1)?,
                     active: r.get(2)?,
-                    stock: r.get(3)?,
                 })
             })
             .map_err(error)?

@@ -241,7 +241,6 @@ fn ItemForm(
             .map(|p| format!("{}.{:02}", p / 100, p % 100))
             .unwrap_or_default()
     });
-    let mut stock = use_signal(|| item().stock.map(|v| v.to_string()).unwrap_or_default());
     let mut busy = use_signal(|| false);
     let mut uploading = use_signal(|| false);
     let mut message = use_signal(String::new);
@@ -279,15 +278,6 @@ fn ItemForm(
                                     None
                                 } else {
                                     Some(parse_price(&price()).map_err(ServerFnError::new)?)
-                                };
-                                draft.stock = if stock().trim().is_empty() {
-                                    None
-                                } else {
-                                    Some(
-                                        stock()
-                                            .parse::<i64>()
-                                            .map_err(|_| ServerFnError::new("Estoque inválido."))?,
-                                    )
                                 };
                                 let csrf = crate::identity::api::csrf().await?;
                                 super::api::save_item(draft, csrf).await
@@ -468,17 +458,7 @@ fn ItemForm(
                                     oninput: move |e| price.set(e.value()),
                                 }
                             }
-                            if item().kind == "product" {
-                                label {
-                                    "Unidades em estoque"
-                                    input {
-                                        r#type: "number",
-                                        min: 0,
-                                        value: stock(),
-                                        oninput: move |e| stock.set(e.value()),
-                                    }
-                                }
-                            }
+
                         }
                         label {
                             "Tipos, medidas e outros atributos"
@@ -710,6 +690,11 @@ fn Configuration() -> Element {
 }
 #[component]
 fn SettingsForm(initial: Settings) -> Element {
+    let stock_access = use_server_future(super::api::stock_available)?;
+    let stock_enabled = stock_access
+        .read()
+        .as_ref()
+        .is_some_and(|r| matches!(r, Ok(true)));
     let custom_selected = use_signal(|| None::<String>);
     let custom_pages = use_signal(Vec::<numamatsu_portfolio::templates::domain::PageInfo>::new);
     let mut ready = use_signal(|| !initial.slug.is_empty() && !initial.logo.is_empty());
@@ -728,6 +713,7 @@ fn SettingsForm(initial: Settings) -> Element {
                 e.prevent_default();
                 async move {
                     busy.set(true);
+                    message.set(String::new());
                     let r = async {
                         let csrf = crate::identity::api::csrf().await?;
                         super::api::save_settings(s(), csrf).await
@@ -833,17 +819,19 @@ fn SettingsForm(initial: Settings) -> Element {
                 label { class: "checkbox-label",
                     input {
                         r#type: "checkbox",
-                        checked: s().hide_stock,
+                        checked: s().hide_stock || !stock_enabled,
+                        disabled: !stock_enabled,
                         onchange: move |e| s.write().hide_stock = e.checked(),
                     }
                     "Ocultar estoque"
                 }
+                if !stock_enabled {p {class:"text-sm text-slate-500","Ative Gestão de estoques para permitir a exibição de saldos no portfólio. O catálogo não gerencia quantidades."}}
             }
             numamatsu_ui::Notice {
                 message: message(),
                 success: message() == "Configurações salvas.",
             }
-            button { class: "button primary", disabled: busy(), "Salvar configurações" }
+            button { class: "button primary", disabled: busy(), if busy() {"Salvando…"} else {"Salvar configurações"} }
         }
     }
 }

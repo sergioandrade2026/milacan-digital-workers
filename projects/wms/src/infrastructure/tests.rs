@@ -25,10 +25,17 @@ fn configure(r: &mut Repository, account: &str, mut draft: Draft) -> Result<Stri
         id: id(),
         name: draft.name.clone(),
         active: true,
-        stock: Some(draft.initial_quantity.parse().unwrap()),
     };
     r.sync_catalog(account, std::slice::from_ref(&product))?;
     draft.id = product.id;
+    r.adjust(
+        account,
+        "owner",
+        &draft.id,
+        &draft.initial_quantity,
+        false,
+        "Contagem inicial no WMS",
+    )?;
     draft.version = r.edit(account, &draft.id)?.version;
     r.save(account, "owner", draft)
 }
@@ -118,7 +125,7 @@ fn tenant_scope_versions_encryption_and_deletion_are_enforced() {
     let history = r.overview("a", "owner", "").unwrap();
     assert!(history.items.is_empty());
     assert_eq!(history.attempts.len(), 1);
-    assert_eq!(history.movements.len(), 1);
+    assert_eq!(history.movements.len(), 2);
 }
 #[test]
 fn scheduler_respects_interval_switch_stock_and_uncertain_delivery() {
@@ -235,14 +242,22 @@ fn catalog_is_the_only_product_source_and_balances_survive_refresh() {
         id: id(),
         name: "Produto do catálogo".into(),
         active: true,
-        stock: Some(8),
     };
     r.sync_catalog("a", std::slice::from_ref(&source)).unwrap();
+    r.adjust(
+        "a",
+        "owner",
+        &source.id,
+        "8",
+        false,
+        "Contagem inicial no WMS",
+    )
+    .unwrap();
     let initial = r.overview("a", "owner", "").unwrap();
     assert_eq!(initial.items.len(), 1);
     assert_eq!(initial.items[0].id, source.id);
     assert_eq!(initial.items[0].quantity, 8000);
-    assert_eq!(initial.movements.len(), 1);
+    assert_eq!(initial.movements.len(), 2);
     let mut config = r.edit("a", &source.id).unwrap();
     config.name = "Nome adulterado".into();
     config.initial_quantity = "999".into();
@@ -256,12 +271,11 @@ fn catalog_is_the_only_product_source_and_balances_survive_refresh() {
     r.adjust("a", "owner", &source.id, "2", true, "Consumo")
         .unwrap();
     source.name = "Nome atualizado no catálogo".into();
-    source.stock = Some(999);
     r.sync_catalog("a", std::slice::from_ref(&source)).unwrap();
     let refreshed = r.overview("a", "owner", "").unwrap();
     assert_eq!(refreshed.items[0].name, source.name);
     assert_eq!(refreshed.items[0].quantity, 6000);
-    assert_eq!(refreshed.movements.len(), 2);
+    assert_eq!(refreshed.movements.len(), 3);
     assert_eq!(refreshed.alerts.len(), 1);
     assert!(r.overview("b", "owner", "").unwrap().items.is_empty());
     source.active = false;
@@ -272,7 +286,7 @@ fn catalog_is_the_only_product_source_and_balances_survive_refresh() {
     r.sync_catalog("a", &[]).unwrap();
     let removed = r.overview("a", "owner", "").unwrap();
     assert!(removed.items.is_empty());
-    assert_eq!(removed.movements.len(), 2);
+    assert_eq!(removed.movements.len(), 3);
 }
 
 #[test]
@@ -305,9 +319,17 @@ fn legacy_independent_items_are_archived_without_losing_balances_or_history() {
         id: id(),
         name: "Produto".into(),
         active: true,
-        stock: Some(8),
     };
     r.sync_catalog("a", std::slice::from_ref(&product)).unwrap();
+    r.adjust(
+        "a",
+        "owner",
+        &product.id,
+        "8",
+        false,
+        "Contagem inicial no WMS",
+    )
+    .unwrap();
     let current = r.overview("a", "owner", "").unwrap();
     assert_eq!(current.items.len(), 1);
     assert_eq!(current.items[0].id, product.id);
@@ -321,4 +343,50 @@ fn legacy_independent_items_are_archived_without_losing_balances_or_history() {
         )
         .unwrap();
     assert_eq!(preserved, 5000);
+}
+
+#[test]
+fn legacy_catalog_balances_move_once_and_never_overwrite_wms_movements() {
+    let mut r = repo();
+    let existing = id();
+    let new = id();
+    let other = id();
+    let source = numamatsu_catalog::items::StockProduct {
+        id: existing.clone(),
+        name: "Produto".into(),
+        active: true,
+    };
+    r.sync_catalog("a", &[source]).unwrap();
+    r.adjust("a", "owner", &existing, "1.125", false, "Recebimento WMS")
+        .unwrap();
+    r.connection.execute_batch("CREATE TABLE items(account TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(account,id));DELETE FROM wms_migrations WHERE version=3").unwrap();
+    for (account, id, stock) in [("a", &existing, 999), ("a", &new, 7), ("b", &other, 5)] {
+        let data=serde_json::json!({"id":id,"name":"Produto","kind":"product","active":true,"stock":stock}).to_string();
+        r.connection
+            .execute(
+                "INSERT INTO items VALUES($1,$2,$3)",
+                params![account, id, data],
+            )
+            .unwrap();
+    }
+    let r = Repository::open(r.connection).unwrap();
+    assert_eq!(r.balances("a").unwrap()[&existing], 1125);
+    assert_eq!(r.balances("a").unwrap()[&new], 7000);
+    assert!(!r.balances("a").unwrap().contains_key(&other));
+    assert_eq!(r.balances("b").unwrap()[&other], 5000);
+    let old: bool = r
+        .connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM items WHERE data::jsonb ? 'stock')",
+            params![],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(!old);
+    let before = r.overview("a", "owner", "").unwrap().movements.len();
+    let r = Repository::open(r.connection).unwrap();
+    assert_eq!(
+        r.overview("a", "owner", "").unwrap().movements.len(),
+        before
+    );
 }

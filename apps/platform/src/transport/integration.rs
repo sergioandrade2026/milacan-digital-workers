@@ -434,7 +434,7 @@ async fn verify_public_portfolio_pages(
                     published,
                     images: vec![image.clone()],
                     price: Some(12345),
-                    stock: Some(7),
+                    stock: Some(7.into()),
                     sku: format!("PRIVATE-SKU-{}", images.len()),
                     ..Item::new()
                 },
@@ -576,7 +576,10 @@ async fn verify_public_portfolio_pages(
         .await
         .unwrap();
     assert_eq!(revealed.price, Some(12345));
-    assert_eq!(revealed.stock, Some(7));
+    assert_eq!(
+        revealed.stock, None,
+        "Catalog stock is not a source and WMS is disabled"
+    );
     assert_eq!(revealed.sku, revealed.id);
 
     numamatsu_core::module_access::application::toggle(db, &sessions[0], "portfolio", false)
@@ -1351,7 +1354,7 @@ async fn verify_stock(
                 name: "Farinha".into(),
                 description: "Insumo cadastrado no catálogo".into(),
                 category_id: category.clone(),
-                stock: Some(1),
+                stock: Some(1.into()),
                 ..numamatsu_portfolio::catalog::domain::Item::new()
             },
             100,
@@ -1433,6 +1436,68 @@ async fn verify_stock(
         .items
         .iter()
         .all(|item| item.id != id));
+    // Stock can only change through WMS and public output follows module/visibility gates.
+    context(&a, &csrf)
+        .scope(api::adjust(
+            id.clone(),
+            "1.125".into(),
+            false,
+            "Recebimento inicial".into(),
+            csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    let mut visibility = catalog.settings(account).unwrap();
+    visibility.hide_stock = false;
+    let slug = visibility.slug.clone();
+    catalog.save_settings(account, visibility.clone()).unwrap();
+    let (_, shown) = crate::portfolio::api::public_item(slug.clone(), id.clone(), "product".into())
+        .await
+        .unwrap();
+    let expected = serde_json::from_str::<serde_json::Number>("1.125").unwrap();
+    assert_eq!(shown.stock, Some(expected.clone()));
+    let (_, listing) = {
+        let (s, _, items) = crate::portfolio::api::public_site(slug.clone())
+            .await
+            .unwrap();
+        (s, items)
+    };
+    assert_eq!(
+        listing.iter().find(|i| i.id == id).unwrap().stock,
+        Some(expected.clone())
+    );
+    let (_, _, details) =
+        crate::portfolio::api::public_item_view(slug.clone(), id.clone(), "product".into())
+            .await
+            .unwrap();
+    assert_eq!(details.stock, Some(expected));
+    let mut forged = catalog.item(account, &id).unwrap();
+    forged.stock = Some(999.into());
+    catalog.save_item(account, forged, 100).unwrap();
+    assert!(catalog.item(account, &id).unwrap().stock.is_none());
+    assert_eq!(
+        Repository::configured().unwrap().balances(account).unwrap()[&id],
+        1125
+    );
+    visibility.hide_stock = true;
+    catalog.save_settings(account, visibility.clone()).unwrap();
+    let (_, hidden) =
+        crate::portfolio::api::public_item(slug.clone(), id.clone(), "product".into())
+            .await
+            .unwrap();
+    assert!(hidden.stock.is_none());
+    assert!(serde_json::to_value(&hidden)
+        .unwrap()
+        .get("stock")
+        .is_none());
+    visibility.hide_stock = false;
+    catalog.save_settings(account, visibility).unwrap();
+    modules::toggle(db, &sessions[0], "wms", false).unwrap();
+    let (disabled, hidden) = crate::portfolio::api::public_item(slug, id.clone(), "product".into())
+        .await
+        .unwrap();
+    assert!(disabled.hide_stock && hidden.stock.is_none());
+    modules::toggle(db, &sessions[0], "wms", true).unwrap();
     let alerts = context(&a, &csrf).scope(api::alerts()).await.unwrap();
     assert_eq!(alerts.len(), 1);
     assert!(alerts[0].unread);

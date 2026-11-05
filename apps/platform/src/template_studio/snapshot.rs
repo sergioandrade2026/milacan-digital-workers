@@ -130,7 +130,7 @@ fn build(data: &Rendered, photos: &[String], script: &str) -> String {
                                 price % 100
                             ));
                         }
-                        if let Some(stock) = item.stock {
+                        if let Some(stock) = item.stock.as_ref().filter(|_| !data.1.hide_stock) {
                             out.push_str(&format!("<p class=\"mt-4\">Estoque: {stock}</p>"));
                         }
                         for (label, value) in [
@@ -236,5 +236,41 @@ mod tests {
         }
         assert!(cache.entries.len() <= CAPACITY && cache.bytes <= BUDGET);
         assert_eq!(escape("<script>\"'&"), "&lt;script&gt;&quot;&#39;&amp;");
+    }
+    #[test]
+    fn stock_cache_changes_with_balance_and_visibility() {
+        let mut data = (
+            numamatsu_portfolio::templates::domain::Document {
+                title: "Produto".into(),
+                pages: vec![],
+                nodes: vec![Node::ItemDetails],
+            },
+            numamatsu_portfolio::publication::domain::Settings {
+                hide_stock: false,
+                ..Default::default()
+            },
+            vec![],
+            vec![numamatsu_portfolio::catalog::domain::Item {
+                name: "Produto".into(),
+                stock: Some(serde_json::from_str("1.125").unwrap()),
+                ..Default::default()
+            }],
+        );
+        assert!(render(&data, &[], "/assets/template-tailwind.js")
+            .unwrap()
+            .contains("Estoque: 1.125"));
+        data.3[0].stock = Some(2.into());
+        assert!(render(&data, &[], "/assets/template-tailwind.js")
+            .unwrap()
+            .contains("Estoque: 2"));
+        data.1.hide_stock = true;
+        assert!(!render(&data, &[], "/assets/template-tailwind.js")
+            .unwrap()
+            .contains("Estoque:"));
+        data.3[0].stock = None;
+        data.1.hide_stock = false;
+        assert!(!render(&data, &[], "/assets/template-tailwind.js")
+            .unwrap()
+            .contains("Estoque:"));
     }
 }

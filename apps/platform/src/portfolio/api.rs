@@ -89,8 +89,11 @@ pub async fn settings() -> Result<Settings, ServerFnError> {
     r.settings(&a).map_err(ServerFnError::new)
 }
 #[server]
-pub async fn save_settings(settings: Settings, csrf: String) -> Result<(), ServerFnError> {
+pub async fn save_settings(mut settings: Settings, csrf: String) -> Result<(), ServerFnError> {
     let (_, a, mut r) = access(Some(&csrf))?;
+    if !crate::wms::publication::enabled(&a) {
+        settings.hide_stock = true;
+    }
     r.save_settings(&a, settings).map_err(ServerFnError::new)
 }
 #[server]
@@ -113,9 +116,9 @@ pub async fn preview_site(
     let mut settings = repo.settings(&account).map_err(ServerFnError::new)?;
     settings.theme = theme;
     settings.palette = palette;
-    let items = repo
-        .items(&account)
-        .map_err(ServerFnError::new)?
+    let mut source = repo.items(&account).map_err(ServerFnError::new)?;
+    crate::wms::publication::apply(&account, &mut settings, &mut source);
+    let items = source
         .into_iter()
         .filter_map(|item| settings.public_item(item))
         .collect();
@@ -143,7 +146,10 @@ pub(crate) fn publication(
     let account = r.account_by_slug(slug).map_err(ServerFnError::new)?;
     numamatsu_core::module_registry::public_access(&db, &account, "portfolio")
         .map_err(ServerFnError::new)?;
-    let settings = r.settings(&account).map_err(ServerFnError::new)?;
+    let mut settings = r.settings(&account).map_err(ServerFnError::new)?;
+    if !crate::wms::publication::enabled(&account) {
+        settings.hide_stock = true;
+    }
     Ok((settings, account, r))
 }
 
@@ -163,10 +169,10 @@ pub async fn public_information(slug: String) -> Result<(Settings, String), Serv
 pub async fn public_site(
     slug: String,
 ) -> Result<(Settings, Vec<Category>, Vec<Item>), ServerFnError> {
-    let (settings, account, r) = publication(&slug)?;
-    let items = r
-        .items(&account)
-        .map_err(ServerFnError::new)?
+    let (mut settings, account, r) = publication(&slug)?;
+    let mut source = r.items(&account).map_err(ServerFnError::new)?;
+    crate::wms::publication::apply(&account, &mut settings, &mut source);
+    let items = source
         .into_iter()
         .filter_map(|item| settings.public_item(item))
         .collect();
@@ -186,9 +192,11 @@ pub async fn public_item(
     if !matches!(kind.as_str(), "product" | "service") {
         return Err(ServerFnError::new("Item indisponível."));
     }
-    let (settings, account, r) = publication(&slug)?;
+    let (mut settings, account, r) = publication(&slug)?;
+    let mut source = [r.item(&account, &item).map_err(ServerFnError::new)?];
+    crate::wms::publication::apply(&account, &mut settings, &mut source);
     let item = settings
-        .public_item(r.item(&account, &item).map_err(ServerFnError::new)?)
+        .public_item(source.into_iter().next().unwrap())
         .filter(|item| item.kind == kind)
         .ok_or_else(|| ServerFnError::new("Item indisponível."))?;
     Ok((settings, item))
@@ -224,9 +232,11 @@ pub async fn public_item_view(
     if !matches!(kind.as_str(), "product" | "service") {
         return Err(ServerFnError::new("Item indisponível."));
     }
-    let (settings, account, repo) = publication(&slug)?;
+    let (mut settings, account, repo) = publication(&slug)?;
+    let mut source = [repo.item(&account, &item).map_err(ServerFnError::new)?];
+    crate::wms::publication::apply(&account, &mut settings, &mut source);
     let item = settings
-        .public_item(repo.item(&account, &item).map_err(ServerFnError::new)?)
+        .public_item(source.into_iter().next().unwrap())
         .filter(|i| i.kind == kind)
         .ok_or_else(|| ServerFnError::new("Item indisponível."))?;
     let mut document = repo
@@ -236,4 +246,10 @@ pub async fn public_item_view(
         page.title = format!("{} · {}", item.name, settings.logo);
     }
     Ok((document, settings, item))
+}
+
+#[server]
+pub async fn stock_available() -> Result<bool, ServerFnError> {
+    let (_, account, _) = access(None)?;
+    Ok(crate::wms::publication::enabled(&account))
 }

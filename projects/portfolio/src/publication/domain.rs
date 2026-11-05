@@ -184,7 +184,7 @@ mod tests {
         let settings = Settings::default();
         let item = Item {
             price: Some(12345),
-            stock: Some(7),
+            stock: Some(7.into()),
             sku: "PRIVATE-SKU".into(),
             ..Item::new()
         };
@@ -218,7 +218,7 @@ mod tests {
             let public = settings
                 .public_item(Item {
                     price: Some(12345),
-                    stock: Some(7),
+                    stock: Some(7.into()),
                     sku: "SKU1".into(),
                     ..Item::new()
                 })
@@ -233,7 +233,11 @@ mod tests {
             );
             assert_eq!(
                 public.stock,
-                if settings.hide_stock { None } else { Some(7) }
+                if settings.hide_stock {
+                    None
+                } else {
+                    Some(7.into())
+                }
             );
             assert_eq!(public.sku, public.id);
         }
