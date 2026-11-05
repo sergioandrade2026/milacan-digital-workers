@@ -2747,6 +2747,7 @@ name = "numamatsu-catalog"
 version = "0.1.0"
 dependencies = [
  "numamatsu-contracts",
+ "serde",
 ]
 
 [[package]]
@@ -2812,6 +2813,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "image",
+ "numamatsu-catalog",
  "numamatsu-contracts",
  "numamatsu-storage",
  "rand 0.8.8",
@@ -2846,6 +2848,7 @@ name = "numamatsu-wms"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "numamatsu-catalog",
  "numamatsu-contracts",
  "numamatsu-storage",
  "rand 0.8.8",

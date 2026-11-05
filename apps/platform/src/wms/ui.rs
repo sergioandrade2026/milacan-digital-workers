@@ -93,7 +93,7 @@ pub fn Stock() -> Element {
         .unwrap_or_default();
     rsx! {div {id:"stock-page",
         div {class:"page-heading",p {class:"eyebrow","GESTÃO DE ESTOQUES"}h1 {"Seu estoque, em dia"}p {"Controle os saldos e organize a reposição dos seus produtos e insumos."}
-            div {class:"actions mt-5",button {class:"button primary",onclick:move |_|draft.set(Some(Draft::default())),"Novo item"}button {class:"button secondary",disabled:busy(),onclick:move |_|data.restart(),"Atualizar"}}
+            div {class:"actions mt-5",CatalogLink {}button {class:"button secondary",disabled:busy(),onclick:move |_|data.restart(),"Atualizar"}}
         }
         numamatsu_ui::Notice {message:error(),success:success()}
         if let Some(Err(e))=&*data.read(){numamatsu_ui::Notice {message:e.to_string()}}
@@ -106,7 +106,7 @@ pub fn Stock() -> Element {
         }}
         if tab()=="items" {
             form {class:"mb-6 flex flex-col gap-3 sm:flex-row sm:items-end",onsubmit:move |e|{e.prevent_default();query.set(search());},label {class:"flex-1","Pesquisar por nome" input {value:search(),maxlength:200,placeholder:"Nome do produto ou insumo",oninput:move |e|search.set(e.value())}}button {class:"button secondary",r#type:"submit","Pesquisar"}}
-            if overview.items.is_empty(){numamatsu_ui::Empty {title:"Nenhum item encontrado",description:"Cadastre um novo item ou ajuste sua pesquisa."}}
+            if overview.items.is_empty(){numamatsu_ui::Empty {title:"Nenhum item encontrado",description:"Os produtos são cadastrados no catálogo e aparecem aqui automaticamente. Serviços não possuem estoque."}}
             div {class:"grid gap-4 xl:grid-cols-2",for item in overview.items {StockCard {key:"{item.id}-{item.version}",item:item.clone(),busy:busy(),onedit:move |id:String|async move {busy.set(true);match super::api::edit(id).await{Ok(d)=>draft.set(Some(d)),Err(e)=>{success.set(false);error.set(e.to_string());}}busy.set(false);},onmovement:move |i|movement.set(Some(i)),onchange:move |message:String|{success.set(true);error.set(message);data.restart();spawn(changed());}}}}
             p {class:"mt-4 text-sm text-slate-500","Exibindo até 500 resultados por pesquisa."}
         } else if tab()=="low" {
@@ -134,23 +134,17 @@ fn StockCard(
 ) -> Element {
     let mut working = use_signal(|| false);
     let mut error = use_signal(String::new);
-    let mut confirm = use_signal(|| false);
-    rsx! {article {class:"card",div {class:"row-heading",h2 {class:"break-words","{item.name}"}span {class:if item.quantity<item.threshold{"rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800"}else{"badge"},if item.quantity<item.threshold {"Estoque baixo"}else{"Em dia"}}}
+    rsx! {article {class:"card",div {class:"row-heading",h2 {class:"break-words","{item.name}"}span {class:if item.catalog_active && item.quantity<item.threshold{"rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800"}else{"badge"},if item.catalog_active && item.quantity<item.threshold {"Estoque baixo"}else if !item.catalog_active {"Inativo no catálogo"}else{"Em dia"}}}
         p {class:"!mb-2 !text-2xl !font-semibold !text-slate-900","{q(item.quantity)} {item.unit}"}
         p {"Limite de aviso: {q(item.threshold)} {item.unit}"}p {"Compra sugerida: {q(item.order_quantity)} {item.unit}"}
         div {class:"my-4 flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3",div {p {class:"!m-0 !font-medium !text-slate-800","Envio automático"}p {class:"!m-0","A cada {item.interval_minutes} minutos, enquanto houver baixa."}}
-            label {class:"switch",input {r#type:"checkbox",role:"switch",aria_label:format!("Envio automático de {}",item.name),checked:item.automatic,disabled:busy||working()||!item.configured,onchange:{let id=item.id.clone();move |e|{let id=id.clone();let enabled=e.checked();async move{working.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::automation(id,enabled,csrf).await}.await;match result{Ok(())=>onchange.call("Automação atualizada.".into()),Err(e)=>error.set(e.to_string())}working.set(false);}}}}span {}}}
+            label {class:"switch",input {r#type:"checkbox",role:"switch",aria_label:format!("Envio automático de {}",item.name),checked:item.automatic,disabled:busy||working()||!item.configured||!item.catalog_active,onchange:{let id=item.id.clone();move |e|{let id=id.clone();let enabled=e.checked();async move{working.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::automation(id,enabled,csrf).await}.await;match result{Ok(())=>onchange.call("Automação atualizada.".into()),Err(e)=>error.set(e.to_string())}working.set(false);}}}}span {}}}
         p {class:"!text-xs","{status(&item.last_status)}"}
-        if !item.configured {p {"Configure o POST no botão Editar para liberar os envios ao fornecedor."}}
+        if !item.configured {p {"Configure o POST no botão Configurar estoque para liberar os envios ao fornecedor."}}
         div {class:"actions",
-            button {class:"button secondary",disabled:busy||working(),onclick:{let id=item.id.clone();move |_|onedit.call(id.clone())},"Editar"}
+            button {class:"button secondary",disabled:busy||working(),onclick:{let id=item.id.clone();move |_|onedit.call(id.clone())},"Configurar estoque"}
             button {class:"button secondary",disabled:busy||working(),onclick:{let item=item.clone();move |_|onmovement.call(item.clone())},"Entrada ou saída"}
-            button {class:"button danger",disabled:busy||working(),onclick:move |_|confirm.set(true),"Excluir"}
         }
-        if confirm(){div {class:"mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4",p {"Excluir este item? O histórico será preservado e os envios automáticos serão desligados."}div {class:"actions",
-            button {class:"button danger",disabled:working(),onclick:{let id=item.id.clone();move |_|{let id=id.clone();async move {working.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::remove(id,csrf).await}.await;match result{Ok(())=>onchange.call("Item excluído.".into()),Err(e)=>error.set(e.to_string())}working.set(false);}}},"Confirmar exclusão"}
-            button {class:"button secondary",onclick:move |_|confirm.set(false),"Cancelar"}
-        }}}
         numamatsu_ui::Notice {message:error()}
     }}
 }
@@ -159,24 +153,19 @@ fn StockEditor(initial: Draft, onclose: EventHandler<()>, onsaved: EventHandler<
     let mut draft = use_signal(|| initial);
     let mut busy = use_signal(|| false);
     let mut error = use_signal(String::new);
-    let editing = !draft().id.is_empty();
-    let header_hint = if editing {
-        "Já configurados; deixe vazio para manter. Use {} para limpar."
-    } else {
-        r#"{"Authorization": "Bearer SUA_CHAVE"}"#
-    };
-    rsx! {div {class:"modal-backdrop",div {class:"modal !max-w-3xl",role:"dialog",aria_modal:true,aria_label:if editing{"Editar item de estoque"}else{"Novo item de estoque"},
-        div {class:"row-heading",h2 {if editing {"Editar item"}else{"Novo item"}}button {class:"button secondary",disabled:busy(),onclick:move |_|onclose.call(()),"Fechar"}}
+    let header_hint = "Já configurados; deixe vazio para manter. Use {} para limpar.";
+    rsx! {div {class:"modal-backdrop",div {class:"modal !max-w-3xl",role:"dialog",aria_modal:true,aria_label:"Configurar estoque",
+        div {class:"row-heading",h2 {"Configurar estoque"}button {class:"button secondary",disabled:busy(),onclick:move |_|onclose.call(()),"Fechar"}}
         form {onsubmit:move |e|{e.prevent_default();async move {busy.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::save(draft(),csrf).await}.await;match result{Ok(_)=>onsaved.call(()),Err(e)=>error.set(e.to_string())}busy.set(false);}},
             fieldset {disabled:busy(),
                 div {class:"form-grid",
-                    label {"Nome do item" input {required:true,maxlength:160,value:draft().name,oninput:move |e|draft.write().name=e.value()}}
+                    label {"Produto do catálogo" input {readonly:true,value:draft().name}}
+                    label {"ID do produto" input {readonly:true,value:draft().id,class:"font-mono !text-xs"}}
                     label {"Unidade" input {required:true,maxlength:24,placeholder:"un, kg, litro…",value:draft().unit,oninput:move |e|draft.write().unit=e.value()}}
-                    if !editing {label {"Saldo inicial" input {r#type:"number",min:"0",step:"0.001",required:true,value:draft().initial_quantity,oninput:move |e|draft.write().initial_quantity=e.value()}}}
                     label {"Limite para avisar reposição" input {r#type:"number",min:"0",step:"0.001",required:true,value:draft().threshold,oninput:move |e|draft.write().threshold=e.value()}}
                     label {"Quantidade para comprar" input {r#type:"number",min:"0.001",step:"0.001",required:true,value:draft().order_quantity,oninput:move |e|draft.write().order_quantity=e.value()}}
                 }
-                p {class:"text-sm text-slate-500","O aviso aparece quando o saldo fica menor que o limite. Para alterar o saldo de um item existente, use Entrada ou saída."}
+                p {class:"text-sm text-slate-500","O nome e o ID são mantidos pelo catálogo. Para alterar o saldo, use Entrada ou saída. O limite só avisa quando o saldo fica abaixo dele."}
                 section {class:"my-6 rounded-xl border border-slate-200 p-4 sm:p-5",h3 {class:"mb-2 text-lg font-semibold","POST para o fornecedor"}p {"Preencha com os dados de integração fornecidos pelo seu fornecedor. Deixe o endereço vazio se quiser apenas controlar o estoque."}
                     label {"Endereço HTTPS do fornecedor" input {r#type:"url",maxlength:2048,placeholder:"https://fornecedor.com/pedidos",value:draft().supplier_url,oninput:move |e|draft.write().supplier_url=e.value()}}
                     label {"Cabeçalhos do POST (JSON)" textarea {class:"font-mono",rows:3,placeholder:header_hint,value:draft().headers_json,oninput:move |e|draft.write().headers_json=e.value()}}
@@ -185,12 +174,12 @@ fn StockEditor(initial: Draft, onclose: EventHandler<()>, onsaved: EventHandler<
                 }
                 div {class:"form-grid",
                     label {"Intervalo entre envios (minutos)" input {r#type:"number",min:1,max:10080,required:true,value:draft().interval_minutes,oninput:move |e|{if let Ok(v)=e.value().parse(){draft.write().interval_minutes=v;}}}}
-                    label {class:"checkbox-label",input {r#type:"checkbox",checked:draft().automatic,onchange:move |e|draft.write().automatic=e.checked()},"Ativar envio automático deste item"}
+                    label {class:"checkbox-label",input {r#type:"checkbox",disabled:!draft().catalog_active,checked:draft().automatic,onchange:move |e|draft.write().automatic=e.checked()},"Ativar envio automático deste item"}
                 }
                 p {class:"text-sm text-slate-500","Desligado: você solicita a compra manualmente. Ligado: o POST se repete no intervalo escolhido, enquanto o estoque continuar abaixo do limite. Cada envio pode gerar uma compra."}
             }
             numamatsu_ui::Notice {message:error()}
-            button {class:"button primary full",r#type:"submit",disabled:busy(),if busy(){"Salvando…"}else{"Salvar item"}}
+            button {class:"button primary full",r#type:"submit",disabled:busy(),if busy(){"Salvando…"}else{"Salvar configuração"}}
         }
     }}}
 }
@@ -245,4 +234,28 @@ fn date(timestamp: i64) -> String {
         seconds / 3600,
         seconds / 60 % 60
     )
+}
+
+#[component]
+fn CatalogLink() -> Element {
+    let session: numamatsu_core::identity::domain::Session = use_context();
+    let modules = use_server_future(crate::modules::api::list)?;
+    let available = modules
+        .read()
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .is_some_and(|items| {
+            items
+                .iter()
+                .any(|m| m.manifest.key == "portfolio" && m.usable())
+        });
+    if available
+        && session
+            .permissions
+            .contains(&numamatsu_contracts::access::Permission::PortfolioUse)
+    {
+        rsx! {Link {to:crate::application::Route::Portfolio {},class:"button primary","Abrir catálogo"}}
+    } else {
+        rsx! {p {class:"text-sm text-slate-500","Os produtos são cadastrados no catálogo pelo responsável da conta."}}
+    }
 }

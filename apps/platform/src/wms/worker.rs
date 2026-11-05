@@ -15,6 +15,7 @@ enum SendFailure {
 }
 fn ready(job: &Dispatch) -> bool {
     permitted(&job.account)
+        && super::catalog::active(&job.account, &job.item.id)
         && Repository::configured()
             .and_then(|r| r.can_dispatch(&job.account, &job.item.id, &job.request_id))
             .unwrap_or(false)
@@ -97,7 +98,15 @@ async fn cycle() -> Result<(), String> {
     let mut repo = Repository::configured()?;
     repo.recover_stale()?;
     let mut jobs = tokio::task::JoinSet::new();
+    let mut synced = std::collections::HashMap::new();
     for (account, id) in repo.due()? {
+        if !*synced
+            .entry(account.clone())
+            .or_insert_with(|| super::catalog::sync(&account).is_ok())
+        {
+            repo.defer(&account, &id)?;
+            continue;
+        }
         if !permitted(&account) {
             repo.defer(&account, &id)?;
             continue;

@@ -1325,22 +1325,91 @@ async fn verify_stock(
     for session in sessions {
         modules::toggle(db, session, "wms", true).unwrap();
     }
-    let draft = Draft {
-        name: "Farinha".into(),
-        unit: "kg".into(),
-        initial_quantity: "1".into(),
-        threshold: "2".into(),
-        supplier_url: "https://supplier.example/orders".into(),
-        ..Default::default()
-    };
+    let mut catalog =
+        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+    catalog
+        .save_category(
+            account,
+            numamatsu_portfolio::catalog::domain::Category {
+                id: String::new(),
+                name: "Produtos de estoque".into(),
+                parent_id: None,
+            },
+        )
+        .unwrap();
+    let category = catalog
+        .categories(account)
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == "Produtos de estoque")
+        .unwrap()
+        .id;
+    let id = catalog
+        .save_item(
+            account,
+            numamatsu_portfolio::catalog::domain::Item {
+                name: "Farinha".into(),
+                description: "Insumo cadastrado no catálogo".into(),
+                category_id: category.clone(),
+                stock: Some(1),
+                ..numamatsu_portfolio::catalog::domain::Item::new()
+            },
+            100,
+        )
+        .unwrap();
+    let service = catalog
+        .save_item(
+            account,
+            numamatsu_portfolio::catalog::domain::Item {
+                name: "Serviço sem estoque".into(),
+                description: "Não é um produto físico".into(),
+                category_id: category,
+                kind: "service".into(),
+                ..numamatsu_portfolio::catalog::domain::Item::new()
+            },
+            100,
+        )
+        .unwrap();
+    let projected = context(&a, &csrf)
+        .scope(api::overview(String::new()))
+        .await
+        .unwrap();
+    assert!(projected.items.iter().any(|i| i.id == id));
+    assert!(projected.items.iter().all(|i| i.id != service));
+    assert!(context(&a, &csrf)
+        .scope(api::save(
+            Draft {
+                name: "Produto independente".into(),
+                ..Default::default()
+            },
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    let mut draft = context(&a, &csrf)
+        .scope(api::edit(id.clone()))
+        .await
+        .unwrap();
+    draft.unit = "kg".into();
+    draft.threshold = "2".into();
+    draft.supplier_url = "https://supplier.example/orders".into();
+    draft.name = "Nome adulterado".into();
     assert!(context(&a, &csrf)
         .scope(api::save(draft.clone(), "invalid".into()))
         .await
         .is_err());
-    let id = context(&a, &csrf)
+    context(&a, &csrf)
         .scope(api::save(draft, csrf.clone()))
         .await
         .unwrap();
+    assert_eq!(
+        context(&a, &csrf)
+            .scope(api::edit(id.clone()))
+            .await
+            .unwrap()
+            .name,
+        "Farinha"
+    );
     assert!(context(&b, &csrf)
         .scope(api::edit(id.clone()))
         .await
@@ -1362,7 +1431,8 @@ async fn verify_stock(
         .await
         .unwrap()
         .items
-        .is_empty());
+        .iter()
+        .all(|item| item.id != id));
     let alerts = context(&a, &csrf).scope(api::alerts()).await.unwrap();
     assert_eq!(alerts.len(), 1);
     assert!(alerts[0].unread);

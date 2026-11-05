@@ -420,21 +420,27 @@ Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos est
 
 ## 12. Gestão de estoques
 
-Use este módulo para controlar produtos e insumos, receber avisos de baixa e solicitar reposição ao fornecedor.
+Use este módulo para controlar o estoque dos produtos cadastrados no **Catálogo**, receber avisos de baixa e solicitar reposição ao fornecedor.
 
 ### Ativar o módulo
 
 O administrador disponibiliza **Gestão de estoques** em **Módulos** e o inclui nos planos desejados. O cliente ativa o módulo em **Módulos**. Integrantes da equipe precisam da permissão **Usar Gestão de estoques**.
 
-### Itens
+### Produtos do catálogo
 
-- **Novo item:** informe nome, unidade, saldo inicial, limite para avisar reposição e quantidade para comprar.
-- **Pesquisar:** localiza itens pelo nome.
-- **Editar:** altera os dados e a configuração do fornecedor.
+O **Catálogo é o único local de cadastro dos produtos**. Os produtos da sua conta aparecem automaticamente no WMS, com o mesmo nome e ID. Produtos não publicados no site também aparecem; serviços não possuem estoque.
+
+- **Abrir catálogo:** permite cadastrar produtos e alterar seus nomes, quando você tem esse acesso.
+- **Pesquisar:** localiza produtos pelo nome.
+- **Configurar estoque:** define unidade, limite de aviso, quantidade para comprar e o POST do fornecedor. O nome do produto é somente para consulta.
 - **Entrada ou saída:** registra uma quantidade e o motivo. Uma saída não pode deixar o saldo negativo.
-- **Excluir:** retira o item da lista e desliga seus envios automáticos. O histórico é preservado.
+- Para excluir um produto, use o **Catálogo**. Ele sai da lista de estoque, os envios são interrompidos e o histórico é preservado.
 
-As quantidades aceitam até três casas decimais, por exemplo, 1,250 kg. O saldo deste módulo é controlado pelas movimentações registradas nele.
+Na primeira importação, o WMS utiliza o estoque informado no cadastro do catálogo; se não houver saldo informado, começa em zero. Depois disso, as entradas e saídas são registradas no WMS. Atualizar o catálogo não sobrescreve o saldo nem duplica movimentações.
+
+As quantidades aceitam até três casas decimais, por exemplo, 1,250 kg. Produtos inativos no catálogo continuam visíveis para consulta e movimentação, mas não geram pedidos ao fornecedor. Após reativá-los no catálogo, confira e ligue novamente o automático, se desejar.
+
+Cadastros antigos feitos diretamente no WMS, sem vínculo com o catálogo, ficam arquivados com seu saldo e histórico. Eles não são associados a outro produto apenas por terem o mesmo nome.
 
 ### Reposição e notificações
 
@@ -444,7 +450,7 @@ A baixa também aparece em **Notificações**, com nome, saldo e limite. **Marca
 
 ### Configurar o POST do fornecedor
 
-Peça ao fornecedor os dados da integração e preencha em **Editar**:
+Peça ao fornecedor os dados da integração e preencha em **Configurar estoque**:
 
 | Campo | Como usar |
 | --- | --- |

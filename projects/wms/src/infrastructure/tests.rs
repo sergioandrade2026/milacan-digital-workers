@@ -20,10 +20,22 @@ fn draft() -> Draft {
         ..Default::default()
     }
 }
+fn configure(r: &mut Repository, account: &str, mut draft: Draft) -> Result<String, String> {
+    let product = numamatsu_catalog::items::StockProduct {
+        id: id(),
+        name: draft.name.clone(),
+        active: true,
+        stock: Some(draft.initial_quantity.parse().unwrap()),
+    };
+    r.sync_catalog(account, std::slice::from_ref(&product))?;
+    draft.id = product.id;
+    draft.version = r.edit(account, &draft.id)?.version;
+    r.save(account, "owner", draft)
+}
 #[test]
 fn stock_alerts_are_strict_deduplicated_per_episode_and_per_user() {
     let mut r = repo();
-    let id = r.save("a", "owner", draft()).unwrap();
+    let id = configure(&mut r, "a", draft()).unwrap();
     assert_eq!(r.alerts("a", "owner").unwrap().len(), 1);
     let alert = r.alerts("a", "owner").unwrap().remove(0);
     assert!(alert.unread);
@@ -55,7 +67,7 @@ fn stock_alerts_are_strict_deduplicated_per_episode_and_per_user() {
 #[test]
 fn tenant_scope_versions_encryption_and_deletion_are_enforced() {
     let mut r = repo();
-    let id = r.save("a", "owner", draft()).unwrap();
+    let id = configure(&mut r, "a", draft()).unwrap();
     assert!(r.edit("b", &id).is_err());
     assert!(r.overview("b", "owner", "").unwrap().items.is_empty());
     assert!(r
@@ -101,7 +113,7 @@ fn tenant_scope_versions_encryption_and_deletion_are_enforced() {
         2000,
         "A purchase request must not fabricate a stock receipt"
     );
-    r.remove("a", &id).unwrap();
+    r.sync_catalog("a", &[]).unwrap();
     assert!(r.alerts("a", "owner").unwrap().is_empty());
     let history = r.overview("a", "owner", "").unwrap();
     assert!(history.items.is_empty());
@@ -113,7 +125,7 @@ fn scheduler_respects_interval_switch_stock_and_uncertain_delivery() {
     let mut r = repo();
     let mut d = draft();
     d.automatic = true;
-    let id = r.save("a", "owner", d).unwrap();
+    let id = configure(&mut r, "a", d).unwrap();
     assert!(r.due().unwrap().is_empty());
     assert!(r.claim("a", &id, true).is_err());
     r.connection
@@ -148,7 +160,7 @@ fn scheduler_respects_interval_switch_stock_and_uncertain_delivery() {
 #[test]
 fn concurrent_claims_send_only_one_purchase() {
     let mut r = repo();
-    let id = r.save("a", "owner", draft()).unwrap();
+    let id = configure(&mut r, "a", draft()).unwrap();
     let schema: String = r
         .connection
         .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
@@ -182,7 +194,7 @@ fn payload_is_json_and_never_executes_customer_content() {
     let mut d = draft();
     d.name = "Farinha \"especial\"".into();
     d.order_quantity = "1.125".into();
-    let id = r.save("a", "owner", d).unwrap();
+    let id = configure(&mut r, "a", d).unwrap();
     let job = r.claim("a", &id, false).unwrap();
     let value = payload(job.supplier.body, &job.item, "a", &job.request_id);
     assert_eq!(value["item"], "Farinha \"especial\"");
@@ -196,7 +208,7 @@ fn queued_purchase_rechecks_live_stock_and_automatic_switch() {
     let mut r = repo();
     let mut d = draft();
     d.automatic = true;
-    let id = r.save("a", "owner", d).unwrap();
+    let id = configure(&mut r, "a", d).unwrap();
     r.connection
         .execute(
             "UPDATE wms_items SET next_due=0 WHERE account='a' AND id=$1",
@@ -213,4 +225,100 @@ fn queued_purchase_rechecks_live_stock_and_automatic_switch() {
     r.adjust("a", "owner", &id, "1", false, "Recebimento")
         .unwrap();
     assert!(!r.can_dispatch("a", &id, &job.request_id).unwrap());
+}
+
+#[test]
+fn catalog_is_the_only_product_source_and_balances_survive_refresh() {
+    let mut r = repo();
+    assert!(r.save("a", "owner", draft()).is_err());
+    let mut source = numamatsu_catalog::items::StockProduct {
+        id: id(),
+        name: "Produto do catálogo".into(),
+        active: true,
+        stock: Some(8),
+    };
+    r.sync_catalog("a", std::slice::from_ref(&source)).unwrap();
+    let initial = r.overview("a", "owner", "").unwrap();
+    assert_eq!(initial.items.len(), 1);
+    assert_eq!(initial.items[0].id, source.id);
+    assert_eq!(initial.items[0].quantity, 8000);
+    assert_eq!(initial.movements.len(), 1);
+    let mut config = r.edit("a", &source.id).unwrap();
+    config.name = "Nome adulterado".into();
+    config.initial_quantity = "999".into();
+    config.threshold = "10".into();
+    r.save("a", "owner", config).unwrap();
+    assert_eq!(r.edit("a", &source.id).unwrap().name, source.name);
+    assert_eq!(
+        r.overview("a", "owner", "").unwrap().items[0].quantity,
+        8000
+    );
+    r.adjust("a", "owner", &source.id, "2", true, "Consumo")
+        .unwrap();
+    source.name = "Nome atualizado no catálogo".into();
+    source.stock = Some(999);
+    r.sync_catalog("a", std::slice::from_ref(&source)).unwrap();
+    let refreshed = r.overview("a", "owner", "").unwrap();
+    assert_eq!(refreshed.items[0].name, source.name);
+    assert_eq!(refreshed.items[0].quantity, 6000);
+    assert_eq!(refreshed.movements.len(), 2);
+    assert_eq!(refreshed.alerts.len(), 1);
+    assert!(r.overview("b", "owner", "").unwrap().items.is_empty());
+    source.active = false;
+    r.sync_catalog("a", std::slice::from_ref(&source)).unwrap();
+    assert!(r.alerts("a", "owner").unwrap().is_empty());
+    assert!(r.claim("a", &source.id, false).is_err());
+    assert!(!r.overview("a", "owner", "").unwrap().items[0].catalog_active);
+    r.sync_catalog("a", &[]).unwrap();
+    let removed = r.overview("a", "owner", "").unwrap();
+    assert!(removed.items.is_empty());
+    assert_eq!(removed.movements.len(), 2);
+}
+
+#[test]
+fn legacy_independent_items_are_archived_without_losing_balances_or_history() {
+    let c = numamatsu_storage::test_connection("wms_legacy").unwrap();
+    c.execute_batch(
+        "CREATE TABLE wms_migrations(version BIGINT PRIMARY KEY,checksum TEXT NOT NULL)",
+    )
+    .unwrap();
+    c.execute_batch(include_str!("001.sql")).unwrap();
+    c.execute(
+        "INSERT INTO wms_migrations VALUES(1,$1)",
+        params![numamatsu_storage::checksum(include_str!("001.sql"))],
+    )
+    .unwrap();
+    let legacy = id();
+    c.execute("INSERT INTO wms_items(account,id,name,unit,quantity,threshold,order_quantity,supplier,automatic) VALUES('a',$1,'Produto','un',5000,6000,1000,'legacy-protected',1)",params![legacy]).unwrap();
+    c.execute(
+        "INSERT INTO wms_movements VALUES('a',$1,$2,'owner',5000,5000,'Saldo inicial',$3)",
+        params![id(), legacy, now()],
+    )
+    .unwrap();
+    c.execute("INSERT INTO wms_requests(account,id,item_id,automatic,status,created) VALUES('a',$1,$2,1,'sending',$3)",params![id(),legacy,now()]).unwrap();
+    let mut r = Repository::open(c).unwrap();
+    let history = r.overview("a", "owner", "").unwrap();
+    assert!(history.items.is_empty());
+    assert_eq!(history.movements[0].balance, 5000);
+    assert_eq!(history.attempts[0].status, "uncertain");
+    let product = numamatsu_catalog::items::StockProduct {
+        id: id(),
+        name: "Produto".into(),
+        active: true,
+        stock: Some(8),
+    };
+    r.sync_catalog("a", std::slice::from_ref(&product)).unwrap();
+    let current = r.overview("a", "owner", "").unwrap();
+    assert_eq!(current.items.len(), 1);
+    assert_eq!(current.items[0].id, product.id);
+    assert_eq!(current.items[0].quantity, 8000);
+    let preserved: i64 = r
+        .connection
+        .query_row(
+            "SELECT quantity FROM wms_items WHERE account='a' AND id=$1",
+            params![legacy],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(preserved, 5000);
 }

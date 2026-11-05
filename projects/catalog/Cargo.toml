@@ -4,3 +4,4 @@ version.workspace = true
 edition.workspace = true
 [dependencies]
 numamatsu-contracts.workspace = true
+serde.workspace = true

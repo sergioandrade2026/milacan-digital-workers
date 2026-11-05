@@ -1,3 +1,4 @@
+mod catalog;
 mod cipher;
 use crate::domain::*;
 use numamatsu_storage::{params, Connection, OptionalExtension};
@@ -20,7 +21,7 @@ fn error(e: impl std::fmt::Display) -> String {
     eprintln!("Stock storage: {e}");
     "Não foi possível concluir a operação de estoque.".into()
 }
-const ITEM:&str="SELECT i.id,i.name,i.unit,i.quantity,i.threshold,i.order_quantity,i.automatic,i.interval_minutes,i.version,(i.supplier<>''),COALESCE((SELECT r.status FROM wms_requests r WHERE r.account=i.account AND r.item_id=i.id ORDER BY r.created DESC,r.id DESC LIMIT 1),'') FROM wms_items i";
+const ITEM:&str="SELECT i.id,i.name,i.unit,i.quantity,i.threshold,i.order_quantity,i.automatic,i.interval_minutes,i.version,(i.supplier<>''),COALESCE((SELECT r.status FROM wms_requests r WHERE r.account=i.account AND r.item_id=i.id ORDER BY r.created DESC,r.id DESC LIMIT 1),''),i.catalog_active FROM wms_items i";
 fn item(r: &numamatsu_storage::Row) -> numamatsu_storage::Result<Item> {
     Ok(Item {
         id: r.get(0)?,
@@ -34,6 +35,7 @@ fn item(r: &numamatsu_storage::Row) -> numamatsu_storage::Result<Item> {
         version: r.get(8)?,
         configured: r.get(9)?,
         last_status: r.get(10)?,
+        catalog_active: r.get(11)?,
     })
 }
 fn sync_alert(
@@ -41,8 +43,8 @@ fn sync_alert(
     account: &str,
     item: &str,
 ) -> Result<(), String> {
-    tx.execute("UPDATE wms_alerts SET resolved=$3 WHERE account=$1 AND item_id=$2 AND resolved IS NULL AND NOT EXISTS(SELECT 1 FROM wms_items WHERE account=$1 AND id=$2 AND active=1 AND quantity<threshold)",params![account,item,now()]).map_err(error)?;
-    tx.execute("INSERT INTO wms_alerts(account,id,item_id,created) SELECT $1,$2,$3,$4 WHERE EXISTS(SELECT 1 FROM wms_items WHERE account=$1 AND id=$3 AND active=1 AND quantity<threshold) ON CONFLICT(account,item_id) WHERE resolved IS NULL DO NOTHING",params![account,id(),item,now()]).map_err(error)?;
+    tx.execute("UPDATE wms_alerts SET resolved=$3 WHERE account=$1 AND item_id=$2 AND resolved IS NULL AND NOT EXISTS(SELECT 1 FROM wms_items WHERE account=$1 AND id=$2 AND active=1 AND catalog_active=1 AND catalog_id=id AND quantity<threshold)",params![account,item,now()]).map_err(error)?;
+    tx.execute("INSERT INTO wms_alerts(account,id,item_id,created) SELECT $1,$2,$3,$4 WHERE EXISTS(SELECT 1 FROM wms_items WHERE account=$1 AND id=$3 AND active=1 AND catalog_active=1 AND catalog_id=id AND quantity<threshold) ON CONFLICT(account,item_id) WHERE resolved IS NULL DO NOTHING",params![account,id(),item,now()]).map_err(error)?;
     Ok(())
 }
 fn not_sending(
@@ -63,24 +65,31 @@ impl Repository {
     fn open(mut connection: Connection) -> Result<Self, String> {
         let tx = connection.transaction().map_err(error)?;
         tx.execute_batch("SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'wms_migrations')); CREATE TABLE IF NOT EXISTS wms_migrations(version BIGINT PRIMARY KEY,checksum TEXT NOT NULL)").map_err(error)?;
-        let sql = include_str!("001.sql");
-        let checksum = numamatsu_storage::checksum(sql);
-        let stored: Option<String> = tx
-            .query_row(
-                "SELECT checksum FROM wms_migrations WHERE version=1",
-                params![],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(error)?;
-        if let Some(stored) = stored {
-            if stored != checksum {
-                return Err("Migração de estoque incompatível.".into());
-            }
-        } else {
-            tx.execute_batch(sql).map_err(error)?;
-            tx.execute("INSERT INTO wms_migrations VALUES(1,$1)", params![checksum])
+        for (version, sql) in [
+            (1_i64, include_str!("001.sql")),
+            (2_i64, include_str!("002.sql")),
+        ] {
+            let checksum = numamatsu_storage::checksum(sql);
+            let stored: Option<String> = tx
+                .query_row(
+                    "SELECT checksum FROM wms_migrations WHERE version=$1",
+                    params![version],
+                    |r| r.get(0),
+                )
+                .optional()
                 .map_err(error)?;
+            if let Some(stored) = stored {
+                if stored != checksum {
+                    return Err("Migração de estoque incompatível.".into());
+                }
+            } else {
+                tx.execute_batch(sql).map_err(error)?;
+                tx.execute(
+                    "INSERT INTO wms_migrations VALUES($1,$2)",
+                    params![version, checksum],
+                )
+                .map_err(error)?;
+            }
         }
         tx.commit().map_err(error)?;
         Ok(Self { connection })
@@ -129,7 +138,7 @@ impl Repository {
         })
     }
     pub fn alerts(&self, account: &str, user: &str) -> Result<Vec<Alert>, String> {
-        let mut stmt=self.connection.prepare("SELECT a.id,i.id,i.name,i.unit,i.quantity,i.threshold,NOT EXISTS(SELECT 1 FROM wms_alert_reads r WHERE r.account=a.account AND r.alert_id=a.id AND r.user_id=$2) FROM wms_alerts a JOIN wms_items i ON i.account=a.account AND i.id=a.item_id WHERE a.account=$1 AND a.resolved IS NULL AND i.active=1 AND i.quantity<i.threshold ORDER BY a.created DESC,a.id LIMIT 500").map_err(error)?;
+        let mut stmt=self.connection.prepare("SELECT a.id,i.id,i.name,i.unit,i.quantity,i.threshold,NOT EXISTS(SELECT 1 FROM wms_alert_reads r WHERE r.account=a.account AND r.alert_id=a.id AND r.user_id=$2) FROM wms_alerts a JOIN wms_items i ON i.account=a.account AND i.id=a.item_id WHERE a.account=$1 AND a.resolved IS NULL AND i.active=1 AND i.catalog_active=1 AND i.catalog_id=i.id AND i.quantity<i.threshold ORDER BY a.created DESC,a.id LIMIT 500").map_err(error)?;
         stmt.query_map(params![account, user], |r| {
             Ok(Alert {
                 id: r.get(0)?,
@@ -181,6 +190,7 @@ impl Repository {
             )
         };
         Ok(Draft {
+            catalog_active: i.catalog_active,
             id: i.id,
             version: i.version,
             name: i.name,
@@ -197,21 +207,24 @@ impl Repository {
             interval_minutes: i.interval_minutes,
         })
     }
-    pub fn save(&mut self, account: &str, actor: &str, draft: Draft) -> Result<String, String> {
-        let d = draft.validate()?;
-        let new = d.id.is_empty();
-        let id = if new { id() } else { d.id.clone() };
+    pub fn save(&mut self, account: &str, _actor: &str, draft: Draft) -> Result<String, String> {
+        if draft.id.is_empty() {
+            return Err("Cadastre o produto no catálogo. O WMS não cria produtos.".into());
+        }
+        let id = draft.id.clone();
         let tx = self.connection.transaction().map_err(error)?;
-        let previous = if new {
-            String::new()
-        } else {
-            let (version,encrypted):(i64,String)=tx.query_row("SELECT version,supplier FROM wms_items WHERE account=$1 AND id=$2 AND active=1 FOR UPDATE",params![account,id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(error)?;
-            if version != d.version {
-                return Err("Este item foi alterado. Feche e abra a edição novamente.".into());
-            }
-            not_sending(&tx, account, &id)?;
-            encrypted
-        };
+        let (version,previous,name,catalog_active):(i64,String,String,bool)=tx.query_row("SELECT version,supplier,name,catalog_active FROM wms_items WHERE account=$1 AND id=$2 AND active=1 AND catalog_id=id FOR UPDATE",params![account,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(error)?;
+        if version != draft.version {
+            return Err("Este produto foi alterado. Feche e abra a configuração novamente.".into());
+        }
+        not_sending(&tx, account, &id)?;
+        let mut draft = draft;
+        draft.name = name;
+        draft.initial_quantity = "0".into();
+        let d = draft.validate()?;
+        if d.automatic && !catalog_active {
+            return Err("Ative o produto no catálogo antes de ligar o envio automático.".into());
+        }
         let supplier = if d.supplier_url.is_empty() {
             String::new()
         } else {
@@ -248,19 +261,9 @@ impl Repository {
                 !existing,
             )?
         };
-        let q = quantity(&d.initial_quantity)?;
         let threshold = quantity(&d.threshold)?;
         let order = quantity(&d.order_quantity)?;
-        if new {
-            tx.execute("INSERT INTO wms_items(account,id,name,unit,quantity,threshold,order_quantity,supplier,automatic,interval_minutes,next_due) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",params![account,id,d.name,d.unit,q,threshold,order,supplier,d.automatic,d.interval_minutes,now()+i64::from(d.interval_minutes)*60]).map_err(error)?;
-            tx.execute(
-                "INSERT INTO wms_movements VALUES($1,$2,$3,$4,$5,$5,'Saldo inicial',$6)",
-                params![account, self::id(), id, actor, q, now()],
-            )
-            .map_err(error)?;
-        } else {
-            tx.execute("UPDATE wms_items SET name=$3,unit=$4,threshold=$5,order_quantity=$6,supplier=$7,automatic=$8,interval_minutes=$9,next_due=$10,version=version+1 WHERE account=$1 AND id=$2",params![account,id,d.name,d.unit,threshold,order,supplier,d.automatic,d.interval_minutes,now()+i64::from(d.interval_minutes)*60]).map_err(error)?;
-        }
+        tx.execute("UPDATE wms_items SET unit=$3,threshold=$4,order_quantity=$5,supplier=$6,automatic=$7,interval_minutes=$8,next_due=$9,version=version+1 WHERE account=$1 AND id=$2",params![account,id,d.unit,threshold,order,supplier,d.automatic,d.interval_minutes,now()+i64::from(d.interval_minutes)*60]).map_err(error)?;
         sync_alert(&tx, account, &id)?;
         tx.commit().map_err(error)?;
         Ok(id)
@@ -307,22 +310,12 @@ impl Repository {
         sync_alert(&tx, account, id)?;
         tx.commit().map_err(error)
     }
-    pub fn remove(&mut self, account: &str, id: &str) -> Result<(), String> {
-        let tx = self.connection.transaction().map_err(error)?;
-        tx.query_row(
-            "SELECT id FROM wms_items WHERE account=$1 AND id=$2 AND active=1 FOR UPDATE",
-            params![account, id],
-            |r| r.get::<_, String>(0),
-        )
-        .map_err(error)?;
-        not_sending(&tx, account, id)?;
-        tx.execute("UPDATE wms_items SET active=0,automatic=0,version=version+1 WHERE account=$1 AND id=$2",params![account,id]).map_err(error)?;
-        sync_alert(&tx, account, id)?;
-        tx.commit().map_err(error)
+    pub fn remove(&mut self, _account: &str, _id: &str) -> Result<(), String> {
+        Err("Exclua o produto no catálogo. O histórico de estoque será preservado.".into())
     }
     pub fn automation(&mut self, account: &str, id: &str, enabled: bool) -> Result<(), String> {
         let tx = self.connection.transaction().map_err(error)?;
-        let (supplier,interval):(String,i64)=tx.query_row("SELECT supplier,interval_minutes FROM wms_items WHERE account=$1 AND id=$2 AND active=1 FOR UPDATE",params![account,id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(error)?;
+        let (supplier,interval):(String,i64)=tx.query_row("SELECT supplier,interval_minutes,catalog_active FROM wms_items WHERE account=$1 AND id=$2 AND active=1 FOR UPDATE",params![account,id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(error)?;
         if enabled && supplier.is_empty() {
             return Err(
                 "Configure o POST do fornecedor antes de ativar o envio automático.".into(),
@@ -341,7 +334,7 @@ pub struct Dispatch {
 }
 impl Repository {
     pub fn due(&self) -> Result<Vec<(String, String)>, String> {
-        let mut stmt=self.connection.prepare("SELECT account,id FROM wms_items WHERE active=1 AND automatic=1 AND quantity<threshold AND next_due<=$1 ORDER BY next_due,account,id LIMIT 100").map_err(error)?;
+        let mut stmt=self.connection.prepare("SELECT account,id FROM wms_items WHERE active=1 AND catalog_active=1 AND catalog_id=id AND automatic=1 AND quantity<threshold AND next_due<=$1 ORDER BY next_due,account,id LIMIT 100").map_err(error)?;
         stmt.query_map(params![now()], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(error)?
             .collect::<Result<Vec<_>, _>>()
@@ -366,7 +359,7 @@ impl Repository {
                 item,
             )
             .map_err(error)?;
-        if i.quantity >= i.threshold {
+        if !i.catalog_active || i.quantity >= i.threshold {
             return Err("O item não está abaixo do limite de reposição.".into());
         }
         if automatic && (!i.automatic || next_due > now()) {
@@ -400,7 +393,7 @@ impl Repository {
         item_id: &str,
         request: &str,
     ) -> Result<bool, String> {
-        self.connection.query_row("SELECT EXISTS(SELECT 1 FROM wms_items i JOIN wms_requests r ON r.account=i.account AND r.item_id=i.id WHERE i.account=$1 AND i.id=$2 AND r.id=$3 AND r.status='sending' AND i.active=1 AND i.quantity<i.threshold AND (r.automatic=0 OR i.automatic=1))",params![account,item_id,request],|r|r.get(0)).map_err(error)
+        self.connection.query_row("SELECT EXISTS(SELECT 1 FROM wms_items i JOIN wms_requests r ON r.account=i.account AND r.item_id=i.id WHERE i.account=$1 AND i.id=$2 AND r.id=$3 AND r.status='sending' AND i.active=1 AND i.catalog_active=1 AND i.catalog_id=i.id AND i.quantity<i.threshold AND (r.automatic=0 OR i.automatic=1))",params![account,item_id,request],|r|r.get(0)).map_err(error)
     }
     pub fn finish(
         &mut self,

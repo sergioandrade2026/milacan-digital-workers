@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 [dependencies]
 numamatsu-contracts.workspace = true
+numamatsu-catalog.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 numamatsu-storage = { workspace = true, optional = true }

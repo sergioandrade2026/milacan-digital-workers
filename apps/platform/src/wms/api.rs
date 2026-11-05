@@ -8,6 +8,7 @@ fn access(csrf: Option<&str>) -> Result<(String, String), ServerFnError> {
     };
     let account = numamatsu_core::module_access::application::require(&db, &s, "wms")
         .map_err(ServerFnError::new)?;
+    super::catalog::sync(&account).map_err(ServerFnError::new)?;
     Ok((account, s.user.id))
 }
 #[server]
@@ -50,11 +51,11 @@ pub async fn adjust(
         .map_err(ServerFnError::new)
 }
 #[server]
-pub async fn remove(id: String, csrf: String) -> Result<(), ServerFnError> {
-    let (a, _) = access(Some(&csrf))?;
-    numamatsu_wms::infrastructure::Repository::configured()
-        .and_then(|mut r| r.remove(&a, &id))
-        .map_err(ServerFnError::new)
+pub async fn remove(_id: String, csrf: String) -> Result<(), ServerFnError> {
+    access(Some(&csrf))?;
+    Err(ServerFnError::new(
+        "Exclua o produto no catálogo. O histórico de estoque será preservado.",
+    ))
 }
 #[server]
 pub async fn automation(id: String, enabled: bool, csrf: String) -> Result<(), ServerFnError> {
@@ -85,6 +86,7 @@ pub async fn alerts() -> Result<Vec<Alert>, ServerFnError> {
     let Ok(a) = numamatsu_core::module_access::application::require(&db, &s, "wms") else {
         return Ok(Vec::new());
     };
+    super::catalog::sync(&a).map_err(ServerFnError::new)?;
     numamatsu_wms::infrastructure::Repository::configured()
         .and_then(|r| r.alerts(&a, &s.user.id))
         .map_err(ServerFnError::new)

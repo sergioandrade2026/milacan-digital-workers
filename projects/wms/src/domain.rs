@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Draft {
+    pub catalog_active: bool,
     pub id: String,
     pub version: i64,
     pub name: String,
@@ -19,11 +20,12 @@ pub struct Draft {
 }
 impl Default for Draft {
     fn default() -> Self {
-        Self { id: String::new(), version: 0, name: String::new(), unit: "un".into(), initial_quantity: "0".into(), threshold: "1".into(), order_quantity: "1".into(), supplier_url: String::new(), headers_json: "{}".into(), body_json: "{\n  \"item_id\": \"{{item_id}}\",\n  \"item\": \"{{name}}\",\n  \"quantidade\": \"{{order_quantity}}\",\n  \"unidade\": \"{{unit}}\"\n}".into(), automatic: false, interval_minutes: 1440 }
+        Self { catalog_active:true, id: String::new(), version: 0, name: String::new(), unit: "un".into(), initial_quantity: "0".into(), threshold: "1".into(), order_quantity: "1".into(), supplier_url: String::new(), headers_json: "{}".into(), body_json: "{\n  \"item_id\": \"{{item_id}}\",\n  \"item\": \"{{name}}\",\n  \"quantidade\": \"{{order_quantity}}\",\n  \"unidade\": \"{{unit}}\"\n}".into(), automatic: false, interval_minutes: 1440 }
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Item {
+    pub catalog_active: bool,
     pub id: String,
     pub name: String,
     pub unit: String,
@@ -82,11 +84,11 @@ impl Draft {
         self.unit = self.unit.trim().into();
         self.supplier_url = self.supplier_url.trim().into();
         if self.name.is_empty()
-            || self.name.chars().count() > 160
+            || self.name.chars().count() > 200
             || self.unit.is_empty()
             || self.unit.chars().count() > 24
         {
-            return Err("Informe o nome (até 160 caracteres) e a unidade (até 24).".into());
+            return Err("Informe o nome (até 200 caracteres) e a unidade (até 24).".into());
         }
         for value in [
             &self.initial_quantity,

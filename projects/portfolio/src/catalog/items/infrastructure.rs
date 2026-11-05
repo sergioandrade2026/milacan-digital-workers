@@ -183,3 +183,31 @@ pub fn normalize_uuid(value: &str) -> Result<String, String> {
         Ok(value.to_ascii_lowercase())
     }
 }
+
+impl Repository {
+    /// Stock receives only product identity, activity and an optional starting balance.
+    pub fn stock_products(
+        &self,
+        account: &str,
+    ) -> Result<Vec<numamatsu_catalog::items::StockProduct>, String> {
+        valid_id(account)?;
+        let mut query=self.connection.prepare("SELECT id,data::jsonb->>'name',COALESCE((data::jsonb->>'active')::boolean,false),(data::jsonb->>'stock')::bigint FROM items WHERE account=$1 AND data::jsonb->>'kind'='product' ORDER BY id").map_err(error)?;
+        query
+            .query_map(params![account], |r| {
+                Ok(numamatsu_catalog::items::StockProduct {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    active: r.get(2)?,
+                    stock: r.get(3)?,
+                })
+            })
+            .map_err(error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(error)
+    }
+    pub fn stock_product_active(&self, account: &str, id: &str) -> Result<bool, String> {
+        valid_id(account)?;
+        valid_id(id)?;
+        self.connection.query_row("SELECT EXISTS(SELECT 1 FROM items WHERE account=$1 AND id=$2 AND data::jsonb->>'kind'='product' AND (data::jsonb->>'active')::boolean=true)",params![account,id],|r|r.get(0)).map_err(error)
+    }
+}
