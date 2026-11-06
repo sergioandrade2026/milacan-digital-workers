@@ -38,8 +38,10 @@ Certificados e segredos podem ser renovados. Depois da primeira solicitação ba
 
 ## Confirmação e limites desta etapa
 
-Somente uma consulta autenticada ao banco retorna `paid=true`, após conferir `txid`, chave Pix, valor original, identificadores dos recebimentos e soma recebida. Respostas com devoluções ou valores divergentes são recusadas para revisão. Nenhum callback público aceita uma declaração de pagamento do navegador.
+Somente uma consulta autenticada ao banco retorna `paid=true`, após conferir `txid`, chave Pix, valor original, identificadores dos recebimentos e soma recebida. A expiração usa a criação e o prazo retornados pelo banco, em vez do horário da reserva local. Datas ou estruturas de recebimentos/devoluções inválidas são recusadas. Respostas com devoluções ou valores divergentes são recusadas para revisão. Nenhum callback público aceita uma declaração de pagamento do navegador.
 
 Esta etapa não registra cobranças reais como vendas no BI, não movimenta estoque e não instala webhook bancário nem reconciliação automática. O banco é a fonte do estado retornado por consulta; a tabela local guarda a solicitação idempotente. Esses pontos devem ser conectados quando a compra real substituir a simulação.
 
 A autenticação e o protocolo são testados com servidor HTTPS local exigindo certificado de cliente; não foram fornecidas credenciais reais para homologação no Inter. Não houve cobrança bancária real durante a implementação.
+
+A avaliação de completude e os requisitos pendentes para pagamentos reais estão em [Revisão Inter Pix](revisao-inter-pix.md).
