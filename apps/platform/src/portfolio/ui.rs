@@ -235,12 +235,6 @@ fn ItemForm(
     onsaved: EventHandler<()>,
 ) -> Element {
     let mut item = use_signal(|| initial);
-    let mut price = use_signal(|| {
-        item()
-            .price
-            .map(|p| format!("{}.{:02}", p / 100, p % 100))
-            .unwrap_or_default()
-    });
     let mut busy = use_signal(|| false);
     let mut uploading = use_signal(|| false);
     let mut message = use_signal(String::new);
@@ -273,12 +267,7 @@ fn ItemForm(
                             busy.set(true);
                             message.set(String::new());
                             let result = async {
-                                let mut draft = item();
-                                draft.price = if price().trim().is_empty() {
-                                    None
-                                } else {
-                                    Some(parse_price(&price()).map_err(ServerFnError::new)?)
-                                };
+                                let draft = item();
                                 let csrf = crate::identity::api::csrf().await?;
                                 super::api::save_item(draft, csrf).await
                             }
@@ -449,15 +438,7 @@ fn ItemForm(
                                     oninput: move |e| item.write().colors = e.value(),
                                 }
                             }
-                            label {
-                                "Preço (R$)"
-                                input {
-                                    inputmode: "decimal",
-                                    placeholder: "Opcional",
-                                    value: price(),
-                                    oninput: move |e| price.set(e.value()),
-                                }
-                            }
+
 
                         }
                         label {
@@ -500,26 +481,6 @@ fn ItemForm(
             }
         }
     }
-}
-fn parse_price(raw: &str) -> Result<i64, String> {
-    let normalized = raw.trim().replace(',', ".");
-    let parts: Vec<_> = normalized.split('.').collect();
-    if parts.len() > 2
-        || parts[0].is_empty()
-        || !parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()))
-        || parts.get(1).is_some_and(|p| p.len() > 2)
-    {
-        return Err("Preço inválido. Use até duas casas decimais.".into());
-    }
-    let whole = parts[0].parse::<i64>().map_err(|_| "Preço inválido.")?;
-    let cents = parts
-        .get(1)
-        .map(|p| format!("{p:0<2}").parse::<i64>().unwrap_or(0))
-        .unwrap_or(0);
-    whole
-        .checked_mul(100)
-        .and_then(|v| v.checked_add(cents))
-        .ok_or_else(|| "Preço inválido.".into())
 }
 #[component]
 fn Categories() -> Element {
@@ -690,11 +651,6 @@ fn Configuration() -> Element {
 }
 #[component]
 fn SettingsForm(initial: Settings) -> Element {
-    let stock_access = use_server_future(super::api::stock_available)?;
-    let stock_enabled = stock_access
-        .read()
-        .as_ref()
-        .is_some_and(|r| matches!(r, Ok(true)));
     let custom_selected = use_signal(|| None::<String>);
     let custom_pages = use_signal(Vec::<numamatsu_portfolio::templates::domain::PageInfo>::new);
     let mut ready = use_signal(|| !initial.slug.is_empty() && !initial.logo.is_empty());
@@ -805,27 +761,6 @@ fn SettingsForm(initial: Settings) -> Element {
                 small {
                     "Informe o código do país, DDD e número. Exemplo: 5511999999999. Aparece na página Contato e nos botões de WhatsApp dos produtos e serviços."
                 }
-            }
-            fieldset {
-                legend { "Privacidade dos dados" }
-                label { class: "checkbox-label",
-                    input {
-                        r#type: "checkbox",
-                        checked: s().hide_price,
-                        onchange: move |e| s.write().hide_price = e.checked(),
-                    }
-                    "Ocultar preços"
-                }
-                label { class: "checkbox-label",
-                    input {
-                        r#type: "checkbox",
-                        checked: s().hide_stock || !stock_enabled,
-                        disabled: !stock_enabled,
-                        onchange: move |e| s.write().hide_stock = e.checked(),
-                    }
-                    "Ocultar estoque"
-                }
-                if !stock_enabled {p {class:"text-sm text-slate-500","Ative Gestão de estoques para permitir a exibição de saldos no portfólio. O catálogo não gerencia quantidades."}}
             }
             numamatsu_ui::Notice {
                 message: message(),

@@ -130,7 +130,8 @@ pub(super) fn integration_for(
     let mut portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
     settings.whatsapp = portfolio.whatsapp.clone();
     let mut items = catalog.items(&account).map_err(ServerFnError::new)?;
-    crate::wms::publication::apply(&account, &mut portfolio, &mut items);
+    crate::wms::publication::apply_for(&account, &mut portfolio, &mut items, true);
+    crate::finance::publication::apply_for(&account, &mut portfolio, &mut items, true);
     Ok(Integration {
         account,
         repo,
@@ -465,15 +466,60 @@ pub async fn company_context(
     context_response(resolve_context(None, None, Some(&company_id)))
 }
 
-/// No product, customer or message parameters. Tenant identity comes exclusively from the verified Meta event grant.
+/// No body parameters. A signed event grant or the trusted n8n service credential
+/// plus a previously verified receiving WhatsApp number determines the tenant.
 #[cfg(feature = "server")]
 #[post("/api/v1/attendant/solicitar-contexto-service")]
 pub async fn solicitar_contexto_service(
 ) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
     let result = (|| {
-        let grant = super::meta::server::grant_from_request()?;
         let repo = Repository::configured().map_err(ServerFnError::new)?;
-        context_data(integration_for("context", repo, grant.account)?)
+        let request = crate::transport::security::context()?;
+        let bearer = request
+            .parts_mut()
+            .headers
+            .get(http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .unwrap_or("")
+            .to_owned();
+        let account = if bearer.starts_with("nms_") {
+            if !repo
+                .authenticate_service(&bearer)
+                .map_err(ServerFnError::new)?
+            {
+                return Err(failure(
+                    http::StatusCode::UNAUTHORIZED,
+                    "Credencial inválida ou expirada.",
+                ));
+            }
+            if repo
+                .integration_config()
+                .map_err(ServerFnError::new)?
+                .is_some_and(|c| !c.enabled)
+            {
+                return Err(failure(http::StatusCode::FORBIDDEN, "Integração pausada."));
+            }
+            let phone = request
+                .parts_mut()
+                .headers
+                .get("x-whatsapp-phone-number-id")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_owned();
+            if phone.is_empty() || phone.len() > 32 || !phone.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(failure(
+                    http::StatusCode::BAD_REQUEST,
+                    "Identificação do WhatsApp inválida.",
+                ));
+            }
+            repo.meta_account(&phone)
+                .map_err(ServerFnError::new)?
+                .ok_or_else(|| failure(http::StatusCode::FORBIDDEN, "WhatsApp não conectado."))?
+        } else {
+            super::meta::server::grant_from_request()?.account
+        };
+        context_data(integration_for("context", repo, account)?)
     })();
     context_response(result)
 }

@@ -8,15 +8,17 @@ pub enum Permission {
     TeamManage,
     PortfolioUse,
     WmsUse,
+    FinanceUse,
 }
 impl Permission {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::ProfileWrite,
         Self::PlansManage,
         Self::ModulesManage,
         Self::TeamManage,
         Self::PortfolioUse,
         Self::WmsUse,
+        Self::FinanceUse,
     ];
     pub fn key(self) -> &'static str {
         match self {
@@ -26,6 +28,7 @@ impl Permission {
             Self::TeamManage => "team.manage",
             Self::PortfolioUse => "portfolio.use",
             Self::WmsUse => "wms.use",
+            Self::FinanceUse => "finance.use",
         }
     }
     pub fn label(self) -> &'static str {
@@ -36,6 +39,7 @@ impl Permission {
             Self::TeamManage => "Gerenciar equipe",
             Self::PortfolioUse => "Usar Portfólio",
             Self::WmsUse => "Usar Gestão de estoques",
+            Self::FinanceUse => "Usar Financeiro",
         }
     }
 }

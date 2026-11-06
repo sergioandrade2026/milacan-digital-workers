@@ -115,7 +115,6 @@ A aba **Catálogo** mostra seus produtos e serviços. Use **Buscar no catálogo*
 | Imagens | Adicione fotos, se desejar. Opcional. |
 | ID automático | Identificador único criado pela plataforma ao salvar. Não pode ser alterado. |
 | Cores | Informe as cores disponíveis, se necessário. |
-| Preço (R$) | Informe o preço ou deixe vazio para não informar. |
 | Tipos, medidas e outros atributos | Informe tamanhos, materiais, formatos ou outras características. |
 | Item ativo | Mantenha marcado para que o item possa aparecer no site. |
 | Exibir no site público | Marque para publicar o item. Ele também precisa estar ativo. |
@@ -165,8 +164,6 @@ Configure a apresentação que seus visitantes verão.
 | Sobre | Escreva a apresentação da sua empresa ou do seu trabalho. |
 | Contato | Informe como falar com você: e-mail, telefone, endereço ou horário de atendimento. |
 | WhatsApp de contato | Informe código do país, DDD e número, como 5511999999999. O número aparece na página Contato. Nela, o botão abre uma conversa com pedido geral de informações. Nos itens, a mensagem inclui nome e ID. |
-| Ocultar preços | Marcado: os preços não aparecem para visitantes. |
-| Ocultar estoque | Com Gestão de estoques ativa, permite ocultar ou exibir o saldo do WMS. Sem o módulo ativo, o estoque nunca é mostrado e esta opção fica desabilitada. |
 | Salvar configurações | Grava as alterações. |
 | Visualizar portfólio | Abre seu site para conferência em outra aba. Salve antes de conferir. |
 
@@ -174,7 +171,7 @@ A galeria usa os produtos e imagens publicados da sua conta. Se o catálogo esti
 
 Confira as páginas pelo seletor de prévia e clique em **Salvar e aplicar template** para confirmar. Se ainda não cadastrou o site, salve primeiro o nome e o endereço no formulário abaixo da galeria.
 
-Preço e estoque começam ocultos. O ID é mostrado nos detalhes do item e na mensagem do WhatsApp. Para mostrar um deles, desmarque a opção correspondente e salve. O preço precisa estar preenchido no cadastro do item. O saldo vem somente do WMS e só aparece com Gestão de estoques ativa.
+O preço é definido no módulo **Financeiro** e a quantidade em **Gestão de estoques**. Em cada módulo, escolha quais itens podem mostrar essas informações no portfólio. Sem o módulo ativo, sua informação não aparece. O ID continua aparecendo nos detalhes e nas mensagens do WhatsApp.
 
 ### Templates criados pela equipe
 
@@ -390,8 +387,8 @@ Cadastrar um número no Portfólio não comprova que ele pertence à empresa. A 
 | Descrição | Permite usar o texto de descrição dos itens. |
 | Imagens | Permite consultar as fotos dos itens autorizados. |
 | Cores, medidas e características | Libera esses detalhes do cadastro. |
-| Preço | Permite informar preços, desde que também estejam liberados no Portfólio. Começa bloqueado. |
-| Estoque e disponibilidade | Permite consultar o saldo do WMS, desde que Gestão de estoques esteja ativa e o estoque esteja liberado no Portfólio. Começa bloqueado. |
+| Preço | Permite informar preços autorizados em cada item do Financeiro, com esse módulo ativo. Começa bloqueado. |
+| Estoque e disponibilidade | Permite informar quantidades autorizadas em cada produto de Gestão de estoques, com esse módulo ativo. Começa bloqueado. |
 
 Nome, ID e tipo identificam os itens. Somente itens ativos e publicados podem ser consultados; as subcategorias acompanham sua categoria principal.
 
@@ -502,3 +499,21 @@ Ao pedir ajuda, informe a página, o que tentou fazer e a mensagem apresentada. 
 Os planos disponíveis na página inicial acompanham as alterações salvas pela administração. Ao voltar à página, a lista é atualizada; enquanto ela estiver aberta, a atualização acontece em até 30 segundos.
 
 No cadastro, contas individuais informam **Nome completo**; organizações informam **Nome do responsável** e **Razão social**. As páginas de entrada e cadastro também oferecem os links **A plataforma** e **Planos** no cabeçalho e o copyright no rodapé.
+
+
+## Financeiro
+
+Ative **Financeiro** em **Módulos**. Ele precisa estar incluído no plano da conta.
+
+- **Agente financeiro:** mostra os destaques do período, os itens com mais e menos vendas, os que ainda não venderam, a receita e os descontos.
+- **KPIs e relatórios:** acompanhe receita, número de vendas, valor médio por venda e gráficos. Escolha o período no topo.
+- **Preços e descontos:** encontre o produto ou serviço e clique em **Editar preço**. Informe preço e desconto. Marque **Mostrar preço no portfólio** para exibi-lo e **Compartilhar preço com o Atendente Comercial** para autorizar o atendente. O atendente também precisa estar autorizado nas próprias configurações.
+- **Vendas:** confira as compras concluídas e exporte a lista em CSV.
+
+Com Financeiro ativo, o botão do produto ou serviço vira **Comprar**. O visitante informa nome e CPF, avança e recebe um QR code e código de teste. Ao clicar em **Copiar**, aparece **Pagamento efetuado** e ele volta ao item. Esta etapa é uma simulação: não movimenta dinheiro nem cobra pelo Inter. As vendas ficam identificadas como simuladas.
+
+Com Financeiro desativado, o botão volta a **Entrar em contato** pelo WhatsApp e os preços deixam de aparecer.
+
+## Exibir e compartilhar estoque
+
+Em **Gestão de estoques**, abra **Configurar estoque** no produto. Use **Mostrar estoque no portfólio** para exibir a quantidade e **Compartilhar estoque com o Atendente Comercial** para autorizar o atendente. O módulo precisa estar ativo. Serviços não possuem estoque.

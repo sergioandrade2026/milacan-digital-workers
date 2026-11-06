@@ -83,6 +83,7 @@ impl Repository {
             (1_i64, include_str!("001.sql")),
             (2_i64, include_str!("002.sql")),
             (3_i64, include_str!("003.sql")),
+            (4_i64, include_str!("004.sql")),
         ] {
             let checksum = numamatsu_storage::checksum(sql);
             let stored: Option<String> = tx
@@ -204,7 +205,17 @@ impl Repository {
                 .map_err(error)?,
             )
         };
+        let (show_stock, share_stock): (bool, bool) = self
+            .connection
+            .query_row(
+                "SELECT show_stock,share_stock FROM wms_items WHERE account=$1 AND id=$2",
+                params![account, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(error)?;
         Ok(Draft {
+            show_stock,
+            share_stock,
             catalog_active: i.catalog_active,
             id: i.id,
             version: i.version,
@@ -279,6 +290,11 @@ impl Repository {
         let threshold = quantity(&d.threshold)?;
         let order = quantity(&d.order_quantity)?;
         tx.execute("UPDATE wms_items SET unit=$3,threshold=$4,order_quantity=$5,supplier=$6,automatic=$7,interval_minutes=$8,next_due=$9,version=version+1 WHERE account=$1 AND id=$2",params![account,id,d.unit,threshold,order,supplier,d.automatic,d.interval_minutes,now()+i64::from(d.interval_minutes)*60]).map_err(error)?;
+        tx.execute(
+            "UPDATE wms_items SET show_stock=$3,share_stock=$4 WHERE account=$1 AND id=$2",
+            params![account, id, d.show_stock, d.share_stock],
+        )
+        .map_err(error)?;
         sync_alert(&tx, account, &id)?;
         tx.commit().map_err(error)?;
         Ok(id)
@@ -417,11 +433,14 @@ impl Repository {
         &self,
         account: &str,
         ids: &[String],
+        attendant: bool,
     ) -> Result<std::collections::BTreeMap<String, i64>, String> {
         let ids = serde_json::to_string(ids).map_err(error)?;
-        let mut query=self.connection.prepare("SELECT id,quantity FROM wms_items WHERE account=$1 AND active=1 AND catalog_active=1 AND catalog_id=id AND id IN(SELECT jsonb_array_elements_text($2::text::jsonb))").map_err(error)?;
+        let mut query=self.connection.prepare("SELECT id,quantity FROM wms_items WHERE account=$1 AND active=1 AND catalog_active=1 AND catalog_id=id AND show_stock=1 AND ($3::bigint=0 OR share_stock=1) AND id IN(SELECT jsonb_array_elements_text($2::text::jsonb))").map_err(error)?;
         query
-            .query_map(params![account, ids], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_map(params![account, ids, attendant], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .map_err(error)?
             .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
             .map_err(error)

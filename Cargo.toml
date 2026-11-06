@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["apps/platform", "projects/core", "projects/contracts", "projects/ui", "projects/catalog", "projects/portfolio", "projects/wms", "projects/commercial-attendant", "projects/storage"]
+members = ["apps/platform", "projects/core", "projects/contracts", "projects/ui", "projects/catalog", "projects/portfolio", "projects/wms", "projects/finance", "projects/commercial-attendant", "projects/storage"]
 default-members = ["apps/platform"]
 
 
@@ -26,3 +26,5 @@ numamatsu-catalog = { path = "projects/catalog" }
 numamatsu-portfolio = { path = "projects/portfolio" }
 numamatsu-wms = { path = "projects/wms" }
 numamatsu-commercial-attendant = { path = "projects/commercial-attendant" }
+
+numamatsu-finance = { path = "projects/finance" }

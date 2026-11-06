@@ -7,6 +7,9 @@ pub fn enabled(account: &str) -> bool {
 /// One source for public templates, product pages and authorized attendant contexts.
 /// No unavailable/hidden balance may survive in a DTO or cache payload.
 pub fn apply(account: &str, settings: &mut Settings, items: &mut [Item]) {
+    apply_for(account, settings, items, false)
+}
+pub fn apply_for(account: &str, settings: &mut Settings, items: &mut [Item], attendant: bool) {
     for item in items.iter_mut() {
         item.stock = None;
     }
@@ -14,9 +17,7 @@ pub fn apply(account: &str, settings: &mut Settings, items: &mut [Item]) {
         settings.hide_stock = true;
         return;
     }
-    if settings.hide_stock {
-        return;
-    }
+    settings.hide_stock = false;
     let ids: Vec<_> = items
         .iter()
         .filter(|i| i.kind == "product" && i.active && i.published)
@@ -24,7 +25,7 @@ pub fn apply(account: &str, settings: &mut Settings, items: &mut [Item]) {
         .collect();
     // Public reads never create stock records or take a stock-mutation lock.
     let balances = numamatsu_wms::infrastructure::Repository::configured()
-        .and_then(|r| r.balances_for(account, &ids));
+        .and_then(|r| r.balances_for(account, &ids, attendant));
     let Ok(balances) = balances else {
         settings.hide_stock = true;
         return;

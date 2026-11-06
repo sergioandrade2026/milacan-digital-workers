@@ -111,6 +111,8 @@ fn ModuleList(global: bool) -> Element {
                                     aria_label: "Configurar Portfólio",
                                     numamatsu_ui::Icon { name: "settings", class: "size-5" }
                                 }
+                            } else if !global && m.manifest.key == "finance" && m.usable() {
+                                Link {to:crate::application::Route::Finance {},class:"icon-button configure-module",aria_label:"Abrir Financeiro",title:"Abrir Financeiro",numamatsu_ui::Icon{name:"settings",class:"size-5"}}
                             } else if !global && m.manifest.key == "wms" && m.usable() {
                                 Link { to: crate::application::Route::Stock {}, class: "icon-button configure-module", title:"Abrir Gestão de estoques", aria_label:"Abrir Gestão de estoques", numamatsu_ui::Icon {name:"settings",class:"size-5"} }
                             } else if !global && m.manifest.key == "commercial-attendant" && m.usable() {

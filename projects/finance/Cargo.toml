@@ -1,0 +1,14 @@
+[package]
+name = "numamatsu-finance"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+numamatsu-contracts.workspace = true
+numamatsu-storage = {workspace = true, optional = true}
+rand = {workspace = true, optional = true}
+qrcode = {version = "0.14", default-features = false, features = ["svg"], optional = true}
+[features]
+default = []
+server = ["dep:numamatsu-storage", "dep:rand", "dep:qrcode"]

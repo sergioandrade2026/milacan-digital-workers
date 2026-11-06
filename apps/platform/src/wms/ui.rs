@@ -167,6 +167,10 @@ fn StockEditor(initial: Draft, onclose: EventHandler<()>, onsaved: EventHandler<
                     label {"Cabeçalhos do POST (JSON)" textarea {class:"font-mono",rows:3,value:draft().headers_json,oninput:move |e|draft.write().headers_json=e.value()}}
                     label {"Corpo do POST (JSON)" textarea {class:"font-mono",rows:7,maxlength:65536,value:draft().body_json,oninput:move |e|draft.write().body_json=e.value()}}
                 }
+                div {class:"my-5 space-y-3",
+                    label {class:"checkbox-label",input {r#type:"checkbox",checked:draft().show_stock,onchange:move |e|draft.write().show_stock=e.checked()},"Mostrar estoque no portfólio"}
+                    label {class:"checkbox-label",input {r#type:"checkbox",checked:draft().share_stock,onchange:move |e|draft.write().share_stock=e.checked()},"Compartilhar estoque com o Atendente Comercial"}
+                }
                 div {class:"form-grid",
                     label {"Intervalo entre envios (minutos)" input {r#type:"number",min:1,max:10080,required:true,value:draft().interval_minutes,oninput:move |e|{if let Ok(v)=e.value().parse(){draft.write().interval_minutes=v;}}}}
                     label {class:"checkbox-label",input {r#type:"checkbox",disabled:!draft().catalog_active,checked:draft().automatic,onchange:move |e|draft.write().automatic=e.checked()},"Ativar envio automático deste item"}

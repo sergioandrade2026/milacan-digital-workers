@@ -23,6 +23,7 @@ pub struct Item {
     pub sku: String,
     pub colors: String,
     pub variants: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<i64>,
     /// Read-only publication value populated exclusively from WMS. Never saved by the catalog.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -34,6 +34,8 @@ pub enum Route {
     PublicAbout { slug: String },
     #[route("/p/:slug/contato")]
     PublicContact { slug: String },
+    #[route("/p/:slug/comprar/:item")]
+    Checkout { slug: String, item: String },
     #[route("/p/:slug/produtos/:item")]
     PublicProduct { slug: String, item: String },
     #[route("/p/:slug/servicos/:item")]
@@ -57,6 +59,8 @@ pub enum Route {
     Notifications {},
     #[route("/app/equipe")]
     Team {},
+    #[route("/app/financeiro")]
+    Finance {},
     #[route("/app/estoques")]
     Stock {},
     #[route("/app/atendente-comercial")]
@@ -90,6 +94,7 @@ use crate::accounts::ui::Profile;
 use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, AdminUsers};
 use crate::attendant::admin::AdminAttendant;
 use crate::attendant::ui::Attendant;
+use crate::finance::ui::{Checkout, Finance};
 use crate::identity::ui::{Confirm, InitialAdmin, Login, Recovery, Register, Reset};
 use crate::memberships::ui::{Notifications, Team};
 use crate::modules::ui::{AdminModules, Modules};

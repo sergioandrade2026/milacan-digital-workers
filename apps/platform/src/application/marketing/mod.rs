@@ -159,6 +159,7 @@ pub async fn public_plans() -> Result<Vec<PublicPlan>, ServerFnError> {
                     "portfolio" => "Portfólio".into(),
                     "commercial-attendant" => "Atendente Comercial".into(),
                     "wms" => "Gestão de estoques".into(),
+                    "finance" => "Financeiro".into(),
                     _ => "Recurso adicional".into(),
                 })
                 .collect(),

@@ -2,6 +2,7 @@ mod accounts;
 mod administration;
 mod application;
 mod attendant;
+mod finance;
 mod identity;
 mod memberships;
 mod modules;
@@ -23,10 +24,22 @@ fn main() {
             &[
                 numamatsu_portfolio::registration::manifest(),
                 numamatsu_wms::registration::manifest(),
+                numamatsu_finance::registration::manifest(),
                 numamatsu_commercial_attendant::registration::manifest(),
             ],
         )
         .unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1)
+        });
+        // Preserve legacy prices before any catalog edit can discard old fields.
+        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap_or_else(
+            |e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            },
+        );
+        numamatsu_finance::infrastructure::Repository::configured().unwrap_or_else(|e| {
             eprintln!("{e}");
             std::process::exit(1)
         });
@@ -43,6 +56,10 @@ fn main() {
                     std::process::exit(1)
                 });
             numamatsu_wms::infrastructure::Repository::configured().unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+            numamatsu_finance::infrastructure::Repository::configured().unwrap_or_else(|e| {
                 eprintln!("{e}");
                 std::process::exit(1)
             });

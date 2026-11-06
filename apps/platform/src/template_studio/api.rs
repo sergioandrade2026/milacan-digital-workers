@@ -180,6 +180,7 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
     } else {
         let mut source = repo.items(&account).map_err(ServerFnError::new)?;
         crate::wms::publication::apply(&account, &mut settings, &mut source);
+        crate::finance::publication::apply(&account, &mut settings, &mut source);
         source
             .into_iter()
             .filter_map(|i| settings.public_item(i))
@@ -225,6 +226,7 @@ pub async fn public_document(
     let categories = repo.categories(&account).map_err(ServerFnError::new)?;
     let mut source = repo.items(&account).map_err(ServerFnError::new)?;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
+    crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source
         .into_iter()
         .filter_map(|i| settings.public_item(i))

@@ -70,7 +70,7 @@ pub fn Plans() -> Element {
                 p { class: "plan-description", "Limite máximo de integrantes: {p.max_members}" }
                             p { class: "plan-description",
                                 "Incluído no plano: "
-                                {p.modules.iter().map(|key| match key.as_str() { "portfolio" => "Portfólio", "commercial-attendant" => "Atendente Comercial", "wms" => "Gestão de estoques", _ => "Módulo adicional" }).collect::<Vec<_>>().join(", ")}
+                                {p.modules.iter().map(|key| match key.as_str() { "portfolio" => "Portfólio", "commercial-attendant" => "Atendente Comercial", "wms" => "Gestão de estoques", "finance" => "Financeiro", _ => "Módulo adicional" }).collect::<Vec<_>>().join(", ")}
                             }
                             button {
                                 class: "button primary full",

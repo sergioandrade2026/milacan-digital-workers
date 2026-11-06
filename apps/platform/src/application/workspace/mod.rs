@@ -210,7 +210,23 @@ fn AuthorizedShell(session: Session) -> Element {
             }
         }
     }
+    if !admin && session.permissions.contains(&Permission::FinanceUse) {
+        if let Some(Ok(items)) = &*modules.read() {
+            if items
+                .iter()
+                .any(|m| m.manifest.key == "finance" && m.usable())
+            {
+                links.push((
+                    Route::Finance {},
+                    "Financeiro",
+                    "plans",
+                    matches!(route, Route::Finance {}),
+                ));
+            }
+        }
+    }
     let section = match route {
+        Route::Finance {} => "Financeiro",
         Route::Stock {} => "Gestão de estoques",
         Route::Notifications {} => "Notificações",
         Route::Team {} => "Equipe",

@@ -45,6 +45,7 @@ pub fn AdminAttendant() -> Element {
         }
         match loaded() {
             Ok((overview, callback)) => rsx! {
+                ContextAccess { endpoint: callback.replace("/meta/webhook", "/solicitar-contexto-service") }
                 ConfigurationForm { overview, callback, onrefresh: move |_| config.restart() }
             },
             Err(_) => rsx! {
@@ -335,4 +336,25 @@ fn SecretField(
             }
         }
     }
+}
+
+#[component]
+fn ContextAccess(endpoint: String) -> Element {
+    let mut connection = use_server_future(super::api::service_connection)?;
+    let mut secret = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(String::new);
+    let active = connection
+        .read()
+        .as_ref()
+        .is_some_and(|r| matches!(r, Ok(Some(_))));
+    rsx! {section {class:"card mb-6",h2 {"Acesso do n8n ao catálogo"}
+        label {"Endereço da API" input {readonly:true,value:endpoint}}
+        if active {span {class:"badge mb-4","Chave configurada"}}
+        if !secret().is_empty(){label {"Nova chave de acesso" textarea {readonly:true,rows:3,class:"font-mono text-xs",value:secret()}}}
+        div {class:"actions",button {class:"button primary",disabled:busy(),onclick:move |_|async move {busy.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::rotate_service(csrf).await}.await;match result{Ok(key)=>{secret.set(key);connection.restart();},Err(e)=>error.set(e.to_string())}busy.set(false);},if active {"Substituir chave"}else{"Gerar chave"}}
+            if active {button {class:"button danger",disabled:busy(),onclick:move |_|async move {busy.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::revoke_service(csrf).await}.await;match result{Ok(())=>{secret.set(String::new());connection.restart();},Err(e)=>error.set(e.to_string())}busy.set(false);},"Revogar acesso"}}
+        }
+        numamatsu_ui::Notice {message:error()}
+    }}
 }

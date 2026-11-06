@@ -317,7 +317,9 @@ pub(crate) fn ItemDetails(settings: Settings, item: Item) -> Element {
                                     if !item.variants.is_empty() { div { dt { class: "mb-1 font-semibold", "Detalhes" } dd { class: "m-0 whitespace-pre-line break-words text-portfolio-ink/65", "{item.variants}" } } }
                                 }
                             }
-                            if let Some(url) = settings.whatsapp_product_link(&item.name, item.display_id(), &item.id) {
+                            if settings.finance_enabled {
+                                Link {to: Route::Checkout {slug:settings.slug.clone(),item:item.id.clone()},class:"site-action w-full sm:w-auto","Comprar"}
+                            } else if let Some(url) = settings.whatsapp_product_link(&item.name, item.display_id(), &item.id) {
                                 a { href: url, class: "site-action w-full sm:w-auto", "Entrar em contato" }
                             } else {
                                 Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action w-full sm:w-auto", "Entrar em contato" }

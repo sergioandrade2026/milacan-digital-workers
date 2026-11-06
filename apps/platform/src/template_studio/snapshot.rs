@@ -145,7 +145,7 @@ fn build(data: &Rendered, photos: &[String], script: &str) -> String {
                                 ));
                             }
                         }
-                        out.push_str("<span class=\"mt-8 inline-block rounded-xl bg-slate-900 px-6 py-4 text-white\">Entrar em contato →</span></article></div></main>");
+                        out.push_str(&format!("<span class=\"mt-8 inline-block rounded-xl bg-slate-900 px-6 py-4 text-white\">{}</span></article></div></main>",if data.1.finance_enabled {"Comprar"}else{"Entrar em contato →"}));
                     }
                 }
                 Node::Catalog => {

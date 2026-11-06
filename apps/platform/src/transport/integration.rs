@@ -66,6 +66,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
         &[
             numamatsu_portfolio::registration::manifest(),
             numamatsu_wms::registration::manifest(),
+            numamatsu_finance::registration::manifest(),
             numamatsu_commercial_attendant::registration::manifest(),
         ],
     )
@@ -339,6 +340,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
     verify_attendant(&mut db, &sessions, &admin, &setup_token, &setup_csrf).await;
     verify_stock(&mut db, &sessions, &admin).await;
+    verify_finance(&mut db, &sessions, &admin).await;
 }
 
 fn fixture_profile(email: &str) -> Profile {
@@ -575,7 +577,10 @@ async fn verify_public_portfolio_pages(
     let (_, revealed) = api::public_item("public-first".into(), ids[0].clone(), "product".into())
         .await
         .unwrap();
-    assert_eq!(revealed.price, Some(12345));
+    assert_eq!(
+        revealed.price, None,
+        "Catalog prices cannot bypass Financeiro"
+    );
     assert_eq!(
         revealed.stock, None,
         "Catalog stock is not a source and WMS is disabled"
@@ -1114,7 +1119,10 @@ async fn verify_attendant(
         .scope(api::catalog(Query::default()))
         .await
         .unwrap();
-    assert!(visible.items[0].price_cents.is_some());
+    assert!(
+        visible.items[0].price_cents.is_none(),
+        "Financeiro is not enabled"
+    );
     assert!(visible.items[0].description.is_none());
     assert!(visible.items[0].images.is_none());
     let mut portfolio =
@@ -1449,6 +1457,15 @@ async fn verify_stock(
         .unwrap();
     let mut visibility = catalog.settings(account).unwrap();
     visibility.hide_stock = false;
+    let mut public_draft = Repository::configured()
+        .unwrap()
+        .edit(account, &id)
+        .unwrap();
+    public_draft.show_stock = true;
+    Repository::configured()
+        .unwrap()
+        .save(account, "test", public_draft)
+        .unwrap();
     let slug = visibility.slug.clone();
     catalog.save_settings(account, visibility.clone()).unwrap();
     let (_, shown) = crate::portfolio::api::public_item(slug.clone(), id.clone(), "product".into())
@@ -1480,6 +1497,15 @@ async fn verify_stock(
         1125
     );
     visibility.hide_stock = true;
+    let mut hidden_draft = Repository::configured()
+        .unwrap()
+        .edit(account, &id)
+        .unwrap();
+    hidden_draft.show_stock = false;
+    Repository::configured()
+        .unwrap()
+        .save(account, "test", hidden_draft)
+        .unwrap();
     catalog.save_settings(account, visibility.clone()).unwrap();
     let (_, hidden) =
         crate::portfolio::api::public_item(slug.clone(), id.clone(), "product".into())
@@ -1533,4 +1559,348 @@ async fn verify_stock(
             .status,
         "cancelled"
     );
+}
+
+async fn verify_finance(
+    db: &mut Database,
+    sessions: &[numamatsu_core::identity::domain::Session],
+    admin: &numamatsu_core::identity::domain::Session,
+) {
+    use crate::finance::api;
+    use numamatsu_commercial_attendant::{
+        domain::{Query, Settings as Assistant},
+        infrastructure::{meta::VerifiedConnection, Repository as AssistantRepo},
+    };
+    use numamatsu_core::{
+        module_access::application as modules,
+        plans::{application as plans, domain::PlanDraft},
+    };
+    use numamatsu_finance::domain::Price;
+    let a = sessions[0].account_id.as_deref().unwrap();
+    let b = sessions[1].account_id.as_deref().unwrap();
+    let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
+    let other = identity::login(db, "bob@example.com", "TestSecure123!").unwrap();
+    let csrf = "e".repeat(64);
+    assert!(context("", &csrf).scope(api::prices()).await.is_err());
+    assert!(context(&login, &csrf).scope(api::prices()).await.is_err());
+    let mut catalog =
+        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+    let category = catalog.categories(a).unwrap()[0].id.clone();
+    let product = catalog
+        .save_item(
+            a,
+            numamatsu_portfolio::catalog::domain::Item {
+                name: "Compra protegida".into(),
+                description: "Produto para validar compra e contexto".into(),
+                category_id: category,
+                price: Some(123),
+                ..numamatsu_portfolio::catalog::domain::Item::new()
+            },
+            100,
+        )
+        .unwrap();
+    let slug = catalog.settings(a).unwrap().slug;
+    let other_slug = catalog.settings(b).unwrap().slug;
+    assert!(api::quote(slug.clone(), product.clone()).await.is_err());
+    for key in ["finance", "wms"] {
+        modules::global_toggle(db, admin, key, true).unwrap();
+    }
+    let p = plans::list(db)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.key == "basic")
+        .unwrap();
+    let mut keys = p.modules;
+    for key in ["finance", "wms"] {
+        if !keys.contains(&key.to_string()) {
+            keys.push(key.into())
+        }
+    }
+    plans::save(
+        db,
+        admin,
+        PlanDraft {
+            key: p.key,
+            name: p.name,
+            enabled: true,
+            max_members: p.max_members,
+            max_items: p.max_items,
+            max_domains: p.max_domains,
+            modules: keys,
+        },
+    )
+    .unwrap();
+    for s in sessions {
+        for key in ["finance", "wms", "portfolio", "commercial-attendant"] {
+            modules::toggle(db, s, key, true).unwrap();
+        }
+    }
+    let price = Price {
+        id: product.clone(),
+        cents: 10000,
+        discount_bps: 1000,
+        show_price: true,
+        share_price: false,
+    };
+    assert!(context(&other, &csrf)
+        .scope(api::save_price(price.clone(), csrf.clone()))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(api::save_price(price.clone(), "invalid".into()))
+        .await
+        .is_err());
+    context(&login, &csrf)
+        .scope(api::save_price(price.clone(), csrf.clone()))
+        .await
+        .unwrap();
+    assert!(catalog.item(a, &product).unwrap().price.is_none());
+    assert!(context(&other, &csrf)
+        .scope(api::prices())
+        .await
+        .unwrap()
+        .iter()
+        .all(|p| p.item.id != product));
+    let quote = api::quote(slug.clone(), product.clone()).await.unwrap();
+    assert_eq!(quote.amount, 9000);
+    assert!(api::quote(other_slug, product.clone()).await.is_err());
+    assert!(context("", &csrf)
+        .scope(api::begin(
+            slug.clone(),
+            product.clone(),
+            quote.token.clone(),
+            "Maria Silva".into(),
+            "11111111111".into(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    let pay = context("", &csrf)
+        .scope(api::begin(
+            slug.clone(),
+            product.clone(),
+            quote.token.clone(),
+            "Maria Silva".into(),
+            "52998224725".into(),
+            csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(pay.amount, 9000);
+    assert!(pay.qr.starts_with("data:image/svg+xml,"));
+    for _ in 0..2 {
+        context("", &csrf)
+            .scope(api::confirm(
+                slug.clone(),
+                product.clone(),
+                pay.token.clone(),
+                csrf.clone(),
+            ))
+            .await
+            .unwrap();
+    }
+    let report = context(&login, &csrf).scope(api::report(30)).await.unwrap();
+    assert_eq!(
+        (report.count, report.revenue, report.discounts),
+        (1, 9000, 1000)
+    );
+    assert_eq!(
+        context(&other, &csrf)
+            .scope(api::report(30))
+            .await
+            .unwrap()
+            .count,
+        0
+    );
+    assert!(context(&login, &csrf).scope(api::report(0)).await.is_err());
+    context(&login, &csrf)
+        .scope(crate::wms::api::overview(String::new()))
+        .await
+        .unwrap();
+    let mut stock = numamatsu_wms::infrastructure::Repository::configured().unwrap();
+    let mut d = stock.edit(a, &product).unwrap();
+    d.show_stock = true;
+    d.share_stock = false;
+    stock.save(a, "test", d).unwrap();
+    stock
+        .adjust(a, "test", &product, "3", false, "Saldo de teste")
+        .unwrap();
+    let (shown, item) =
+        crate::portfolio::api::public_item(slug.clone(), product.clone(), "product".into())
+            .await
+            .unwrap();
+    assert!(shown.finance_enabled);
+    assert_eq!(item.price, Some(9000));
+    assert!(item.stock.is_some());
+    let mut assistant = AssistantRepo::configured().unwrap();
+    let settings = Assistant {
+        enabled: true,
+        whatsapp: "5511999999999".into(),
+        price: true,
+        stock: true,
+        ..Assistant::default()
+    };
+    assistant.save(a, settings.clone()).unwrap();
+    assistant.save(b, settings.clone()).unwrap();
+    let token = assistant.rotate(a).unwrap();
+    let scoped = integration_context(&token)
+        .scope(crate::attendant::api::catalog(Query {
+            id: product.clone(),
+            ..Query::default()
+        }))
+        .await
+        .unwrap();
+    assert_eq!(scoped.items.len(), 1);
+    assert!(scoped.items[0].price_cents.is_none() && scoped.items[0].stock.is_none());
+    context(&login, &csrf)
+        .scope(api::save_price(
+            Price {
+                share_price: true,
+                ..price.clone()
+            },
+            csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    let mut d = stock.edit(a, &product).unwrap();
+    d.share_stock = true;
+    stock.save(a, "test", d).unwrap();
+    let scoped = integration_context(&token)
+        .scope(crate::attendant::api::catalog(Query {
+            id: product.clone(),
+            ..Query::default()
+        }))
+        .await
+        .unwrap();
+    assert_eq!(scoped.items[0].price_cents, Some(9000));
+    assert!(scoped.items[0].stock.is_some());
+    context(&login, &csrf)
+        .scope(api::save_price(
+            Price {
+                show_price: false,
+                share_price: true,
+                ..price.clone()
+            },
+            csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    let mut hidden_stock = stock.edit(a, &product).unwrap();
+    hidden_stock.show_stock = false;
+    stock.save(a, "test", hidden_stock).unwrap();
+    let (_, hidden) =
+        crate::portfolio::api::public_item(slug.clone(), product.clone(), "product".into())
+            .await
+            .unwrap();
+    assert!(hidden.price.is_none() && hidden.stock.is_none());
+    let hidden = integration_context(&token)
+        .scope(crate::attendant::api::catalog(Query {
+            id: product.clone(),
+            ..Query::default()
+        }))
+        .await
+        .unwrap();
+    assert!(hidden.items[0].price_cents.is_none() && hidden.items[0].stock.is_none());
+    context(&login, &csrf)
+        .scope(api::save_price(
+            Price {
+                share_price: true,
+                ..price.clone()
+            },
+            csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    let mut visible_stock = stock.edit(a, &product).unwrap();
+    visible_stock.show_stock = true;
+    stock.save(a, "test", visible_stock).unwrap();
+    let mut excluded = settings.clone();
+    excluded.excluded_items.insert(product.clone());
+    assistant.save(a, excluded).unwrap();
+    let scoped = integration_context(&token)
+        .scope(crate::attendant::api::catalog(Query::default()))
+        .await
+        .unwrap();
+    assert!(!scoped.items.iter().any(|p| p.uuid == product));
+    assistant.save(a, settings).unwrap();
+    for (account, phone) in [(a, "700001"), (b, "700002")] {
+        assistant
+            .save_meta_connection(&VerifiedConnection {
+                account: account.into(),
+                phone_id: phone.into(),
+                waba_id: "900001".into(),
+                display_phone: String::new(),
+                token: String::new(),
+                expires: 0,
+                generation: "test".into(),
+            })
+            .unwrap();
+    }
+    struct RestoreKey(Option<std::ffi::OsString>);
+    impl Drop for RestoreKey {
+        fn drop(&mut self) {
+            if let Some(v) = &self.0 {
+                std::env::set_var("META_TOKEN_ENCRYPTION_KEY", v)
+            } else {
+                std::env::remove_var("META_TOKEN_ENCRYPTION_KEY")
+            }
+        }
+    }
+    let _key = RestoreKey(std::env::var_os("META_TOKEN_ENCRYPTION_KEY"));
+    std::env::set_var("META_TOKEN_ENCRYPTION_KEY", "ab".repeat(32));
+    let service = assistant.rotate_service().unwrap();
+    for (phone, expected, contains) in [
+        ("700001", http::StatusCode::OK, true),
+        ("700002", http::StatusCode::OK, false),
+        ("999999", http::StatusCode::FORBIDDEN, false),
+    ] {
+        let request = integration_context(&service);
+        request.parts_mut().headers.insert(
+            "x-whatsapp-phone-number-id",
+            http::HeaderValue::from_str(phone).unwrap(),
+        );
+        let response = request
+            .scope(crate::attendant::api::solicitar_contexto_service())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        if response.status().is_success() {
+            let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 1024 * 1024)
+                .await
+                .unwrap();
+            let data: numamatsu_commercial_attendant::domain::Context =
+                serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(data.company_id, if contains { a } else { b });
+            assert_eq!(data.items.iter().any(|i| i.uuid == product), contains);
+        }
+    }
+    assert_eq!(
+        integration_context(&service)
+            .scope(crate::attendant::api::solicitar_contexto_service())
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::BAD_REQUEST
+    );
+    for key in ["finance", "wms"] {
+        modules::toggle(db, &sessions[0], key, false).unwrap();
+    }
+    let (s, i) =
+        crate::portfolio::api::public_item(slug.clone(), product.clone(), "product".into())
+            .await
+            .unwrap();
+    assert!(!s.finance_enabled && i.price.is_none() && i.stock.is_none());
+    let scoped = integration_context(&token)
+        .scope(crate::attendant::api::catalog(Query {
+            id: product.clone(),
+            ..Query::default()
+        }))
+        .await
+        .unwrap();
+    assert!(scoped.items[0].price_cents.is_none() && scoped.items[0].stock.is_none());
+    assert!(api::quote(slug.clone(), product.clone()).await.is_err());
+    assert!(context("", &csrf)
+        .scope(api::confirm(slug, product, pay.token, csrf.clone()))
+        .await
+        .is_err());
 }

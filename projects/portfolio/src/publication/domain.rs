@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[serde(default)]
+    pub finance_enabled: bool,
     pub slug: String,
     pub logo: String,
     pub about: String,
@@ -18,6 +20,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            finance_enabled: false,
             slug: String::new(),
             logo: String::new(),
             about: String::new(),

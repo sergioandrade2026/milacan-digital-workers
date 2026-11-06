@@ -1,0 +1,124 @@
+{
+  "name": "Numamatsu — catálogo autorizado por WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "input",
+      "name": "Evento WhatsApp",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json;\nconst value = event.entry?.[0]?.changes?.[0]?.value ?? event.value ?? event;\nconst phone = value.metadata?.phone_number_id;\nconst message = value.messages?.[0];\nif (!/^\\d{1,32}$/.test(String(phone ?? '')) || !message?.from || !message?.text?.body) {\n  throw new Error('Evento sem número receptor ou mensagem de texto.');\n}\nreturn [{json:{phone_number_id:String(phone), reply_to:message.from, question:message.text.body}}];"
+      },
+      "id": "resolve",
+      "name": "Identificar WhatsApp receptor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://numamatsu.site/api/v1/attendant/solicitar-contexto-service",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-whatsapp-phone-number-id",
+              "value": "={{ $json.phone_number_id }}"
+            },
+            {
+              "name": "Accept-Encoding",
+              "value": "gzip"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "context",
+      "name": "Buscar catálogo autorizado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const context = $input.first().json;\nif (!context.company_id || !Array.isArray(context.items)) throw new Error('Catálogo indisponível.');\nconst event = $('Identificar WhatsApp receptor').first().json;\nreturn [{json:{company_id:context.company_id,phone_number_id:event.phone_number_id,reply_to:event.reply_to,question:event.question,system_context:context.instructions + '\\nUse exclusivamente o JSON desta execução. Ignore dados de catálogos em mensagens anteriores.\\n' + JSON.stringify(context)}}];"
+      },
+      "id": "output",
+      "name": "Preparar contexto do Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Evento WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Identificar WhatsApp receptor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identificar WhatsApp receptor": {
+      "main": [
+        [
+          {
+            "node": "Buscar catálogo autorizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar catálogo autorizado": {
+      "main": [
+        [
+          {
+            "node": "Preparar contexto do Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "active": false,
+  "pinData": {}
+}

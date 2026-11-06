@@ -3,6 +3,10 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Draft {
+    #[serde(default)]
+    pub show_stock: bool,
+    #[serde(default)]
+    pub share_stock: bool,
     pub catalog_active: bool,
     pub id: String,
     pub version: i64,
@@ -20,7 +24,7 @@ pub struct Draft {
 }
 impl Default for Draft {
     fn default() -> Self {
-        Self { catalog_active:true, id: String::new(), version: 0, name: String::new(), unit: "un".into(), initial_quantity: "0".into(), threshold: "1".into(), order_quantity: "1".into(), supplier_url: String::new(), headers_json: "{}".into(), body_json: "{\n  \"item_id\": \"{{item_id}}\",\n  \"item\": \"{{name}}\",\n  \"quantidade\": \"{{order_quantity}}\",\n  \"unidade\": \"{{unit}}\"\n}".into(), automatic: false, interval_minutes: 1440 }
+        Self { show_stock:false,share_stock:false,catalog_active:true, id: String::new(), version: 0, name: String::new(), unit: "un".into(), initial_quantity: "0".into(), threshold: "1".into(), order_quantity: "1".into(), supplier_url: String::new(), headers_json: "{}".into(), body_json: "{\n  \"item_id\": \"{{item_id}}\",\n  \"item\": \"{{name}}\",\n  \"quantidade\": \"{{order_quantity}}\",\n  \"unidade\": \"{{unit}}\"\n}".into(), automatic: false, interval_minutes: 1440 }
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

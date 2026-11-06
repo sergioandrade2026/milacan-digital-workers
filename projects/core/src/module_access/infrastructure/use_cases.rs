@@ -56,6 +56,7 @@ pub fn require(db: &Database, s: &Session, key: &str) -> Result<String, String> 
     let permission = match key {
         "portfolio" => Permission::PortfolioUse,
         "wms" => Permission::WmsUse,
+        "finance" => Permission::FinanceUse,
         _ => return Err("Módulo desconhecido.".into()),
     };
     let id = account(s, permission)?;

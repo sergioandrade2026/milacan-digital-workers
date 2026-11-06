@@ -20,6 +20,7 @@ impl Repository {
                 serde_json::from_str::<Item>(s)
                     .map(|mut item| {
                         item.stock = None;
+                        item.price = None;
                         item.with_display_id()
                     })
                     .map_err(error)
@@ -43,6 +44,7 @@ impl Repository {
         serde_json::from_str::<Item>(&data)
             .map(|mut item| {
                 item.stock = None;
+                item.price = None;
                 item.with_display_id()
             })
             .map_err(error)
@@ -69,6 +71,7 @@ impl Repository {
         valid_id(account)?;
         let mut item = item;
         item.stock = None;
+        item.price = None;
         let new = item.id.is_empty();
         if new {
             item.id = id();

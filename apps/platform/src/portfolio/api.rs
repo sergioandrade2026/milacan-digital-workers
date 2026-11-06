@@ -118,6 +118,7 @@ pub async fn preview_site(
     settings.palette = palette;
     let mut source = repo.items(&account).map_err(ServerFnError::new)?;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
+    crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source
         .into_iter()
         .filter_map(|item| settings.public_item(item))
@@ -150,6 +151,10 @@ pub(crate) fn publication(
     if !crate::wms::publication::enabled(&account) {
         settings.hide_stock = true;
     }
+    settings.finance_enabled = crate::finance::publication::enabled(&account);
+    if !settings.finance_enabled {
+        settings.hide_price = true;
+    }
     Ok((settings, account, r))
 }
 
@@ -172,6 +177,7 @@ pub async fn public_site(
     let (mut settings, account, r) = publication(&slug)?;
     let mut source = r.items(&account).map_err(ServerFnError::new)?;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
+    crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source
         .into_iter()
         .filter_map(|item| settings.public_item(item))
@@ -195,6 +201,7 @@ pub async fn public_item(
     let (mut settings, account, r) = publication(&slug)?;
     let mut source = [r.item(&account, &item).map_err(ServerFnError::new)?];
     crate::wms::publication::apply(&account, &mut settings, &mut source);
+    crate::finance::publication::apply(&account, &mut settings, &mut source);
     let item = settings
         .public_item(source.into_iter().next().unwrap())
         .filter(|item| item.kind == kind)
@@ -235,6 +242,7 @@ pub async fn public_item_view(
     let (mut settings, account, repo) = publication(&slug)?;
     let mut source = [repo.item(&account, &item).map_err(ServerFnError::new)?];
     crate::wms::publication::apply(&account, &mut settings, &mut source);
+    crate::finance::publication::apply(&account, &mut settings, &mut source);
     let item = settings
         .public_item(source.into_iter().next().unwrap())
         .filter(|i| i.kind == kind)
