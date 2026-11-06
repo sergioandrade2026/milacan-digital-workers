@@ -79,6 +79,24 @@ pub fn cookie_header(
     .map_err(ServerFnError::new)
 }
 pub fn validate(c: &dioxus::fullstack::FullstackContext, csrf: &str) -> Result<(), ServerFnError> {
+    validate_origin(c, csrf, &origin())
+}
+pub fn validate_public(
+    c: &dioxus::fullstack::FullstackContext,
+    csrf: &str,
+) -> Result<(), ServerFnError> {
+    let expected = if let Some(site) = crate::portfolio::domains::resolve()? {
+        format!("https://{}", site.host)
+    } else {
+        origin()
+    };
+    validate_origin(c, csrf, &expected)
+}
+fn validate_origin(
+    c: &dioxus::fullstack::FullstackContext,
+    csrf: &str,
+    expected_origin: &str,
+) -> Result<(), ServerFnError> {
     let expected = cookie(c, &name("csrf"));
     let o = c
         .parts_mut()
@@ -96,7 +114,7 @@ pub fn validate(c: &dioxus::fullstack::FullstackContext, csrf: &str) -> Result<(
         || !csrf.bytes().all(|b| b.is_ascii_hexdigit())
         || expected.len() != 64
         || mismatch != 0
-        || o.as_deref() != Some(origin().as_str())
+        || o.as_deref() != Some(expected_origin)
     {
         return Err(ServerFnError::new(
             "Requisição inválida. Recarregue a página.",

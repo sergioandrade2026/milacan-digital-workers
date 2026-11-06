@@ -397,6 +397,7 @@ pub fn AdminPlans() -> Element {
                             h2 { "{p.name}" }
                             p { class: "plan-description", "Limite máximo de integrantes: {p.max_members}" }
                             p { class: "plan-description", "{p.max_items} itens" }
+                            p { class:"plan-description", "Domínios próprios: {p.max_domains}" }
                             p { class: "plan-description",
                                 if p.enabled {
                                     "Disponível para novas assinaturas"
@@ -535,6 +536,7 @@ fn PlanForm(initial: PlanDraft, onclose: EventHandler<()>, onsaved: EventHandler
                                 },
                             }
                         }
+                        label { "Número máximo de domínios próprios" input { r#type:"number",min:0,max:1000,required:true,value:p().max_domains,oninput:move|e|if let Ok(n)=e.value().parse(){p.write().max_domains=n;} } }
                         label {
                             "Itens"
                             input {

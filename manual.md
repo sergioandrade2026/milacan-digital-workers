@@ -540,3 +540,16 @@ Cada produto ou serviço pode ter até **12 imagens**. Ao remover uma imagem nov
 5. Clique em **Salvar configuração** e depois em **Testar conexão salva**.
 
 Para manter um segredo ou certificado já salvo, deixe seu campo vazio. Cada cliente tem sua própria configuração. Salvar as credenciais não ativa pagamentos reais: as compras continuam em teste.
+
+### Usar seu próprio domínio no Portfólio
+
+1. Confira se seu plano inclui domínios próprios.
+2. Abra **Portfólio → Configurações → Domínio próprio**.
+3. Informe o endereço comprado na Hostinger, GoDaddy ou outro provedor e clique em **Conectar domínio**.
+4. No painel do provedor, adicione o registro **TXT** e o apontamento mostrados na plataforma. Para endereço sem www, use o registro **A** indicado em vez de CNAME.
+5. Aguarde a atualização do provedor e clique em **Verificar conexão**.
+6. Depois da verificação, clique em **Abrir site**. A conexão segura é preparada automaticamente no primeiro acesso.
+
+O endereço antigo com slug continua funcionando. Para usar endereço com e sem www, cadastre os dois. Para desvincular, clique em **Remover domínio**.
+
+O administrador define o **Número máximo de domínios próprios** ao criar ou editar cada plano. Use zero para planos sem esse recurso.

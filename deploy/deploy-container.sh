@@ -47,6 +47,7 @@ for attempt in $(seq 1 60); do
 done
 test "$ready" = 1
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/ >/dev/null
+bash "$(dirname "$0")/configure-custom-domains.sh"
 trap - ERR
 printf '%s\n' "$revision" > deployed-revision
 rm -f -- "$package"

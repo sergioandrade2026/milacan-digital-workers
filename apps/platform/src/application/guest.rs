@@ -3,6 +3,9 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn GuestOnly() -> Element {
+    if crate::portfolio::domains::site().is_some() {
+        return rsx! {Outlet::<Route>{}};
+    }
     let current = use_server_future(crate::identity::api::current)?;
     let loaded = current.suspend()?;
     let navigator = use_navigator();

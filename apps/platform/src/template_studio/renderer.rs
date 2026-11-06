@@ -176,7 +176,7 @@ fn render_node(
                         href: if let Some(template) = preview { format!(
                             "/template-preview/{template}/{}",
                             if page.slug.is_empty() { "__home" } else { &page.slug },
-                        ) } else if page.slug.is_empty() { format!("/p/{}", settings.slug) } else { format!("/p/{}/{}", settings.slug, page.slug) },
+                        ) } else if page.slug.is_empty() { crate::portfolio::domains::path(&format!("/p/{}", settings.slug)) } else { crate::portfolio::domains::path(&format!("/p/{}/{}", settings.slug, page.slug)) },
                         "{page.name}"
                     }
                 }
@@ -194,6 +194,7 @@ fn render_node(
                         else if let Some(page)=value.strip_prefix(&(base+"/")){value=format!("/template-preview/{key}/{page}");}
                     }
                 }
+                if name=="href" && preview.is_none(){value=crate::portfolio::domains::path(&value);}
                 Some(if matches!(name,"required"|"disabled"|"readonly"|"checked"|"selected"|"multiple"|"open"|"controls"|"muted"|"loop"|"playsinline"){
                     Attribute::new(name,true,None,false)
                 }else{Attribute::new(name,value,None,false)})
@@ -292,7 +293,7 @@ pub fn CustomPublicPage(slug: String, page: String) -> Element {
                 main { class: "mx-auto max-w-xl px-6 py-20",
                     h1 { "Página não encontrada" }
                     p { "Verifique o endereço ou volte ao início do portfólio." }
-                    a { href: format!("/p/{slug}"), "Voltar ao início" }
+                    a { href: crate::portfolio::domains::path(&format!("/p/{slug}")), "Voltar ao início" }
                 }
             }
         }

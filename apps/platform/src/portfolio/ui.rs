@@ -645,6 +645,7 @@ fn Configuration() -> Element {
     match loaded() {
         Ok(s) => rsx! {
             SettingsForm { initial: s.clone() }
+            super::domains::DomainManager {}
         },
         Err(e) => rsx! {
             numamatsu_ui::Notice { message: e.to_string() }

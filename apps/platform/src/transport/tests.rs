@@ -49,6 +49,22 @@ async fn private_api_without_session_or_csrf_is_denied() {
     let c = request(Some(&origin()), "");
     c.scope(async {
         assert!(crate::accounts::api::profile().await.is_err());
+        assert!(crate::portfolio::domains::list().await.is_err());
+        assert!(
+            crate::portfolio::domains::add("www.customer.com".into(), String::new())
+                .await
+                .is_err()
+        );
+        assert!(
+            crate::portfolio::domains::verify("www.customer.com".into(), String::new())
+                .await
+                .is_err()
+        );
+        assert!(
+            crate::portfolio::domains::remove("www.customer.com".into(), String::new())
+                .await
+                .is_err()
+        );
         assert!(crate::finance::inter::inter_status().await.is_err());
         assert!(crate::finance::admin::configuration("0".repeat(32))
             .await

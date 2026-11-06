@@ -40,6 +40,7 @@ pub fn Plans() -> Element {
                 h2 { "{p.name}" }
                 p { class: "plan-description", "Até {p.max_items} produtos e serviços" }
                 p { class: "plan-description", "Limite máximo de integrantes: {p.max_members}" }
+                p { class:"plan-description", "Domínios próprios: {p.max_domains}" }
             }
         }
         numamatsu_ui::Notice {
@@ -68,6 +69,7 @@ pub fn Plans() -> Element {
                             h2 { "{p.name}" }
                             p { class: "plan-description", "Até {p.max_items} produtos e serviços" }
                 p { class: "plan-description", "Limite máximo de integrantes: {p.max_members}" }
+                p { class:"plan-description", "Domínios próprios: {p.max_domains}" }
                             p { class: "plan-description",
                                 "Incluído no plano: "
                                 {p.modules.iter().map(|key| match key.as_str() { "portfolio" => "Portfólio", "commercial-attendant" => "Atendente Comercial", "wms" => "Gestão de estoques", "finance" => "Financeiro", _ => "Módulo adicional" }).collect::<Vec<_>>().join(", ")}

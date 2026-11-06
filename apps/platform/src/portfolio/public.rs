@@ -5,8 +5,8 @@ use numamatsu_portfolio::{
     publication::domain::Settings,
 };
 
-fn item_route(slug: &str, item: &Item) -> Route {
-    if item.kind == "service" {
+fn item_route(slug: &str, item: &Item) -> String {
+    super::domains::route(if item.kind == "service" {
         Route::PublicService {
             slug: slug.into(),
             item: item.id.clone(),
@@ -16,7 +16,7 @@ fn item_route(slug: &str, item: &Item) -> Route {
             slug: slug.into(),
             item: item.id.clone(),
         }
-    }
+    })
 }
 
 #[component]
@@ -28,7 +28,11 @@ fn PortfolioSeo(logo: String, title: String, description: String, path: String) 
         .chars()
         .take(160)
         .collect();
-    let canonical = format!("https://numamatsu.site{path}");
+    let canonical = if let Some(site) = super::domains::site() {
+        format!("https://{}{}", site.host, super::domains::path(&path))
+    } else {
+        format!("https://numamatsu.site{path}")
+    };
     rsx! {
         document::Title { "{title}" }
         document::Meta { name: "description", content: summary.clone() }
@@ -49,14 +53,14 @@ fn PortfolioFrame(settings: Settings, active: String, children: Element) -> Elem
         div { class: format!("portfolio-site theme-{} palette-{} flex min-h-dvh flex-col", settings.theme, settings.palette),
             header { class: "border-b border-black/10 bg-white",
                 div { class: "site-container flex flex-col gap-2 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:py-5",
-                    Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "min-w-0 break-words text-xl font-semibold tracking-tight text-portfolio-ink sm:text-2xl", "{settings.logo}" }
+                    Link { to: super::domains::route(Route::PublicPortfolio { slug: settings.slug.clone() }), class: "min-w-0 break-words text-xl font-semibold tracking-tight text-portfolio-ink sm:text-2xl", "{settings.logo}" }
                     nav { class: "flex gap-6", aria_label: "Páginas do Portfólio",
                         for (key, label, to) in [
                             ("home", "Início", Route::PublicPortfolio { slug: settings.slug.clone() }),
                             ("about", "Sobre", Route::PublicAbout { slug: settings.slug.clone() }),
                             ("contact", "Contato", Route::PublicContact { slug: settings.slug.clone() }),
                         ] {
-                            Link { to, class: if active == key { "site-nav-link site-nav-active" } else { "site-nav-link" }, "{label}" }
+                            Link { to: super::domains::route(to), class: if active == key { "site-nav-link site-nav-active" } else { "site-nav-link" }, "{label}" }
                         }
                     }
                 }
@@ -247,8 +251,8 @@ fn PortfolioInformation(slug: String, page: String) -> Element {
                             }
                         }
                         div { class: "mt-8 flex flex-wrap gap-3",
-                            if about { Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action", "Entre em contato" } }
-                            Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "site-action-secondary", "Explorar catálogo" }
+                            if about { Link { to: super::domains::route(Route::PublicContact { slug: settings.slug.clone() }), class: "site-action", "Entre em contato" } }
+                            Link { to: super::domains::route(Route::PublicPortfolio { slug: settings.slug.clone() }), class: "site-action-secondary", "Explorar catálogo" }
                         }
                     }
                 }
@@ -295,7 +299,7 @@ pub(crate) fn ItemDetails(settings: Settings, item: Item) -> Element {
     rsx! {
                 main { class: "site-container py-6 sm:py-10 lg:py-14",
                     nav { class: "mb-7 flex min-w-0 items-center gap-2 text-xs text-portfolio-ink/60", aria_label: "Localização",
-                        Link { to: Route::PublicPortfolio { slug: settings.slug.clone() }, class: "inline-flex min-h-11 shrink-0 items-center gap-1 hover:underline",
+                        Link { to: super::domains::route(Route::PublicPortfolio { slug: settings.slug.clone() }), class: "inline-flex min-h-11 shrink-0 items-center gap-1 hover:underline",
                             numamatsu_ui::Icon { name: "left", class: "size-3.5" }
                             "Catálogo"
                         }
@@ -318,11 +322,11 @@ pub(crate) fn ItemDetails(settings: Settings, item: Item) -> Element {
                                 }
                             }
                             if settings.finance_enabled {
-                                Link {to: Route::Checkout {slug:settings.slug.clone(),item:item.id.clone()},class:"site-action w-full sm:w-auto","Comprar"}
+                                Link {to: super::domains::route(Route::Checkout {slug:settings.slug.clone(),item:item.id.clone()}),class:"site-action w-full sm:w-auto","Comprar"}
                             } else if let Some(url) = settings.whatsapp_product_link(&item.name, item.display_id(), &item.id) {
                                 a { href: url, class: "site-action w-full sm:w-auto", "Entrar em contato" }
                             } else {
-                                Link { to: Route::PublicContact { slug: settings.slug.clone() }, class: "site-action w-full sm:w-auto", "Entrar em contato" }
+                                Link { to: super::domains::route(Route::PublicContact { slug: settings.slug.clone() }), class: "site-action w-full sm:w-auto", "Entrar em contato" }
                             }
                         }
                     }

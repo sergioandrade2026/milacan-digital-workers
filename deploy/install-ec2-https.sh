@@ -14,6 +14,7 @@ if ! command -v caddy >/dev/null; then
     sudo apt-get update
     sudo apt-get install -y caddy
 fi
+sudo install -m 644 "$(dirname "$0")/numamatsu-domains.caddy" /etc/caddy/numamatsu-domains.caddy
 sudo caddy validate --config "$config" --adapter caddyfile
 sudo cp -p /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.before-numamatsu-$(date -u +%Y%m%d-%H%M%S)"
 sudo install -m 644 "$config" /etc/caddy/Caddyfile

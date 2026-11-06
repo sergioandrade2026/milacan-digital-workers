@@ -159,6 +159,12 @@ pub(crate) fn publication(
     let r = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let account = r.account_by_slug(slug).map_err(ServerFnError::new)?;
+    if let Some(site) = super::domains::resolve()? {
+        if site.slug != slug {
+            return Err(ServerFnError::new("Portfólio indisponível neste domínio."));
+        }
+    }
+
     numamatsu_core::module_registry::public_access(&db, &account, "portfolio")
         .map_err(ServerFnError::new)?;
     let mut settings = r.settings(&account).map_err(ServerFnError::new)?;

@@ -137,6 +137,7 @@ pub struct PublicPlan {
     pub name: String,
     pub max_members: u32,
     pub max_items: u32,
+    pub max_domains: u32,
     pub modules: Vec<String>,
 }
 #[server]
@@ -152,6 +153,7 @@ pub async fn public_plans() -> Result<Vec<PublicPlan>, ServerFnError> {
             name: p.name,
             max_members: p.max_members,
             max_items: p.max_items,
+            max_domains: p.max_domains,
             modules: p
                 .modules
                 .into_iter()
@@ -188,7 +190,7 @@ fn PublicPlans() -> Element {
     });
     rsx! {div {id:"public-plans",class:"flex flex-wrap justify-center gap-6",
         match &*data.read() {
-            Ok(plans)=>rsx!{for plan in plans {article {key:"{plan.key}",class:"card flex w-full max-w-sm flex-col gap-4",h3 {"{plan.name}"}p {class:"plan-description !m-0","Até {plan.max_items} produtos e serviços"}p {class:"plan-description !m-0","Limite máximo de integrantes: {plan.max_members}"}ul {class:"plan-description mb-2 space-y-2",for module in &plan.modules {li {"{module}"}}}Link {to:Route::Register {},class:"button primary mt-auto","Começar"}}}},
+            Ok(plans)=>rsx!{for plan in plans {article {key:"{plan.key}",class:"card flex w-full max-w-sm flex-col gap-4",h3 {"{plan.name}"}p {class:"plan-description !m-0","Até {plan.max_items} produtos e serviços"}p {class:"plan-description !m-0","Limite máximo de integrantes: {plan.max_members}"}p {class:"plan-description !m-0","Domínios próprios: {plan.max_domains}"}ul {class:"plan-description mb-2 space-y-2",for module in &plan.modules {li {"{module}"}}}Link {to:Route::Register {},class:"button primary mt-auto","Começar"}}}},
             Err(_)=>rsx!{p {"Não foi possível carregar os planos agora. Tente novamente em instantes."}},
         }
     }}

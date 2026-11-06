@@ -141,5 +141,7 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1)
     });
+    #[cfg(feature = "server")]
+    portfolio::domains::start_worker();
     dioxus::launch(application::App);
 }

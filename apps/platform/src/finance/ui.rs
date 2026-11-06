@@ -182,7 +182,7 @@ pub fn Checkout(slug: String, item: String) -> Element {
     let nav = use_navigator();
     let q = quote.read().as_ref().and_then(|r| r.as_ref().ok()).cloned();
     rsx! {main {class:"min-h-screen bg-slate-50 px-4 py-8 sm:py-14",
-        div {class:"mx-auto max-w-lg",Link {class:"mb-6 inline-flex min-h-11 items-center text-sm text-indigo-700",to:Route::PublicPortfolio{slug:slug.clone()},"← Voltar ao portfólio"}
+        div {class:"mx-auto max-w-lg",Link {class:"mb-6 inline-flex min-h-11 items-center text-sm text-indigo-700",to:crate::portfolio::domains::route(Route::PublicPortfolio{slug:slug.clone()}),"← Voltar ao portfólio"}
             section {class:"card !p-6 sm:!p-8",span {class:"badge mb-5","Teste · sem cobrança real"}
                 if let Some(q)=q {
                     h1 {class:"mb-2 text-2xl font-semibold text-slate-900","{q.name}"}p {class:"!mb-6 !text-xl !font-semibold !text-slate-900","{money(payment().as_ref().map(|p|p.amount).unwrap_or(q.amount))}"}
@@ -193,7 +193,7 @@ pub fn Checkout(slug: String, item: String) -> Element {
                         button {class:"button primary full",disabled:busy(),onclick:{let slug=slug.clone();let item=item.clone();let kind=q.kind.clone();move |_|{let slug=slug.clone();let item=item.clone();let kind=kind.clone();let p=p.clone();async move{busy.set(true);error.set(String::new());let result=async {
                             document::eval(&format!("await navigator.clipboard.writeText(decodeURIComponent('{}')); return null;",encode(&p.code))).await.map_err(|_|ServerFnError::new("Não foi possível copiar. Permita o acesso à área de transferência."))?;
                             let csrf=crate::identity::api::csrf().await?;super::api::confirm(slug.clone(),item.clone(),p.token,csrf).await?;document::eval("window.alert('Pagamento efetuado'); return null;").await.map_err(|_|ServerFnError::new("Pagamento simulado concluído. Volte ao produto."))?;Ok::<_,ServerFnError>(())}.await;
-                            match result{Ok(())=>{nav.push(if kind=="service"{Route::PublicService{slug,item}}else{Route::PublicProduct{slug,item}});},Err(e)=>error.set(e.to_string())}busy.set(false);
+                            match result{Ok(())=>{nav.push(crate::portfolio::domains::route(if kind=="service"{Route::PublicService{slug,item}}else{Route::PublicProduct{slug,item}}));},Err(e)=>error.set(e.to_string())}busy.set(false);
                         }}},if busy(){"Processando…"}else{"Copiar"}}
                     }else{
                         h2 {class:"!text-lg","Seus dados"}

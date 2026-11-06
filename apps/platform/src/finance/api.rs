@@ -125,7 +125,7 @@ pub async fn begin(
     csrf: String,
 ) -> Result<Payment, ServerFnError> {
     let c = crate::transport::security::context()?;
-    crate::transport::security::validate(&c, &csrf)?;
+    crate::transport::security::validate_public(&c, &csrf)?;
     let (name, _cpf) = buyer(&name, &cpf).map_err(ServerFnError::new)?;
     let (a, i) = product(&slug, &item)?;
     numamatsu_finance::infrastructure::Repository::configured()
@@ -140,7 +140,7 @@ pub async fn confirm(
     csrf: String,
 ) -> Result<(), ServerFnError> {
     let c = crate::transport::security::context()?;
-    crate::transport::security::validate(&c, &csrf)?;
+    crate::transport::security::validate_public(&c, &csrf)?;
     let (a, i) = product(&slug, &item)?;
     numamatsu_finance::infrastructure::Repository::configured()
         .and_then(|mut r| r.confirm_simulation(&a, &token, &i.id))

@@ -6,7 +6,7 @@ pub(crate) mod workspace;
 use dashboard::Dashboard;
 use dioxus::prelude::*;
 use guest::GuestOnly;
-use marketing::Home;
+use marketing::Home as MarketingHome;
 use workspace::Shell;
 
 #[derive(Clone, Routable, PartialEq, Debug)]
@@ -156,6 +156,20 @@ pub fn App() -> Element {
             );
         }
     }
+    let domain = use_server_future(crate::portfolio::domains::current_site)?;
+    let loaded = domain.suspend()?;
+    let binding = match loaded() {
+        Ok(site) => site,
+        Err(_) => {
+            #[cfg(feature = "server")]
+            dioxus::fullstack::FullstackContext::commit_http_status(
+                http::StatusCode::MISDIRECTED_REQUEST,
+                None,
+            );
+            return rsx! { main { class:"auth-page", h1 {"Domínio não conectado"} p {"Verifique as configurações do domínio no painel do Portfólio."} } };
+        }
+    };
+    use_context_provider(|| binding);
     rsx! {
         document::Title { "Numamatsu · Seu negócio conectado" }
         document::Meta { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" }
@@ -167,11 +181,31 @@ pub fn App() -> Element {
 }
 #[component]
 fn PageFrame() -> Element {
+    let route = use_route::<Route>();
+    if crate::portfolio::domains::site().is_some()
+        && !matches!(
+            route,
+            Route::Home {}
+                | Route::PublicPortfolio { .. }
+                | Route::PublicAbout { .. }
+                | Route::PublicContact { .. }
+                | Route::PublicProduct { .. }
+                | Route::PublicService { .. }
+                | Route::Checkout { .. }
+                | Route::CustomPublicPage { .. }
+                | Route::NotFound { .. }
+        )
+    {
+        return rsx! {main{class:"auth-page",h1{"Página não encontrada"}}};
+    }
     rsx! { Seo {} Outlet::<Route> {} }
 }
 #[component]
 fn Seo() -> Element {
     let route = use_route::<Route>();
+    if crate::portfolio::domains::site().is_some() {
+        return rsx! {};
+    }
     let portfolio = matches!(
         route,
         Route::PublicPortfolio { .. }
@@ -200,6 +234,19 @@ fn Seo() -> Element {
 }
 #[component]
 fn NotFound(segments: Vec<String>) -> Element {
+    if let Some(site) = crate::portfolio::domains::site() {
+        let slug = site.slug;
+        return match segments.as_slice() {
+            [page] if page == "sobre" => rsx! {PublicAbout{slug}},
+            [page] if page == "contato" => rsx! {PublicContact{slug}},
+            [page, item] if page == "produtos" => rsx! {PublicProduct{slug,item:item.clone()}},
+            [page, item] if page == "servicos" => rsx! {PublicService{slug,item:item.clone()}},
+            [page, item] if page == "comprar" => rsx! {Checkout{slug,item:item.clone()}},
+            [page] => rsx! {CustomPublicPage{slug,page:page.clone()}},
+            _ => rsx! {main{class:"auth-page",h1{"Página não encontrada"}}},
+        };
+    }
+
     #[cfg(feature = "server")]
     dioxus::fullstack::FullstackContext::commit_http_status(http::StatusCode::NOT_FOUND, None);
     rsx! {
@@ -207,5 +254,14 @@ fn NotFound(segments: Vec<String>) -> Element {
             h1 { "Página não encontrada" }
             Link { to: Route::Home {}, class: "button primary", "Voltar ao início" }
         }
+    }
+}
+
+#[component]
+fn Home() -> Element {
+    if let Some(site) = crate::portfolio::domains::site() {
+        rsx! {PublicPortfolio{slug:site.slug}}
+    } else {
+        rsx! {MarketingHome{}}
     }
 }
