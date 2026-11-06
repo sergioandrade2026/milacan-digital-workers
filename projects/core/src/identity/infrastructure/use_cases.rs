@@ -227,15 +227,28 @@ pub fn login(db: &mut Database, email: &str, password: &str) -> Result<String, S
         .map(|r| r.1.as_str())
         .unwrap_or_else(|| secrets::dummy_hash());
     let valid = ArgonSecrets.verify(password, hash);
-    let Some((id, _, active, verified)) = record else {
+    let Some((id, verified_hash, active, verified)) = record else {
         return Err("E-mail ou senha inválidos ou conta ainda não confirmada.".into());
     };
     if !valid || !active || !verified {
         return Err("E-mail ou senha inválidos ou conta ainda não confirmada.".into());
     }
-    let account:Option<String>=db.connection.query_row("SELECT m.account_id FROM core_members m JOIN core_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND a.active=1 ORDER BY a.created_at,m.account_id LIMIT 1", numamatsu_storage::params![&id],|r|r.get(0)).optional().map_err(error)?;
+    create_session(db, &id, &verified_hash, &email, admin_alias)
+}
+fn create_session(
+    db: &mut Database,
+    id: &str,
+    verified_hash: &str,
+    email: &str,
+    admin_alias: bool,
+) -> Result<String, String> {
     let token = ArgonSecrets.token();
     let tx = db.connection.transaction().map_err(error)?;
+    let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM core_users WHERE id=$1 AND password_hash=$2 AND active=1 AND verified=1 AND ($3=0 OR platform_admin=1))",params![id,verified_hash,admin_alias],|r|r.get(0)).map_err(error)?;
+    if !valid {
+        return Err("E-mail ou senha inválidos ou conta ainda não confirmada.".into());
+    }
+    let account:Option<String>=tx.query_row("SELECT m.account_id FROM core_members m JOIN core_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND a.active=1 ORDER BY a.created_at,m.account_id LIMIT 1",params![id],|r|r.get(0)).optional().map_err(error)?;
     tx.execute(
         "DELETE FROM core_sessions WHERE expires_at<=$1",
         numamatsu_storage::params![now()],
@@ -251,7 +264,7 @@ pub fn login(db: &mut Database, email: &str, password: &str) -> Result<String, S
         numamatsu_storage::params![format!("login:{email}")],
     )
     .map_err(error)?;
-    crate::audit::record(&tx, &id, None, "session.created", &id)?;
+    crate::audit::record(&tx, id, None, "session.created", id)?;
     tx.commit().map_err(error)?;
     Ok(token)
 }
@@ -492,7 +505,7 @@ fn consume(
     let id = id.ok_or("Link inválido ou expirado.")?;
     if let Some(hash) = hash {
         tx.execute(
-            "UPDATE core_users SET password_hash=$1 WHERE id=$2",
+            "UPDATE core_users SET password_hash=$1,must_change_password=0 WHERE id=$2",
             params![hash, id],
         )
         .map_err(error)?;
@@ -574,5 +587,26 @@ impl crate::identity::ports::Repository for crate::runtime::database::Database {
     }
     fn recovery(&mut self, email: &str) -> Result<Option<(String, String)>, String> {
         recovery(self, email)
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+    #[test]
+    fn password_verified_before_a_reset_cannot_create_a_session_after_it() {
+        let mut db = Database::memory();
+        provision_admin(&mut db, "audit@example.test", "OldPassword123!", false).unwrap();
+        let (id, hash): (String, String) = db
+            .connection
+            .query_row(
+                "SELECT id,password_hash FROM core_users WHERE email=$1",
+                params!["audit@example.test"],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        provision_admin(&mut db, "audit@example.test", "NewPassword123!", true).unwrap();
+        assert!(create_session(&mut db, &id, &hash, "audit@example.test", false).is_err());
+        assert!(login(&mut db, "audit@example.test", "NewPassword123!").is_ok());
     }
 }

@@ -157,3 +157,14 @@ Migração Atendente 005: fila durável de mensagens cifradas, ordem de chegada 
 POST `/api/v1/attendant/responder-service` aceita exclusivamente `{text,context_revision}` e grant `nmc_` em Authorization. Nunca aceitar conta, número de origem, destinatário ou token Meta no corpo. Revalida módulos, conta, conexão e hash da projeção autorizada antes do envio. Hash é produzido de forma incremental sem segunda cópia JSON. Mudanças no catálogo/permissões invalidam respostas preparadas com contexto anterior. OAuth do cliente é decifrado somente no servidor e usado em `/{version}/{phone_id}/messages`; pedido inclui o ID da mensagem original e um identificador opaco para reconciliação de status. Respostas registradas não são reenviadas em duplicatas; resultados incertos ficam bloqueados até confirmação, evitando envios duplicados. Nenhum POST real a Meta/n8n deve ocorrer em testes; usar servidor HTTP local simulado.
 
 O WhatsApp conectado prevalece sobre o contato público do Portfólio nas configurações do atendente. Desconectar invalida os grants pela remoção/geração da conexão e cancela mensagens pendentes. O contato público do Portfólio continua independente. Download administrativo do fluxo em `/api/v1/attendant/fluxo-compartilhado` não contém credenciais.
+
+
+### Invariantes corrigidas na revisão de 06/11/2026
+
+Storage faz leasing curto por consulta: repositórios ociosos não reservam conexões. Apenas Transaction retém checkout; COMMIT/ROLLBACK libera e cada novo empréstimo restaura o schema. Não reintroduzir conexões reservadas durante espera de n8n/HTTP ou consultas de outros módulos.
+
+`module_registry::catalog_mutation` fornece a Transaction ao callback, que retorna resultado, contagem anterior e posterior. Usar `Repository::save_item_in/remove_item_in/count_in` com essa mesma transação; não chamar `save_item/remove_item` com uma segunda conexão dentro do callback. Locks seguem core → portfolio. Uso, item, vínculos de imagens e auditoria confirmam juntos. Remoção física de arquivos somente após commit. Acima da cota, permitir edições e reduções; bloquear crescimento.
+
+Condições atuais dos planos são resolvidas pela versão mais recente; módulos de versões anteriores preservam histórico. Login compara o hash verificado novamente dentro da transação de criação da sessão. WhatsApp desconecta e cancela a fila atomicamente. WMS/Financeiro/Atendente recusam versões de banco futuras.
+
+Mídia: máximo de 12 imagens por item, 8 partes incompletas e 48 imagens não vinculadas por conta; partes expiram após uma hora e órfãos são limpos após 24 horas ao enviar. Descarte somente de IDs próprios e não vinculados; preservar imagens de itens salvos. Decodificação tem duas vagas e até oito esperas. Migração Portfólio 007 indexa órfãos. Ver relatório técnico `docs/auditoria-2026-11-06.md` para evidências e alerta transitivo lru ainda pendente no Dioxus.

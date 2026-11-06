@@ -62,9 +62,10 @@ pub async fn report(days: u32) -> Result<Report, ServerFnError> {
     let items = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .and_then(|r| r.items(&a))
         .map_err(ServerFnError::new)?;
+    let sold: std::collections::HashSet<_> = report.ranking.iter().map(|m| m.id.as_str()).collect();
     let unsold: Vec<_> = items
         .iter()
-        .filter(|i| i.active && !report.ranking.iter().any(|m| m.id == i.id))
+        .filter(|i| i.active && !sold.contains(i.id.as_str()))
         .collect();
     if !unsold.is_empty() {
         report.insights.push(format!(
@@ -103,9 +104,8 @@ fn product(slug: &str, id: &str) -> Result<(String, Item), ServerFnError> {
 pub async fn quote(slug: String, item: String) -> Result<Quote, ServerFnError> {
     let (a, i) = product(&slug, &item)?;
     let p = numamatsu_finance::infrastructure::Repository::configured()
-        .and_then(|r| r.prices(&a))
+        .and_then(|r| r.price(&a, &i.id))
         .map_err(ServerFnError::new)?
-        .remove(&i.id)
         .filter(|p| p.total() > 0)
         .ok_or_else(|| ServerFnError::new("Este item ainda não está disponível para compra."))?;
     Ok(Quote {

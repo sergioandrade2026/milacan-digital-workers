@@ -2,7 +2,12 @@
 use postgres::{types::ToSql, Client};
 use postgres_native_tls::MakeTlsConnector;
 use r2d2_postgres::PostgresConnectionManager;
-use std::{cell::RefCell, ops::Deref, sync::OnceLock, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Deref,
+    sync::OnceLock,
+    time::Duration,
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 pub fn checksum(sql: &str) -> String {
@@ -190,6 +195,8 @@ static POOL: OnceLock<r2d2::Pool<Manager>> = OnceLock::new();
 pub struct Connection {
     client: RefCell<Option<Pooled>>,
     lock_scope: String,
+    schema: String,
+    in_transaction: Cell<bool>,
 }
 fn blocking<T: Send>(operation: impl FnOnce() -> T + Send) -> T {
     match tokio::runtime::Handle::try_current() {
@@ -265,23 +272,59 @@ impl Connection {
         if !valid_schema(schema) {
             return Err(Error::Configuration("Invalid database schema".into()));
         }
-        let mut client = blocking(|| {
-            pool()?
-                .get()
-                .map_err(|_| Error::Configuration("PostgreSQL pool exhausted".into()))
-        })?;
         blocking(|| {
-            client.batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema}; SET search_path TO {schema}; SET statement_timeout TO '30s'; SET lock_timeout TO '15s';"))
+            let mut client = pool()?
+                .get()
+                .map_err(|_| Error::Configuration("PostgreSQL pool exhausted".into()))?;
+            client.batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema};"))?;
+            Ok::<_, Error>(())
         })?;
         Ok(Self {
-            client: RefCell::new(Some(client)),
+            client: RefCell::new(None),
             lock_scope: "core".into(),
+            schema: schema.into(),
+            in_transaction: Cell::new(false),
         })
     }
+    /// Idle repositories do not reserve a pool slot. Only a transaction keeps its
+    /// checkout between statements; every new checkout restores the schema.
+    fn with_client<T: Send>(&self, f: impl FnOnce(&mut Client) -> Result<T> + Send) -> Result<T> {
+        let existing = self.client.borrow_mut().take();
+        let keep = self.in_transaction.get();
+        let schema = self.schema.clone();
+        let (result, retained) = blocking(move || {
+            let fresh = existing.is_none();
+            let mut client = match existing {
+                Some(c) => c,
+                None => match pool().and_then(|p| {
+                    p.get()
+                        .map_err(|_| Error::Configuration("PostgreSQL pool exhausted".into()))
+                }) {
+                    Ok(c) => c,
+                    Err(e) => return (Err(e), None),
+                },
+            };
+            let result = (|| {
+                if fresh {
+                    client.batch_execute(&format!("SET search_path TO {schema}; SET statement_timeout TO '30s'; SET lock_timeout TO '15s';"))?;
+                }
+                f(&mut client)
+            })();
+            if keep {
+                (result, Some(client))
+            } else {
+                drop(client);
+                (result, None)
+            }
+        });
+        *self.client.borrow_mut() = retained;
+        result
+    }
     pub fn execute_batch(&self, sql: &str) -> Result<()> {
-        let mut guard = self.client.borrow_mut();
-        let client: &mut Client = guard.as_mut().ok_or(Error::NoRows)?;
-        Ok(blocking(|| client.batch_execute(sql))?)
+        self.with_client(|client| {
+            client.batch_execute(sql)?;
+            Ok(())
+        })
     }
     pub fn execute(&self, sql: &str, values: Vec<Value>) -> Result<usize> {
         self.with_params(sql, values, |client, statement, params| {
@@ -299,27 +342,29 @@ impl Connection {
             ) -> std::result::Result<T, postgres::Error>
             + Send,
     ) -> Result<T> {
-        let mut guard = self.client.borrow_mut();
-        let client: &mut Client = guard.as_mut().ok_or(Error::NoRows)?;
-        let statement = blocking(|| client.prepare(sql))?;
-        if values.len() != statement.params().len() {
-            return Err(Error::Configuration("SQL parameter count mismatch".into()));
-        }
-        let boxed: Vec<Box<dyn ToSql + Sync>> = values
-            .into_iter()
-            .zip(statement.params())
-            .map(|(value, ty)| -> Box<dyn ToSql + Sync> {
-                match value {
-                    Value::Text(v) => Box::new(v),
-                    Value::Integer(v) if *ty == postgres::types::Type::INT4 => Box::new(v as i32),
-                    Value::Integer(v) => Box::new(v),
-                    Value::Null if *ty == postgres::types::Type::INT8 => Box::new(None::<i64>),
-                    Value::Null => Box::new(None::<String>),
-                }
-            })
-            .collect();
-        let refs: Vec<&(dyn ToSql + Sync)> = boxed.iter().map(|v| v.as_ref()).collect();
-        Ok(blocking(|| f(client, &statement, &refs))?)
+        self.with_client(|client| {
+            let statement = client.prepare(sql)?;
+            if values.len() != statement.params().len() {
+                return Err(Error::Configuration("SQL parameter count mismatch".into()));
+            }
+            let boxed: Vec<Box<dyn ToSql + Sync>> = values
+                .into_iter()
+                .zip(statement.params())
+                .map(|(value, ty)| -> Result<Box<dyn ToSql + Sync>> {
+                    Ok(match value {
+                        Value::Text(v) => Box::new(v),
+                        Value::Integer(v) if *ty == postgres::types::Type::INT4 => {
+                            Box::new(i32::try_from(v).map_err(|_| Error::Conversion)?)
+                        }
+                        Value::Integer(v) => Box::new(v),
+                        Value::Null if *ty == postgres::types::Type::INT8 => Box::new(None::<i64>),
+                        Value::Null => Box::new(None::<String>),
+                    })
+                })
+                .collect::<Result<_>>()?;
+            let refs: Vec<&(dyn ToSql + Sync)> = boxed.iter().map(|v| v.as_ref()).collect();
+            Ok(f(client, &statement, &refs)?)
+        })
     }
     pub fn query_row<T>(
         &self,
@@ -339,14 +384,38 @@ impl Connection {
             sql: sql.into(),
         })
     }
+    /// Join another module's serialization domain without starting a second transaction.
+    pub fn lock_scope(&self, scope: &str) -> Result<()> {
+        if !self.in_transaction.get() {
+            return Err(Error::Configuration("Transaction required".into()));
+        }
+        self.query_row(
+            "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1,0))::text",
+            params![scope],
+            |r| r.get::<_, String>(0),
+        )
+        .map(|_| ())
+    }
+    fn release_transaction(&self) {
+        self.in_transaction.set(false);
+        let client = self.client.borrow_mut().take();
+        blocking(|| drop(client));
+    }
     pub fn transaction(&mut self) -> Result<Transaction<'_>> {
-        self.execute_batch("BEGIN")?;
+        if self.in_transaction.replace(true) {
+            return Err(Error::Configuration("Nested transaction".into()));
+        }
+        if let Err(e) = self.execute_batch("BEGIN") {
+            self.release_transaction();
+            return Err(e);
+        };
         if let Err(error) = self.query_row(
             "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || $1, 0))::text",
             params![self.lock_scope],
             |r| r.get::<_, String>(0),
         ) {
             let _ = self.execute_batch("ROLLBACK");
+            self.release_transaction();
             return Err(error);
         }
         Ok(Transaction {
@@ -397,6 +466,7 @@ impl Transaction<'_> {
     pub fn commit(mut self) -> Result<()> {
         self.connection.execute_batch("COMMIT")?;
         self.committed = true;
+        self.connection.release_transaction();
         Ok(())
     }
 }
@@ -404,6 +474,7 @@ impl Drop for Transaction<'_> {
     fn drop(&mut self) {
         if !self.committed {
             let _ = self.connection.execute_batch("ROLLBACK");
+            self.connection.release_transaction();
         }
     }
 }
@@ -433,6 +504,63 @@ pub fn test_connection(label: &str) -> Result<Connection> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn idle_repositories_do_not_exhaust_pool_and_reused_connections_keep_schema_isolation() {
+        let a = test_connection("lease_a").unwrap();
+        let b = test_connection("lease_b").unwrap();
+        a.execute_batch("CREATE TABLE probe(value BIGINT); INSERT INTO probe VALUES(11)")
+            .unwrap();
+        b.execute_batch("CREATE TABLE probe(value BIGINT); INSERT INTO probe VALUES(22)")
+            .unwrap();
+        let schema: String = a
+            .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
+            .unwrap();
+        let repos: Vec<_> = (0..70)
+            .map(|_| Connection::in_schema(&schema).unwrap())
+            .collect();
+        for repo in repos {
+            assert_eq!(
+                repo.query_row("SELECT value FROM probe", params![], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                11
+            );
+            assert_eq!(
+                b.query_row("SELECT value FROM probe", params![], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                22
+            )
+        }
+    }
+    #[test]
+    fn overflow_is_rejected_and_rollback_does_not_poison_the_next_checkout() {
+        let mut db = test_connection("rollback_lease").unwrap();
+        db.execute_batch("CREATE TABLE probe(value BIGINT NOT NULL)")
+            .unwrap();
+        assert!(db
+            .query_row("SELECT $1::integer", params![i64::MAX], |r| r
+                .get::<_, i64>(0))
+            .is_err());
+        {
+            let tx = db.transaction().unwrap();
+            tx.execute("INSERT INTO probe VALUES($1)", params![1i64])
+                .unwrap();
+        }
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM probe", params![], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        let tx = db.transaction().unwrap();
+        tx.execute("INSERT INTO probe VALUES($1)", params![2i64])
+            .unwrap();
+        tx.commit().unwrap();
+        assert_eq!(
+            db.query_row("SELECT value FROM probe", params![], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+    }
     #[tokio::test]
     async fn current_thread_ssr_can_query_transact_and_return_connections() {
         let mut connection = test_connection("ssr").unwrap();

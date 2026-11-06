@@ -41,6 +41,16 @@ impl Repository {
     fn migrate(&mut self) -> Result<(), String> {
         let tx = self.connection.transaction().map_err(error)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS finance_migrations(version BIGINT PRIMARY KEY,checksum TEXT NOT NULL)").map_err(error)?;
+        let latest: i64 = tx
+            .query_row(
+                "SELECT COALESCE(max(version),0) FROM finance_migrations",
+                params![],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if latest > 1 {
+            return Err("Banco mais recente que esta aplicação. Atualize o servidor.".into());
+        }
         let checksum = numamatsu_storage::checksum(include_str!("001.sql"));
         let stored: Option<String> = tx
             .query_row(
@@ -79,6 +89,13 @@ impl Repository {
         .map_err(error)?
         .collect::<Result<_, _>>()
         .map_err(error)
+    }
+    pub fn price(&self, a: &str, item: &str) -> Result<Option<Price>, String> {
+        self.connection.query_row("SELECT item_id,cents,discount_bps,show_price,share_price FROM finance_prices WHERE account=$1 AND item_id=$2",params![a,item],|r|Ok(Price{id:r.get(0)?,cents:r.get(1)?,discount_bps:r.get(2)?,show_price:r.get(3)?,share_price:r.get(4)?})).optional().map_err(error)
+    }
+    pub fn prices_for(&self, a: &str, ids: &[String]) -> Result<BTreeMap<String, Price>, String> {
+        let ids = serde_json::to_string(ids).map_err(error)?;
+        self.connection.prepare("SELECT item_id,cents,discount_bps,show_price,share_price FROM finance_prices WHERE account=$1 AND item_id IN(SELECT jsonb_array_elements_text($2::text::jsonb))").map_err(error)?.query_map(params![a,ids],|r|{let p=Price{id:r.get(0)?,cents:r.get(1)?,discount_bps:r.get(2)?,show_price:r.get(3)?,share_price:r.get(4)?};Ok((p.id.clone(),p))}).map_err(error)?.collect::<Result<_,_>>().map_err(error)
     }
     pub fn save_price(&mut self, a: &str, p: &Price) -> Result<(), String> {
         p.validate()?;
@@ -361,5 +378,19 @@ mod tests {
         assert!(r
             .confirm_simulation("tenant-a", &expired, &product)
             .is_err());
+    }
+    #[test]
+    fn a_newer_finance_schema_is_rejected() {
+        let mut r = Repository {
+            connection: numamatsu_storage::test_connection("finance_future").unwrap(),
+        };
+        r.migrate().unwrap();
+        r.connection
+            .execute(
+                "INSERT INTO finance_migrations VALUES(999,'future')",
+                params![],
+            )
+            .unwrap();
+        assert!(r.migrate().is_err());
     }
 }

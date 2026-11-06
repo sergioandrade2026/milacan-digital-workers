@@ -35,6 +35,33 @@ fn encode(image: &DynamicImage, qualities: &[f32], target: usize) -> Result<Vec<
     Ok(result)
 }
 pub fn optimize(bytes: &[u8]) -> Result<Optimized, String> {
+    // Limit both native decoder memory and waiting requests across all tenants.
+    static SLOTS: std::sync::LazyLock<(std::sync::Mutex<(usize, usize)>, std::sync::Condvar)> =
+        std::sync::LazyLock::new(|| (std::sync::Mutex::new((0, 0)), std::sync::Condvar::new()));
+    let (lock, available) = &*SLOTS;
+    let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if state.0 >= 2 {
+        if state.1 >= 8 {
+            return Err("Há imagens sendo processadas. Tente enviar novamente.".into());
+        }
+        state.1 += 1;
+        while state.0 >= 2 {
+            state = available.wait(state).unwrap_or_else(|e| e.into_inner());
+        }
+        state.1 -= 1;
+    }
+    state.0 += 1;
+    drop(state);
+    struct Slot;
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            let (lock, available) = &*SLOTS;
+            let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+            state.0 -= 1;
+            available.notify_one();
+        }
+    }
+    let _slot = Slot;
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|_| "Imagem inválida.".to_owned())?;

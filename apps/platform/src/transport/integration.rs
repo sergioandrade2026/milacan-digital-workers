@@ -341,6 +341,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     verify_attendant(&mut db, &sessions, &admin, &setup_token, &setup_csrf).await;
     verify_stock(&mut db, &sessions, &admin).await;
     verify_finance(&mut db, &sessions, &admin).await;
+    verify_catalog_atomicity(&mut db, &sessions[0], &admin).await;
 }
 
 fn fixture_profile(email: &str) -> Profile {
@@ -2123,4 +2124,111 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
     repo.finish_meta_job(&second, "delivered").unwrap();
     repo.disconnect_meta(&ga.account).unwrap();
     assert!(repo.validate_meta_grant(&ga).is_err());
+}
+
+async fn verify_catalog_atomicity(
+    db: &mut Database,
+    s: &numamatsu_core::identity::domain::Session,
+    admin: &numamatsu_core::identity::domain::Session,
+) {
+    use numamatsu_core::plans::{application as plans, domain::PlanDraft};
+    use numamatsu_portfolio::{catalog::domain::Item, infrastructure::database::Repository};
+    let account = s.account_id.as_deref().unwrap();
+    let csrf = "9".repeat(64);
+    let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
+    let schema = std::env::var("NUMAMATSU_DATABASE_SCHEMA").unwrap();
+    let sql = numamatsu_storage::Connection::in_schema(&schema).unwrap();
+    let r = Repository::configured().unwrap();
+    let existing = r
+        .items(account)
+        .unwrap()
+        .into_iter()
+        .find(|i| !i.images.is_empty())
+        .unwrap();
+    let photo = existing.images[0].clone();
+    let before = r.count(account).unwrap();
+    let draft = Item {
+        name: "Este cadastro deve ser revertido".into(),
+        description: "Teste de falha de banco".into(),
+        category_id: existing.category_id.clone(),
+        ..Item::new()
+    };
+    sql.execute_batch("CREATE FUNCTION audit_reject_usage() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'Forced audit rollback'; END$$; CREATE TRIGGER audit_usage BEFORE UPDATE ON core_usage FOR EACH ROW EXECUTE FUNCTION audit_reject_usage();").unwrap();
+    assert!(context(&login, &csrf)
+        .scope(crate::portfolio::api::save_item(
+            draft.clone(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert_eq!(r.count(account).unwrap(), before);
+    assert!(!r
+        .items(account)
+        .unwrap()
+        .iter()
+        .any(|i| i.name == draft.name));
+    assert!(context(&login, &csrf)
+        .scope(crate::portfolio::api::remove_item(
+            existing.id.clone(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(r.item(account, &existing.id).is_ok());
+    assert!(r.photo(account, &photo).is_ok());
+    sql.execute_batch(
+        "DROP TRIGGER audit_usage ON core_usage; DROP FUNCTION audit_reject_usage();",
+    )
+    .unwrap();
+    let p = plans::list(db)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.key == "basic")
+        .unwrap();
+    let original = PlanDraft {
+        key: p.key,
+        name: p.name,
+        enabled: p.enabled,
+        max_members: p.max_members,
+        max_items: p.max_items,
+        max_domains: p.max_domains,
+        modules: p.modules,
+    };
+    plans::save(
+        db,
+        admin,
+        PlanDraft {
+            max_items: 1,
+            ..original.clone()
+        },
+    )
+    .unwrap();
+    let mut edit = existing.clone();
+    edit.description.push_str(" · revisão acima da cota");
+    context(&login, &csrf)
+        .scope(crate::portfolio::api::save_item(edit, csrf.clone()))
+        .await
+        .unwrap();
+    context(&login, &csrf)
+        .scope(crate::portfolio::api::remove_item(
+            existing.id,
+            csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(r.count(account).unwrap(), before - 1);
+    assert!(context(&login, &csrf)
+        .scope(crate::portfolio::api::save_item(draft, csrf.clone()))
+        .await
+        .is_err());
+    assert_eq!(r.count(account).unwrap(), before - 1);
+    let usage: i64 = sql
+        .query_row(
+            "SELECT items FROM core_usage WHERE account_id=$1",
+            numamatsu_storage::params![account],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(usage, before - 1);
+    plans::save(db, admin, original).unwrap();
 }

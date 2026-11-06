@@ -79,6 +79,16 @@ impl Repository {
     fn open(mut connection: Connection) -> Result<Self, String> {
         let tx = connection.transaction().map_err(error)?;
         tx.execute_batch("SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'wms_migrations')); CREATE TABLE IF NOT EXISTS wms_migrations(version BIGINT PRIMARY KEY,checksum TEXT NOT NULL)").map_err(error)?;
+        let latest: i64 = tx
+            .query_row(
+                "SELECT COALESCE(max(version),0) FROM wms_migrations",
+                params![],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if latest > 4 {
+            return Err("Banco mais recente que esta aplicação. Atualize o servidor.".into());
+        }
         for (version, sql) in [
             (1_i64, include_str!("001.sql")),
             (2_i64, include_str!("002.sql")),

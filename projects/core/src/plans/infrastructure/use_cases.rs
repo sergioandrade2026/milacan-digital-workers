@@ -59,15 +59,10 @@ pub fn save(db: &mut Database, s: &Session, draft: PlanDraft) -> Result<(), Stri
         params![d.key, version],
     )
     .map_err(error)?;
-    tx.execute(
-        "DELETE FROM core_plan_modules WHERE plan_key=$1",
-        numamatsu_storage::params![&d.key],
-    )
-    .map_err(error)?;
     for key in d.modules {
         tx.execute(
-            "INSERT INTO core_plan_modules(plan_key,version,module_key) SELECT plan_key,version,$2 FROM core_plan_versions WHERE plan_key=$1",
-            params![d.key, key],
+            "INSERT INTO core_plan_modules(plan_key,version,module_key) VALUES($1,$2,$3)",
+            params![d.key, version, key],
         )
         .map_err(error)?;
     }

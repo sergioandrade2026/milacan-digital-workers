@@ -68,6 +68,28 @@ impl Repository {
             .map_err(error)
     }
     pub fn save_item(&mut self, account: &str, item: Item, limit: i64) -> Result<String, String> {
+        let tx = self.connection.transaction().map_err(error)?;
+        let id = Self::save_item_in(&tx, account, item, limit)?;
+        tx.commit().map_err(error)?;
+        Ok(id)
+    }
+    pub fn count_in(tx: &numamatsu_storage::Transaction<'_>, account: &str) -> Result<i64, String> {
+        valid_id(account)?;
+        tx.query_row(
+            "SELECT count(*) FROM items WHERE account=$1",
+            params![account],
+            |r| r.get(0),
+        )
+        .map_err(error)
+    }
+    /// Used by the host to update catalog, usage and audit in a single transaction.
+    pub fn save_item_in(
+        tx: &numamatsu_storage::Transaction<'_>,
+        account: &str,
+        item: Item,
+        limit: i64,
+    ) -> Result<String, String> {
+        tx.lock_scope("portfolio").map_err(error)?;
         valid_id(account)?;
         let mut item = item;
         item.stock = None;
@@ -78,7 +100,6 @@ impl Repository {
         }
         item.sku = item.id.clone();
         let item = item.validate()?;
-        let tx = self.connection.transaction().map_err(error)?;
         if new {
             let n: i64 = tx
                 .query_row(
@@ -129,14 +150,30 @@ impl Repository {
             .map_err(error)?;
         }
         tx.execute("INSERT INTO items(account,id,data) VALUES($1,$2,$3) ON CONFLICT(account,id) DO UPDATE SET data=excluded.data",params![account,item.id,serde_json::to_string(&item).map_err(error)?]).map_err(error)?;
-        tx.commit().map_err(error)?;
         Ok(item.id)
     }
     pub fn remove_item(&mut self, account: &str, id: &str) -> Result<(), String> {
+        let tx = self.connection.transaction().map_err(error)?;
+        let photos = Self::remove_item_in(&tx, account, id)?;
+        tx.commit().map_err(error)?;
+        self.cleanup_item_files(account, &photos);
+        Ok(())
+    }
+    pub fn remove_item_in(
+        tx: &numamatsu_storage::Transaction<'_>,
+        account: &str,
+        id: &str,
+    ) -> Result<Vec<String>, String> {
         valid_id(account)?;
         valid_id(id)?;
-        let photos = self.photos_for_item(account, id)?;
-        let tx = self.connection.transaction().map_err(error)?;
+        tx.lock_scope("portfolio").map_err(error)?;
+        let photos = tx
+            .prepare("SELECT id FROM images WHERE account=$1 AND item=$2")
+            .map_err(error)?
+            .query_map(params![account, id], |r| r.get(0))
+            .map_err(error)?
+            .collect::<Result<Vec<String>, _>>()
+            .map_err(error)?;
         if tx
             .execute(
                 "DELETE FROM items WHERE account=$1 AND id=$2",
@@ -152,8 +189,17 @@ impl Repository {
             params![account, id],
         )
         .map_err(error)?;
-        tx.commit().map_err(error)?;
+        Ok(photos)
+    }
+    /// Files are removed only after the database transaction has committed.
+    pub fn cleanup_item_files(&self, account: &str, photos: &[String]) {
+        if valid_id(account).is_err() {
+            return;
+        }
         for photo in photos {
+            if valid_id(photo).is_err() {
+                continue;
+            }
             for suffix in ["png", "webp", "preview.webp"] {
                 let path = self
                     .root
@@ -167,19 +213,6 @@ impl Repository {
                 }
             }
         }
-        Ok(())
-    }
-    fn photos_for_item(&self, account: &str, item: &str) -> Result<Vec<String>, String> {
-        let mut q = self
-            .connection
-            .prepare("SELECT id FROM images WHERE account=$1 AND item=$2")
-            .map_err(error)?;
-        let rows = q
-            .query_map(params![account, item], |r| r.get(0))
-            .map_err(error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(error)?;
-        Ok(rows)
     }
 }
 

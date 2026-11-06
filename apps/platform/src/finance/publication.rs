@@ -16,8 +16,13 @@ pub fn apply_for(account: &str, settings: &mut Settings, items: &mut [Item], att
     if !settings.finance_enabled {
         return;
     }
-    let Ok(prices) =
-        numamatsu_finance::infrastructure::Repository::configured().and_then(|r| r.prices(account))
+    let ids: Vec<_> = items
+        .iter()
+        .filter(|i| i.active && i.published)
+        .map(|i| i.id.clone())
+        .collect();
+    let Ok(prices) = numamatsu_finance::infrastructure::Repository::configured()
+        .and_then(|r| r.prices_for(account, &ids))
     else {
         settings.finance_enabled = false;
         return;

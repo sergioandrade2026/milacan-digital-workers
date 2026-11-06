@@ -299,6 +299,7 @@ fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
     let id = a.account_id.as_deref().unwrap();
     crate::subscriptions::admin_assign(&mut db, &ad, id, "pro").unwrap();
     let previous = crate::subscriptions::get(&db, id).unwrap();
+    let historical:Vec<String>=db.connection.prepare("SELECT module_key FROM core_plan_modules WHERE plan_key='pro' AND version=$1 ORDER BY module_key").unwrap().query_map(params![previous.plan.version],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
     let draft = PlanDraft {
         key: "pro".into(),
         name: "Pro".into(),
@@ -309,6 +310,8 @@ fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
         modules: vec!["portfolio".into()],
     };
     plans::save(&mut db, &ad, draft).unwrap();
+    let preserved:Vec<String>=db.connection.prepare("SELECT module_key FROM core_plan_modules WHERE plan_key='pro' AND version=$1 ORDER BY module_key").unwrap().query_map(params![previous.plan.version],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+    assert_eq!(historical, preserved);
     let current = crate::subscriptions::get(&db, id).unwrap();
     assert_eq!(current.plan.max_members, 2);
     assert_eq!(current.plan.max_items, 200);
@@ -323,10 +326,10 @@ fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
     assert_eq!(crate::subscriptions::get(&db, id).unwrap(), current);
     modules::toggle(&mut db, &a, "portfolio", true).unwrap();
     let mut checked_limit = false;
-    crate::module_registry::catalog_mutation(&mut db, &a, |_, limit| {
+    crate::module_registry::catalog_mutation(&mut db, &a, |_, limit, _| {
         assert_eq!(limit, 200);
         checked_limit = true;
-        Ok(((), 0))
+        Ok(((), 0, 0))
     })
     .unwrap();
     assert!(checked_limit);

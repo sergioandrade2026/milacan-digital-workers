@@ -47,6 +47,16 @@ impl Repository {
         )
         .map_err(error)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS attendant_migrations(version BIGINT PRIMARY KEY, checksum TEXT NOT NULL)").map_err(error)?;
+        let latest: i64 = tx
+            .query_row(
+                "SELECT COALESCE(max(version),0) FROM attendant_migrations",
+                params![],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if latest > 6 {
+            return Err("Banco mais recente que esta aplicação. Atualize o servidor.".into());
+        }
         for (version, sql) in [
             (1_i64, include_str!("001.sql")),
             (2_i64, include_str!("002.sql")),
@@ -282,5 +292,21 @@ mod tests {
             )
             .unwrap();
         assert!(r.authenticate(&token).is_err());
+    }
+    #[test]
+    fn a_newer_attendant_schema_is_rejected() {
+        let r = Repository::open(numamatsu_storage::test_connection("attendant_future").unwrap())
+            .unwrap();
+        let schema: String = r
+            .connection
+            .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
+            .unwrap();
+        r.connection
+            .execute(
+                "INSERT INTO attendant_migrations VALUES(999,'future')",
+                params![],
+            )
+            .unwrap();
+        assert!(Repository::open(Connection::in_schema(&schema).unwrap()).is_err());
     }
 }

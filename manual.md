@@ -526,3 +526,6 @@ Em **Atendente Comercial**, clique em **Conectar WhatsApp**. Na janela da Meta, 
 Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Numamatsu. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
 
 A conexão fica disponível quando a configuração oficial da Numamatsu está liberada. Essa configuração é única para a plataforma e é feita pelo administrador. Em **Administração → Módulos → Atendente Comercial**, o administrador encontra o botão **Baixar fluxo único** e os dados necessários para configurar a Meta e o n8n uma vez para todos os clientes.
+
+
+Cada produto ou serviço pode ter até **12 imagens**. Ao remover uma imagem nova ou fechar o cadastro sem salvar, os novos arquivos não utilizados são descartados. As imagens de itens já salvos são preservadas.

@@ -167,21 +167,21 @@ impl Repository {
         Ok(())
     }
     pub fn disconnect_meta(&mut self, account: &str) -> Result<(), String> {
-        self.cancel_meta_jobs(account)?;
-        self.connection
-            .execute(
-                "DELETE FROM attendant_meta_connections WHERE account=$1",
-                params![account],
-            )
-            .map_err(error)?;
-        self.connection
-            .execute(
-                "DELETE FROM attendant_meta_attempts WHERE account=$1",
-                params![account],
-            )
-            .map_err(error)?;
-        Ok(())
+        let tx = self.connection.transaction().map_err(error)?;
+        tx.execute("UPDATE attendant_meta_jobs SET state='blocked',payload='',lease_until=0 WHERE account=$1 AND state IN('queued','running')",params![account]).map_err(error)?;
+        tx.execute(
+            "DELETE FROM attendant_meta_connections WHERE account=$1",
+            params![account],
+        )
+        .map_err(error)?;
+        tx.execute(
+            "DELETE FROM attendant_meta_attempts WHERE account=$1",
+            params![account],
+        )
+        .map_err(error)?;
+        tx.commit().map_err(error)
     }
+
     pub fn validate_meta_grant(&self, grant: &Grant) -> Result<VerifiedConnection, String> {
         let c = self
             .meta_connection(&grant.account)?

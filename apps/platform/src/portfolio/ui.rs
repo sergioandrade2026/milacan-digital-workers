@@ -234,6 +234,7 @@ fn ItemForm(
     onclose: EventHandler<()>,
     onsaved: EventHandler<()>,
 ) -> Element {
+    let original_images = use_signal(|| initial.images.clone());
     let mut item = use_signal(|| initial);
     let mut busy = use_signal(|| false);
     let mut uploading = use_signal(|| false);
@@ -256,7 +257,7 @@ fn ItemForm(
                     button {
                         class: "button secondary",
                         disabled: busy() || uploading(),
-                        onclick: move |_| onclose.call(()),
+                        onclick: move |_|async move {busy.set(true);let unused:Vec<_>=item().images.into_iter().filter(|id|!original_images().contains(id)).collect();if !unused.is_empty(){if let Ok(csrf)=crate::identity::api::csrf().await{let _=super::api::discard_images(unused,csrf).await;}}onclose.call(());},
                         "Fechar"
                     }
                 }
@@ -360,7 +361,7 @@ fn ItemForm(
                     }
                     fieldset { disabled: busy() || uploading(),
                         legend { "Imagens (opcional)" }
-                        small { "PNG, JPEG ou WebP · até 5 MB por imagem · até 4096 × 4096 pixels" }
+                        small { "Até 12 imagens · PNG, JPEG ou WebP · até 5 MB · até 4096 × 4096 pixels" }
                         input {
                             r#type: "file",
                             accept: "image/png,image/jpeg,image/webp",
@@ -370,6 +371,7 @@ fn ItemForm(
                                 uploading.set(true);
                                 message.set(String::new());
                                 for file in files {
+                                    if item().images.len()>=numamatsu_portfolio::catalog::domain::MAX_ITEM_IMAGES{message.set("Use até 12 imagens por item.".into());break}
                                     let result = async {
                                         if file.size() > 5 * 1024 * 1024 {
                                             return Err(ServerFnError::new("Cada imagem deve ter até 5 MB."));
@@ -420,7 +422,7 @@ fn ItemForm(
                                     button {
                                         r#type: "button",
                                         class: "button secondary",
-                                        onclick: move |_| item.write().images.retain(|i| i != &id),
+                                        onclick: move |_| {let id=id.clone();async move {item.write().images.retain(|i|i!=&id);if !original_images().contains(&id){if let Ok(csrf)=crate::identity::api::csrf().await{let _=super::api::discard_images(vec![id],csrf).await;}}}},
                                         "Remover imagem"
                                     }
                                 }

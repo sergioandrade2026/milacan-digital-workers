@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+pub const MAX_ITEM_IMAGES: usize = 12;
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Category {
@@ -75,6 +76,9 @@ impl Item {
         }
         let mut seen = std::collections::HashSet::new();
         self.images.retain(|id| seen.insert(id.clone()));
+        if self.images.len() > MAX_ITEM_IMAGES {
+            return Err(format!("Use até {MAX_ITEM_IMAGES} imagens por item."));
+        }
         Ok(self)
     }
 }

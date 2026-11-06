@@ -48,24 +48,33 @@ pub async fn remove_category(id: String, csrf: String) -> Result<(), ServerFnErr
 #[server]
 pub async fn save_item(item: Item, csrf: String) -> Result<(), ServerFnError> {
     let (mut db, session) = crate::transport::security::write(&csrf)?;
-    let mut r = numamatsu_portfolio::infrastructure::database::Repository::configured()
-        .map_err(ServerFnError::new)?;
-    numamatsu_core::module_registry::catalog_mutation(&mut db, &session, |account, limit| {
-        r.save_item(account, item, i64::from(limit))?;
-        Ok(((), r.count(account)?))
+    use numamatsu_portfolio::infrastructure::database::Repository;
+    Repository::configured().map_err(ServerFnError::new)?;
+    numamatsu_core::module_registry::catalog_mutation(&mut db, &session, |account, limit, tx| {
+        let before = Repository::count_in(tx, account)?;
+        Repository::save_item_in(tx, account, item, i64::from(limit))?;
+        Ok(((), before, Repository::count_in(tx, account)?))
     })
     .map_err(ServerFnError::new)
 }
 #[server]
 pub async fn remove_item(id: String, csrf: String) -> Result<(), ServerFnError> {
     let (mut db, session) = crate::transport::security::write(&csrf)?;
-    let mut r = numamatsu_portfolio::infrastructure::database::Repository::configured()
+    use numamatsu_portfolio::infrastructure::database::Repository;
+    let r = Repository::configured().map_err(ServerFnError::new)?;
+    let (account, photos) =
+        numamatsu_core::module_registry::catalog_mutation(&mut db, &session, |account, _, tx| {
+            let before = Repository::count_in(tx, account)?;
+            let photos = Repository::remove_item_in(tx, account, &id)?;
+            Ok((
+                (account.to_owned(), photos),
+                before,
+                Repository::count_in(tx, account)?,
+            ))
+        })
         .map_err(ServerFnError::new)?;
-    numamatsu_core::module_registry::catalog_mutation(&mut db, &session, |account, _| {
-        r.remove_item(account, &id)?;
-        Ok(((), r.count(account)?))
-    })
-    .map_err(ServerFnError::new)
+    r.cleanup_item_files(&account, &photos);
+    Ok(())
 }
 #[server]
 pub async fn upload(
@@ -77,6 +86,11 @@ pub async fn upload(
     let (_, a, mut r) = access(Some(&csrf))?;
     r.upload(&a, upload_id, chunk, finish)
         .map_err(ServerFnError::new)
+}
+#[server]
+pub async fn discard_images(ids: Vec<String>, csrf: String) -> Result<(), ServerFnError> {
+    let (_, a, mut r) = access(Some(&csrf))?;
+    r.discard_images(&a, &ids).map_err(ServerFnError::new)
 }
 #[server]
 pub async fn photo(id: String) -> Result<Photo, ServerFnError> {

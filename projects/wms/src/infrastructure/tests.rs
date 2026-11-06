@@ -390,3 +390,16 @@ fn legacy_catalog_balances_move_once_and_never_overwrite_wms_movements() {
         before
     );
 }
+
+#[test]
+fn a_newer_database_is_not_opened_by_an_older_stock_binary() {
+    let r = repo();
+    let schema: String = r
+        .connection
+        .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
+        .unwrap();
+    r.connection
+        .execute("INSERT INTO wms_migrations VALUES(999,'future')", params![])
+        .unwrap();
+    assert!(Repository::open(Connection::in_schema(&schema).unwrap()).is_err());
+}

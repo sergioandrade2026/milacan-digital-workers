@@ -6,6 +6,21 @@ use numamatsu_storage::params;
 use std::io::Write;
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 impl Repository {
+    pub fn discard_images(&mut self, account: &str, ids: &[String]) -> Result<(), String> {
+        valid_id(account)?;
+        if ids.len() > 100 {
+            return Err("Muitas imagens selecionadas.".into());
+        }
+        for id in ids {
+            valid_id(id)?;
+        }
+        let json = serde_json::to_string(ids).map_err(error)?;
+        let tx = self.connection.transaction().map_err(error)?;
+        let deleted=tx.prepare("DELETE FROM images WHERE account=$1 AND item IS NULL AND id IN(SELECT jsonb_array_elements_text($2::text::jsonb)) RETURNING id").map_err(error)?.query_map(params![account,json],|r|r.get(0)).map_err(error)?.collect::<Result<Vec<String>,_>>().map_err(error)?;
+        tx.commit().map_err(error)?;
+        self.cleanup_item_files(account, &deleted);
+        Ok(())
+    }
     // Small requests avoid imposing a 5 MB body limit on every endpoint.
     pub fn upload(
         &mut self,
@@ -20,7 +35,53 @@ impl Repository {
         }
         let uploads = self.root.join("uploads").join(account);
         std::fs::create_dir_all(&uploads).map_err(error)?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(uploads.join(".upload.lock"))
+            .map_err(error)?;
+        lock.lock().map_err(error)?;
+        let mut pending = 0;
+        for entry in std::fs::read_dir(&uploads).map_err(error)? {
+            let entry = entry.map_err(error)?;
+            if entry.path().extension().is_some_and(|e| e == "part") {
+                let stale = entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|d| d.as_secs() > 3600);
+                if stale {
+                    let _ = std::fs::remove_file(entry.path());
+                } else {
+                    pending += 1;
+                }
+            }
+        }
         let new = upload.is_none();
+        if new || finish {
+            let old=self.connection.prepare("SELECT id FROM images WHERE account=$1 AND item IS NULL AND created<(extract(epoch from now())::bigint)-86400 ORDER BY created LIMIT 100").map_err(error)?.query_map(params![account],|r|r.get(0)).map_err(error)?.collect::<Result<Vec<String>,_>>().map_err(error)?;
+            self.discard_images(account, &old)?;
+            let count: i64 = self
+                .connection
+                .query_row(
+                    "SELECT count(*) FROM images WHERE account=$1 AND item IS NULL",
+                    params![account],
+                    |r| r.get(0),
+                )
+                .map_err(error)?;
+            if count >= 48 {
+                return Err(
+                    "Salve ou remova as imagens dos itens em edição antes de enviar novas imagens."
+                        .into(),
+                );
+            }
+        }
+        if new && pending >= 8 {
+            return Err("Conclua os uploads em andamento antes de iniciar novos.".into());
+        }
         let upload = upload.unwrap_or_else(id);
         valid_id(&upload)?;
         let path = uploads.join(format!("{upload}.part"));
@@ -162,6 +223,64 @@ impl Repository {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unfinished_uploads_and_unattached_images_are_bounded_and_isolated() {
+        let mut connection = numamatsu_storage::test_connection("media_limits").unwrap();
+        super::super::database::migrate(&mut connection).unwrap();
+        let root = std::env::temp_dir().join(format!("numamatsu-media-limit-{}", id()));
+        let mut r = Repository {
+            connection,
+            root: root.clone(),
+        };
+        let a = "a".repeat(32);
+        let b = "b".repeat(32);
+        let pending: Vec<_> = (0..8)
+            .map(|_| r.upload(&a, None, vec![1], false).unwrap())
+            .collect();
+        assert!(r.upload(&a, None, vec![1], false).is_err());
+        for upload in pending {
+            assert!(r.upload(&a, Some(upload), vec![], true).is_err())
+        } // invalid images are removed, not leaked
+        let ids: Vec<_> = (0..48).map(|_| id()).collect();
+        for image in &ids {
+            r.connection
+                .execute(
+                    "INSERT INTO images(account,id,path,mime) VALUES($1,$2,'unused','image/webp')",
+                    params![a, image],
+                )
+                .unwrap();
+        }
+        assert!(r.upload(&a, None, vec![1], false).is_err());
+        r.discard_images(&b, &ids).unwrap();
+        let count: i64 = r
+            .connection
+            .query_row(
+                "SELECT count(*) FROM images WHERE account=$1",
+                params![a],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 48);
+        r.connection
+            .execute(
+                "UPDATE images SET item=$3 WHERE account=$1 AND id=$2",
+                params![a, ids[0], "c".repeat(32)],
+            )
+            .unwrap();
+        r.discard_images(&a, &ids).unwrap();
+        assert_eq!(
+            r.connection
+                .query_row(
+                    "SELECT count(*) FROM images WHERE account=$1",
+                    params![a],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
+        assert!(r.upload(&a, None, vec![1], false).is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
     #[test]
     fn legacy_images_are_cached_and_isolated_and_new_uploads_use_webp() {
         let mut connection = numamatsu_storage::test_connection("optimized_media").unwrap();
