@@ -117,7 +117,6 @@ pub fn Stock() -> Element {
                     button {class:"button primary",disabled:busy(),onclick:move |_|{let id=alert.item_id.clone();async move {busy.set(true);success.set(false);let result=async {let csrf=crate::identity::api::csrf().await?;super::api::request_purchase(id,csrf).await}.await;match result{Ok(message)=>{success.set(true);error.set(message);},Err(e)=>error.set(e.to_string())}data.restart();busy.set(false);}},"Solicitar compra"}
                 }
             }}
-            p {class:"mt-4 text-sm text-slate-500","O envio usa o POST configurado no item e pode gerar uma compra no fornecedor."}
         } else if tab()=="requests" {RequestHistory {overview:overview.clone()}}
         else {MovementHistory {overview:overview.clone()}}
         if let Some(d)=draft(){StockEditor {key:"{d.id}-{d.version}",initial:d,onclose:move |_|draft.set(None),onsaved:move |_|{draft.set(None);data.restart();success.set(true);error.set("Item salvo.".into());spawn(changed());}}}
@@ -140,7 +139,6 @@ fn StockCard(
         div {class:"my-4 flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3",div {p {class:"!m-0 !font-medium !text-slate-800","Envio automático"}p {class:"!m-0","A cada {item.interval_minutes} minutos, enquanto houver baixa."}}
             label {class:"switch",input {r#type:"checkbox",role:"switch",aria_label:format!("Envio automático de {}",item.name),checked:item.automatic,disabled:busy||working()||!item.configured||!item.catalog_active,onchange:{let id=item.id.clone();move |e|{let id=id.clone();let enabled=e.checked();async move{working.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::automation(id,enabled,csrf).await}.await;match result{Ok(())=>onchange.call("Automação atualizada.".into()),Err(e)=>error.set(e.to_string())}working.set(false);}}}}span {}}}
         p {class:"!text-xs","{status(&item.last_status)}"}
-        if !item.configured {p {"Configure o POST no botão Configurar estoque para liberar os envios ao fornecedor."}}
         div {class:"actions",
             button {class:"button secondary",disabled:busy||working(),onclick:{let id=item.id.clone();move |_|onedit.call(id.clone())},"Configurar estoque"}
             button {class:"button secondary",disabled:busy||working(),onclick:{let item=item.clone();move |_|onmovement.call(item.clone())},"Entrada ou saída"}
@@ -153,7 +151,6 @@ fn StockEditor(initial: Draft, onclose: EventHandler<()>, onsaved: EventHandler<
     let mut draft = use_signal(|| initial);
     let mut busy = use_signal(|| false);
     let mut error = use_signal(String::new);
-    let header_hint = "Já configurados; deixe vazio para manter. Use {} para limpar.";
     rsx! {div {class:"modal-backdrop",div {class:"modal !max-w-3xl",role:"dialog",aria_modal:true,aria_label:"Configurar estoque",
         div {class:"row-heading",h2 {"Configurar estoque"}button {class:"button secondary",disabled:busy(),onclick:move |_|onclose.call(()),"Fechar"}}
         form {onsubmit:move |e|{e.prevent_default();async move {busy.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;super::api::save(draft(),csrf).await}.await;match result{Ok(_)=>onsaved.call(()),Err(e)=>error.set(e.to_string())}busy.set(false);}},
@@ -165,18 +162,15 @@ fn StockEditor(initial: Draft, onclose: EventHandler<()>, onsaved: EventHandler<
                     label {"Limite para avisar reposição" input {r#type:"number",min:"0",step:"0.001",required:true,value:draft().threshold,oninput:move |e|draft.write().threshold=e.value()}}
                     label {"Quantidade para comprar" input {r#type:"number",min:"0.001",step:"0.001",required:true,value:draft().order_quantity,oninput:move |e|draft.write().order_quantity=e.value()}}
                 }
-                p {class:"text-sm text-slate-500","O nome e o ID são mantidos pelo catálogo. Para alterar o saldo, use Entrada ou saída. O limite só avisa quando o saldo fica abaixo dele."}
-                section {class:"my-6 rounded-xl border border-slate-200 p-4 sm:p-5",h3 {class:"mb-2 text-lg font-semibold","POST para o fornecedor"}p {"Preencha com os dados de integração fornecidos pelo seu fornecedor. Deixe o endereço vazio se quiser apenas controlar o estoque."}
+                section {class:"my-6 rounded-xl border border-slate-200 p-4 sm:p-5",h3 {class:"mb-2 text-lg font-semibold","Pedidos ao fornecedor"}
                     label {"Endereço HTTPS do fornecedor" input {r#type:"url",maxlength:2048,placeholder:"https://fornecedor.com/pedidos",value:draft().supplier_url,oninput:move |e|draft.write().supplier_url=e.value()}}
-                    label {"Cabeçalhos do POST (JSON)" textarea {class:"font-mono",rows:3,placeholder:header_hint,value:draft().headers_json,oninput:move |e|draft.write().headers_json=e.value()}}
+                    label {"Cabeçalhos do POST (JSON)" textarea {class:"font-mono",rows:3,value:draft().headers_json,oninput:move |e|draft.write().headers_json=e.value()}}
                     label {"Corpo do POST (JSON)" textarea {class:"font-mono",rows:7,maxlength:65536,value:draft().body_json,oninput:move |e|draft.write().body_json=e.value()}}
-                    p {class:"break-words text-xs text-slate-500","Campos automáticos: {{{{item_id}}}}, {{{{name}}}}, {{{{unit}}}}, {{{{quantity}}}}, {{{{threshold}}}}, {{{{order_quantity}}}}, {{{{request_id}}}}. O envio sempre usa o método POST."}
                 }
                 div {class:"form-grid",
                     label {"Intervalo entre envios (minutos)" input {r#type:"number",min:1,max:10080,required:true,value:draft().interval_minutes,oninput:move |e|{if let Ok(v)=e.value().parse(){draft.write().interval_minutes=v;}}}}
                     label {class:"checkbox-label",input {r#type:"checkbox",disabled:!draft().catalog_active,checked:draft().automatic,onchange:move |e|draft.write().automatic=e.checked()},"Ativar envio automático deste item"}
                 }
-                p {class:"text-sm text-slate-500","Desligado: você solicita a compra manualmente. Ligado: o POST se repete no intervalo escolhido, enquanto o estoque continuar abaixo do limite. Cada envio pode gerar uma compra."}
             }
             numamatsu_ui::Notice {message:error()}
             button {class:"button primary full",r#type:"submit",disabled:busy(),if busy(){"Salvando…"}else{"Salvar configuração"}}
@@ -205,7 +199,7 @@ fn MovementEditor(item: Item, onclose: EventHandler<()>, onsaved: EventHandler<(
 }
 #[component]
 fn RequestHistory(overview: Overview) -> Element {
-    rsx! {section {h2 {class:"mb-4 text-xl font-semibold","Últimos 50 envios"}if overview.attempts.is_empty(){numamatsu_ui::Empty {title:"Nenhuma solicitação enviada",description:"Configure o POST em um item e envie uma solicitação na aba Reposição."}}
+    rsx! {section {h2 {class:"mb-4 text-xl font-semibold","Últimos 50 envios"}if overview.attempts.is_empty(){numamatsu_ui::Empty {title:"Nenhuma solicitação enviada",description:"Seus pedidos ao fornecedor aparecerão aqui."}}
         div {class:"grid gap-4 sm:grid-cols-2",for attempt in overview.attempts {article {class:"card",key:"{attempt.id}",h3 {"{attempt.item_name}"}p {"{status(&attempt.status)}"}p {if attempt.automatic {"Envio automático"}else{"Envio manual"}}if let Some(code)=attempt.http_status {p {"Resposta HTTP: {code}"}}p {class:"break-all !text-xs","Protocolo: {attempt.id}"}p {class:"!text-xs","{date(attempt.created)}"}}}}
     }}
 }
