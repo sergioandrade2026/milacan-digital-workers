@@ -548,7 +548,7 @@ Para manter um segredo ou certificado já salvo, deixe seu campo vazio. Cada cli
 3. Informe o endereço comprado na Hostinger, GoDaddy ou outro provedor e clique em **Conectar domínio**.
 4. No painel do provedor, adicione o registro **TXT** e o apontamento mostrados na plataforma. Para endereço sem www, use o registro **A** indicado em vez de CNAME.
 5. Aguarde a atualização do provedor e clique em **Verificar conexão**.
-6. Depois da verificação, clique em **Abrir site**. A conexão segura é preparada automaticamente no primeiro acesso.
+6. Quando aparecer **HTTPS automático pronto** e o domínio estiver verificado, clique em **Abrir site**. O certificado do seu domínio é preparado automaticamente no primeiro acesso.
 
 O endereço antigo com slug continua funcionando. Para usar endereço com e sem www, cadastre os dois. Para desvincular, clique em **Remover domínio**.
 

@@ -94,7 +94,7 @@ fn access(csrf: Option<&str>) -> Result<String, ServerFnError> {
     Ok(a)
 }
 #[server]
-pub async fn list() -> Result<(Vec<Domain>, u32, String, String), ServerFnError> {
+pub async fn list() -> Result<(Vec<Domain>, u32, String, String, bool), ServerFnError> {
     let a = access(None)?;
     let db =
         numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
@@ -116,7 +116,17 @@ pub async fn list() -> Result<(Vec<Domain>, u32, String, String), ServerFnError>
             entry.verified_at = 0;
         }
     }
-    Ok((entries, plan.max_domains, target(), ipv4))
+    let ready = std::fs::read(
+        std::env::var_os("NUMAMATSU_DATA_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| "data".into())
+            .join("custom-domain-tls.json"),
+    );
+    let ready = ready
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|v| v["enabled"].as_bool() == Some(true));
+    Ok((entries, plan.max_domains, target(), ipv4, ready))
 }
 #[cfg(feature = "server")]
 fn target() -> String {
@@ -304,8 +314,10 @@ pub fn DomainManager() -> Element {
     rsx! {
      section{class:"card mt-6",h2{"Domínio próprio"}
       match &*data.read(){
-       Some(Ok((entries,limit,target,ipv4)))=>rsx!{
-        p{class:"mt-2 text-sm text-slate-600","Domínios no plano: {entries.len()} de {limit}"}
+       Some(Ok((entries,limit,target,ipv4,ready)))=>rsx!{
+        div{class:"mt-3",span{class:"badge",if *ready{"HTTPS automático pronto"}else{"HTTPS em preparação"}}}
+     if !*ready{p{class:"mt-3 text-sm text-slate-600","Você pode configurar o DNS. A abertura segura do domínio ficará disponível quando a preparação terminar."}}
+     p{class:"mt-2 text-sm text-slate-600","Domínios no plano: {entries.len()} de {limit}"}
         if *limit==0{p{class:"mt-3 text-sm text-slate-600","Escolha um plano com domínio próprio para conectar seu endereço."}}
         form{class:"mt-5 flex flex-col gap-3 sm:flex-row sm:items-end",onsubmit:move|e|{
          e.prevent_default();async move{busy.set(true);success.set(false);let result=async{let csrf=crate::identity::api::csrf().await?;add(host(),csrf).await}.await;match result{Ok(_)=>{host.set(String::new());success.set(true);message.set("Domínio cadastrado. Configure os registros DNS abaixo.".into());data.restart();},Err(e)=>message.set(e.to_string())}busy.set(false);}
@@ -324,7 +336,7 @@ pub fn DomainManager() -> Element {
           }
           div{class:"mt-5 flex flex-wrap gap-3",
            button{class:"button secondary",disabled:busy(),onclick:{let name=entry.host.clone();move|_|{let name=name.clone();async move{busy.set(true);success.set(false);let result=async{let csrf=crate::identity::api::csrf().await?;verify(name,csrf).await}.await;match result{Ok(_)=>{success.set(true);message.set("Domínio verificado. O HTTPS será preparado no primeiro acesso.".into());},Err(e)=>message.set(e.to_string())}data.restart();busy.set(false);}}},"Verificar conexão"}
-           if entry.verified_at>0{a{class:"button secondary",href:format!("https://{}",entry.host),target:"_blank",rel:"noopener noreferrer","Abrir site"}}
+           if entry.verified_at>0&&*ready{a{class:"button secondary",href:format!("https://{}",entry.host),target:"_blank",rel:"noopener noreferrer","Abrir site"}}
            button{class:"button danger",disabled:busy(),onclick:{let name=entry.host.clone();move|_|{let name=name.clone();async move{busy.set(true);success.set(false);let result=async{let csrf=crate::identity::api::csrf().await?;remove(name,csrf).await}.await;match result{Ok(_)=>{success.set(true);message.set("Domínio removido.".into());data.restart();},Err(e)=>message.set(e.to_string())}busy.set(false);}}},"Remover domínio"}
           }
          }

@@ -16,9 +16,15 @@ O Caddy solicita autorização em `http://127.0.0.1:8080/api/v1/domains/allow-tl
 
 O destino DNS padrão é `numamatsu.site`, que já aponta para a plataforma. `NUMAMATSU_DOMAIN_TARGET` pode definir outro hostname público da mesma instalação. `NUMAMATSU_DOMAIN_IPV4` pode fixar o IPv4 exibido para registros A; sem ele, a tela consulta o A do destino. Não configure um CDN compartilhado como destino.
 
-A ativação automática do proxy é opt-in: configure `NUMAMATSU_CUSTOM_DOMAIN_TLS=1` em `app.env` depois de validar o proxy do servidor. Enquanto essa opção estiver desligada, o deploy restaura o backup anterior à inclusão dos domínios próprios, se existir um vínculo gerenciado no Caddy. A recuperação preserva os demais hosts. Uma falha na configuração opcional do proxy nunca provoca downgrade da aplicação; o rollback de imagem também verifica a compatibilidade do esquema antes de iniciar uma versão anterior.
+O HTTPS automático é ativado pelo deploy, sem editar variáveis no servidor. A opção temporária `NUMAMATSU_CUSTOM_DOMAIN_TLS` não é mais utilizada. O workflow **Activate portfolio domain HTTPS** permite ativar e conferir o proxy sem reconstruir a aplicação; ele também é executado ao publicar alterações nos scripts de ativação.
 
-Com a opção habilitada, o deploy aciona `configure-custom-domains.sh`. Em instalações diretas antigas, execute o mesmo script no servidor, ao lado de `numamatsu-domains.caddy`, após atualizar a aplicação. Nginx sem Caddy não obtém certificados por este mecanismo.
+Antes de alterar qualquer arquivo ativo, o instalador adapta e valida a configuração candidata com o Caddy, compara as rotas de `numamatsu.site` e seus subdomínios e testa os sites existentes por HTTPS com verificação de certificado. O endpoint de autorização precisa recusar um nome não cadastrado com HTTP 403. Depois da recarga, as respostas HTTPS dos hosts protegidos são conferidas novamente. Falha na validação, recarga ou nas respostas restaura o Caddyfile e o fragmento anteriores. A aplicação não sofre downgrade por falha nessa etapa.
+
+O instalador registra o resultado em `data/core/custom-domain-tls.json` no volume persistente, com permissão restrita ao usuário da aplicação. O painel do cliente mostra **HTTPS automático pronto** somente após a ativação validada. Enquanto isso, mostra **HTTPS em preparação** e permite preparar os registros DNS. O botão de abrir o domínio fica disponível após a validação DNS e a ativação HTTPS.
+
+Em instalações diretas antigas, execute `activate-custom-domains.sh` no servidor, ao lado dos demais scripts Python, `configure-custom-domains.sh` e `numamatsu-domains.caddy`, depois de atualizar a aplicação. Nginx sem Caddy não obtém certificados por este mecanismo.
+
+A verificação do CI inclui emissão TLS real com a autoridade interna do Caddy, bloqueio de nomes não autorizados e preservação dos certificados do site principal e do n8n. Não há DNS público nem emissão de certificados de produção nesses testes. Casos de falha na recarga e nas respostas de ambos os sites comprovam a restauração dos arquivos anteriores.
 
 ## Segurança e operação
 

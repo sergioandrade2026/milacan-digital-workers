@@ -56,13 +56,9 @@ test "$ready" = 1
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/ >/dev/null
 # Optional proxy setup must never trigger an application/schema downgrade.
 trap - ERR
-if grep -q '^NUMAMATSU_CUSTOM_DOMAIN_TLS=1$' "$root/app.env"; then
-    if ! bash "$(dirname "$0")/configure-custom-domains.sh"; then
-        echo 'Custom-domain TLS setup failed; application kept on the current schema-compatible image.' >&2
-        bash "$(dirname "$0")/recover-custom-domains.sh"
-    fi
-else
-    bash "$(dirname "$0")/recover-custom-domains.sh"
+if ! NUMAMATSU_DEPLOY_LOCK_HELD=1 bash "$(dirname "$0")/activate-custom-domains.sh"; then
+    echo 'Custom-domain activation failed its checks; primary site preserved. Inspect the activation step.' >&2
+    exit 1
 fi
 printf '%s\n' "$revision" > deployed-revision
 rm -f -- "$package"
