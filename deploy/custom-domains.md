@@ -16,7 +16,9 @@ O Caddy solicita autorização em `http://127.0.0.1:8080/api/v1/domains/allow-tl
 
 O destino DNS padrão é `numamatsu.site`, que já aponta para a plataforma. `NUMAMATSU_DOMAIN_TARGET` pode definir outro hostname público da mesma instalação. `NUMAMATSU_DOMAIN_IPV4` pode fixar o IPv4 exibido para registros A; sem ele, a tela consulta o A do destino. Não configure um CDN compartilhado como destino.
 
-O deploy já aciona `configure-custom-domains.sh`. Em instalações diretas antigas, execute o mesmo script no servidor, ao lado de `numamatsu-domains.caddy`, após atualizar a aplicação. Nginx sem Caddy não obtém certificados por este mecanismo.
+A ativação automática do proxy é opt-in: configure `NUMAMATSU_CUSTOM_DOMAIN_TLS=1` em `app.env` depois de validar o proxy do servidor. Enquanto essa opção estiver desligada, o deploy restaura o backup anterior à inclusão dos domínios próprios, se existir um vínculo gerenciado no Caddy. A recuperação preserva os demais hosts. Uma falha na configuração opcional do proxy nunca provoca downgrade da aplicação; o rollback de imagem também verifica a compatibilidade do esquema antes de iniciar uma versão anterior.
+
+Com a opção habilitada, o deploy aciona `configure-custom-domains.sh`. Em instalações diretas antigas, execute o mesmo script no servidor, ao lado de `numamatsu-domains.caddy`, após atualizar a aplicação. Nginx sem Caddy não obtém certificados por este mecanismo.
 
 ## Segurança e operação
 

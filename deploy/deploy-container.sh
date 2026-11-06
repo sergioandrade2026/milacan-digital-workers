@@ -25,12 +25,19 @@ printf 'NUMAMATSU_IMAGE=numamatsu-platform:%s\n' "$revision" > .env.next
 mv .env.next .env
 rollback() {
     if [ -n "$previous" ]; then
-        printf '%s\n' "$previous" > .env
-        docker compose up -d --pull never
-        echo 'Deployment failed; previous image restored.'
+        failed=$(cat "$root/.env")
+        printf '%s\n' "$previous" > "$root/.env"
+        # A newer migration may make the previous binary unsafe to restart.
+        if docker compose run --rm --no-deps app /app/server migrate; then
+            docker compose up -d --pull never
+            echo 'Deployment failed; compatible previous image restored.'
+        else
+            printf '%s\n' "$failed" > "$root/.env"
+            docker compose up -d --pull never || true
+            echo 'Previous image is incompatible with the current schema; downgrade blocked.' >&2
+        fi
     else
-        docker compose stop app || true
-        echo 'First deployment failed; inspect docker compose logs app.'
+        echo 'First deployment failed; inspect docker compose logs app.' >&2
     fi
 }
 trap rollback ERR
@@ -47,8 +54,16 @@ for attempt in $(seq 1 60); do
 done
 test "$ready" = 1
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/ >/dev/null
-bash "$(dirname "$0")/configure-custom-domains.sh"
+# Optional proxy setup must never trigger an application/schema downgrade.
 trap - ERR
+if grep -q '^NUMAMATSU_CUSTOM_DOMAIN_TLS=1$' "$root/app.env"; then
+    if ! bash "$(dirname "$0")/configure-custom-domains.sh"; then
+        echo 'Custom-domain TLS setup failed; application kept on the current schema-compatible image.' >&2
+        bash "$(dirname "$0")/recover-custom-domains.sh"
+    fi
+else
+    bash "$(dirname "$0")/recover-custom-domains.sh"
+fi
 printf '%s\n' "$revision" > deployed-revision
 rm -f -- "$package"
 echo "Deployment healthy: $revision"

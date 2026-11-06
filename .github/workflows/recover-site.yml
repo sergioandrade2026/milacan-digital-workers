@@ -1,0 +1,40 @@
+name: Recover primary site
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/recover-site.yml
+      - deploy/recover-site.sh
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: numamatsu-emergency-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore compatible cached app and previous proxy
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$EC2_HOST" && test -n "$EC2_USER" && test -n "$EC2_SSH_KEY" && test -n "$EC2_KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          destination="$EC2_USER@$EC2_HOST"
+          staging="/home/$EC2_USER/recover-$GITHUB_SHA"
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mkdir -p '$staging' && chmod 700 '$staging'"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes deploy/recover-site.sh deploy/recover-custom-domains.sh "$destination:$staging/"
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "bash '$staging/recover-site.sh' 'ca8bf3fa41131c8d07516698b217aaac29ef2fec' '$GITHUB_SHA'"
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 https://numamatsu.site/ >/dev/null

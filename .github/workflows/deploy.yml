@@ -98,6 +98,7 @@ jobs:
             if curl --fail --silent http://127.0.0.1:18080/ >/dev/null; then break; fi
             sleep 2
           done
+          curl --fail --silent --show-error -H 'Host: numamatsu.site' 'http://127.0.0.1:18080/' >/dev/null || { docker logs numamatsu-smoke-app; exit 1; }
           for page in / /entrar /cadastro; do
             curl --fail --silent --show-error "http://127.0.0.1:18080$page" >/dev/null || { docker logs numamatsu-smoke-app; exit 1; }
           done
@@ -118,6 +119,6 @@ jobs:
           destination="$EC2_USER@$EC2_HOST"
           staging="/home/$EC2_USER/deploy-$GITHUB_SHA"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mkdir -p '$staging' && chmod 700 '$staging'"
-          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/numamatsu-image.tar.gz" deploy/compose.yaml deploy/deploy-container.sh deploy/configure-custom-domains.sh deploy/numamatsu-domains.caddy "$destination:$staging/"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/numamatsu-image.tar.gz" deploy/compose.yaml deploy/deploy-container.sh deploy/configure-custom-domains.sh deploy/recover-custom-domains.sh deploy/numamatsu-domains.caddy "$destination:$staging/"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "bash '$staging/deploy-container.sh' '$GITHUB_SHA' '$staging/numamatsu-image.tar.gz'"
           curl --fail --silent --show-error --retry 5 --retry-delay 3 https://numamatsu.site/ >/dev/null

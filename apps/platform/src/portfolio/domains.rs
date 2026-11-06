@@ -46,7 +46,8 @@ pub fn request_host() -> Result<Option<String>, ServerFnError> {
     let host = authority.host().trim_end_matches('.').to_ascii_lowercase();
     let origin =
         reqwest::Url::parse(&crate::transport::security::origin()).map_err(ServerFnError::new)?;
-    if Some(host.as_str()) == origin.host_str()
+    if matches!(host.as_str(), "numamatsu.site" | "www.numamatsu.site")
+        || Some(host.as_str()) == origin.host_str()
         || matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]")
     {
         return Ok(None);
@@ -350,6 +351,23 @@ mod tests {
             "",
         ] {
             assert!(!proof(&[v.into()], "numamatsu-secret"));
+        }
+    }
+    #[test]
+    fn platform_hosts_do_not_depend_on_the_configured_origin() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        for host in ["numamatsu.site", "www.numamatsu.site"] {
+            let request = http::Request::builder()
+                .uri("/")
+                .header("host", host)
+                .body(())
+                .unwrap();
+            let ctx = dioxus::fullstack::FullstackContext::new(request.into_parts().0);
+            runtime.block_on(ctx.scope(async {
+                assert_eq!(request_host().unwrap(), None);
+            }));
         }
     }
     #[test]
