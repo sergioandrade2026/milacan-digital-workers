@@ -37,7 +37,11 @@ pub async fn save(mut settings: Settings, csrf: String) -> Result<(), ServerFnEr
     let (a, mut r) = management(Some(&csrf), true)?;
     let p = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
-    settings.whatsapp = p.settings(&a).map_err(ServerFnError::new)?.whatsapp;
+    settings.whatsapp = business_phone(
+        &r,
+        &a,
+        &p.settings(&a).map_err(ServerFnError::new)?.whatsapp,
+    )?;
     let categories = p.categories(&a).map_err(ServerFnError::new)?;
     if settings.categories.iter().any(|id| {
         !categories
@@ -128,7 +132,7 @@ pub(super) fn integration_for(
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let mut portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
-    settings.whatsapp = portfolio.whatsapp.clone();
+    settings.whatsapp = business_phone(&repo, &account, &portfolio.whatsapp)?;
     let mut items = catalog.items(&account).map_err(ServerFnError::new)?;
     crate::wms::publication::apply_for(&account, &mut portfolio, &mut items, true);
     crate::finance::publication::apply_for(&account, &mut portfolio, &mut items, true);
@@ -264,17 +268,7 @@ fn context_data(integration: Integration) -> Result<(Vec<u8>, bool), ServerFnErr
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_owned();
-    let categories = integration
-        .catalog
-        .categories(&integration.account)
-        .map_err(ServerFnError::new)?;
-    let mut context = numamatsu_commercial_attendant::domain::build_context(
-        &integration.settings,
-        &integration.portfolio,
-        &integration.items,
-        &categories,
-    );
-    context.company_id = integration.account.clone();
+    let context = projected_context(&integration)?;
     let gzip = numamatsu_commercial_attendant::infrastructure::context::accepts_gzip(&accept);
     let bytes = numamatsu_commercial_attendant::infrastructure::context::encode(&context, gzip)
         .map_err(ServerFnError::new)?;
@@ -522,4 +516,50 @@ pub async fn solicitar_contexto_service(
         context_data(integration_for("context", repo, account)?)
     })();
     context_response(result)
+}
+
+#[cfg(feature = "server")]
+fn projected_context(integration: &Integration) -> Result<Context, ServerFnError> {
+    let categories = integration
+        .catalog
+        .categories(&integration.account)
+        .map_err(ServerFnError::new)?;
+    let mut context = numamatsu_commercial_attendant::domain::build_context(
+        &integration.settings,
+        &integration.portfolio,
+        &integration.items,
+        &categories,
+    );
+    context.company_id = integration.account.clone();
+    context.revision = numamatsu_commercial_attendant::infrastructure::context::revision(&context)
+        .map_err(ServerFnError::new)?;
+    Ok(context)
+}
+
+#[cfg(feature = "server")]
+pub(crate) fn current_revision(account: &str) -> Result<String, ServerFnError> {
+    let repo = Repository::configured().map_err(ServerFnError::new)?;
+    projected_context(&integration_for("reply", repo, account.into())?).map(|c| c.revision)
+}
+
+#[cfg(feature = "server")]
+fn business_phone(
+    repo: &Repository,
+    account: &str,
+    fallback: &str,
+) -> Result<String, ServerFnError> {
+    Ok(repo
+        .meta_connection(account)
+        .map_err(ServerFnError::new)?
+        .filter(|c| {
+            c.expires == 0 || c.expires > numamatsu_commercial_attendant::infrastructure::now()
+        })
+        .map(|c| {
+            c.display_phone
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect()
+        })
+        .filter(|p: &String| !p.is_empty())
+        .unwrap_or_else(|| fallback.into()))
 }

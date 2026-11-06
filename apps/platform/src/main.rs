@@ -136,5 +136,10 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1)
     });
+    #[cfg(feature = "server")]
+    attendant::delivery::start().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     dioxus::launch(application::App);
 }

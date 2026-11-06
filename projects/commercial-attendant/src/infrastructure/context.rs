@@ -31,6 +31,35 @@ pub fn encode(context: &Context, gzip: bool) -> Result<Vec<u8>, String> {
         serde_json::to_vec(context).map_err(|_| "Falha ao preparar catálogo.".into())
     }
 }
+/// Hash the authorized projection without duplicating its JSON in memory.
+pub fn revision(context: &Context) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    struct Writer(Sha256);
+    impl std::io::Write for Writer {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.update(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut writer = Writer(Sha256::new());
+    serde_json::to_writer(
+        &mut writer,
+        &(
+            &context.company_id,
+            context.version,
+            &context.business,
+            &context.instructions,
+            &context.categories,
+            &context.items,
+        ),
+    )
+    .map_err(|_| "Falha ao preparar catálogo.".to_owned())?;
+    Ok(format!("{:x}", writer.0.finalize()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

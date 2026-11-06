@@ -167,6 +167,7 @@ impl Repository {
         Ok(())
     }
     pub fn disconnect_meta(&mut self, account: &str) -> Result<(), String> {
+        self.cancel_meta_jobs(account)?;
         self.connection
             .execute(
                 "DELETE FROM attendant_meta_connections WHERE account=$1",

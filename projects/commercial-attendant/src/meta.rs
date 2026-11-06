@@ -41,7 +41,7 @@ impl Default for IntegrationInput {
             app_id: String::new(),
             config_id: String::new(),
             version: "v23.0".into(),
-            n8n_url: String::new(),
+            n8n_url: "https://n8n.numamatsu.site/webhook/numamatsu-whatsapp".into(),
             app_secret: String::new(),
             verify_token: String::new(),
             n8n_key: String::new(),

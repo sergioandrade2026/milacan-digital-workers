@@ -517,3 +517,12 @@ Com Financeiro desativado, o botão volta a **Entrar em contato** pelo WhatsApp 
 ## Exibir e compartilhar estoque
 
 Em **Gestão de estoques**, abra **Configurar estoque** no produto. Use **Mostrar estoque no portfólio** para exibir a quantidade e **Compartilhar estoque com o Atendente Comercial** para autorizar o atendente. O módulo precisa estar ativo. Serviços não possuem estoque.
+
+
+## Conectar o WhatsApp da sua empresa
+
+Em **Atendente Comercial**, clique em **Conectar WhatsApp**. Na janela da Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.
+
+Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Numamatsu. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
+
+A conexão fica disponível quando a configuração oficial da Numamatsu está liberada. Essa configuração é única para a plataforma e é feita pelo administrador. Em **Administração → Módulos → Atendente Comercial**, o administrador encontra o botão **Baixar fluxo único** e os dados necessários para configurar a Meta e o n8n uma vez para todos os clientes.

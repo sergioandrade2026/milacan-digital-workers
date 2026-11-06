@@ -1,4 +1,5 @@
 pub mod context;
+pub mod delivery;
 pub mod integration;
 pub mod meta;
 use crate::domain::{Event, Overview, Settings};
@@ -23,7 +24,21 @@ fn digest(token: &str) -> String {
 }
 impl Repository {
     pub fn configured() -> Result<Self, String> {
-        Self::open(Connection::configured_for("commercial-attendant").map_err(error)?)
+        let connection = Connection::configured_for("commercial-attendant").map_err(error)?;
+        static MIGRATED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+            std::sync::OnceLock::new();
+        let schema =
+            std::env::var("NUMAMATSU_DATABASE_SCHEMA").unwrap_or_else(|_| "numamatsu".into());
+        let mut migrated = MIGRATED
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| "Falha no controle de migrações.")?;
+        if migrated.contains(&schema) {
+            return Ok(Self { connection });
+        }
+        let repo = Self::open(connection)?;
+        migrated.insert(schema);
+        Ok(repo)
     }
     fn open(mut connection: Connection) -> Result<Self, String> {
         let tx = connection.transaction().map_err(error)?;
@@ -37,6 +52,8 @@ impl Repository {
             (2_i64, include_str!("002.sql")),
             (3_i64, include_str!("003.sql")),
             (4_i64, include_str!("004.sql")),
+            (5_i64, include_str!("005.sql")),
+            (6_i64, include_str!("006.sql")),
         ] {
             let checksum = numamatsu_storage::checksum(sql);
             let stored: Option<String> = tx

@@ -326,7 +326,6 @@ pub(crate) mod server {
             return Err(ServerFnError::new("Evento inválido."));
         }
         let mut repo = Repository::configured().map_err(ServerFnError::new)?;
-        let client = client()?;
         let Some(entries) = data["entry"].as_array() else {
             return Ok(());
         };
@@ -352,13 +351,27 @@ pub(crate) mod server {
                 if entry["id"].as_str() != Some(connection.waba_id.as_str()) {
                     continue;
                 }
-                let Some(messages) = value["messages"]
-                    .as_array()
-                    .filter(|messages| !messages.is_empty())
-                else {
+                if let Some(statuses) = value["statuses"].as_array() {
+                    for status in statuses {
+                        if matches!(
+                            status["status"].as_str(),
+                            Some("sent" | "delivered" | "read")
+                        ) {
+                            if let (Some(opaque), Some(provider)) = (
+                                status["biz_opaque_callback_data"].as_str(),
+                                status["id"].as_str(),
+                            ) {
+                                if opaque.len() == 32 && provider.len() <= 256 {
+                                    repo.confirm_meta_status(&account, phone, opaque, provider)
+                                        .map_err(ServerFnError::new)?;
+                                }
+                            }
+                        }
+                    }
+                }
+                let Some(messages) = value["messages"].as_array() else {
                     continue;
                 };
-                // Authorize before forwarding; do not load the entire catalog until n8n asks for context.
                 if let Err(error) = super::super::api::ensure_access(&repo, &account, "whatsapp") {
                     if matches!(error, ServerFnError::ServerError { code: 403, .. }) {
                         continue;
@@ -366,16 +379,19 @@ pub(crate) mod server {
                     return Err(error);
                 }
                 for message in messages {
-                    let (Some(id), Some(from)) = (message["id"].as_str(), message["from"].as_str())
-                    else {
+                    let (Some(id), Some(from), Some(text)) = (
+                        message["id"].as_str(),
+                        message["from"].as_str(),
+                        message["text"]["body"].as_str(),
+                    ) else {
                         continue;
                     };
-                    if id.len() > 256 || !numeric_id(from) {
-                        continue;
-                    }
-                    if !repo
-                        .claim_meta_message(&account, id)
-                        .map_err(ServerFnError::new)?
+                    if id.is_empty()
+                        || id.len() > 256
+                        || !numeric_id(from)
+                        || text.is_empty()
+                        || text.chars().count() > 4096
+                        || message["type"] != "text"
                     {
                         continue;
                     }
@@ -387,20 +403,12 @@ pub(crate) mod server {
                         recipient: from.into(),
                         expires: now() + 300,
                     };
-                    let token = issue(&config.secret, &grant).map_err(ServerFnError::new)?;
-                    let event = json!({"version":1,"event_id":id,"company_id":account,"phone_number_id":phone,"from":from,"message":message,"context_token":token});
-                    let result = client
-                        .post(&config.n8n_url)
-                        .header("x-numamatsu-webhook-key", &config.n8n_key)
-                        .json(&event)
-                        .send()
-                        .await;
-                    let delivered = result.as_ref().is_ok_and(|r| r.status().is_success());
-                    repo.finish_meta_message(&account, id, delivered)
+                    let normalized =
+                        json!({"id":id,"from":from,"type":"text","text":{"body":text}}).to_string();
+                    let encrypted = seal(&config.encryption_key, &account, &normalized)
                         .map_err(ServerFnError::new)?;
-                    if !delivered {
-                        return Err(ServerFnError::new("Entrega temporariamente indisponível."));
-                    }
+                    repo.enqueue_meta(&grant, &encrypted)
+                        .map_err(ServerFnError::new)?;
                 }
             }
         }

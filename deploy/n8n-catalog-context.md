@@ -1,6 +1,8 @@
+> Para atender várias empresas no mesmo fluxo, use agora [o fluxo único de WhatsApp](n8n-shared-whatsapp.md). O subfluxo abaixo permanece apenas para compatibilidade com integrações anteriores.
+
 # Catálogo da Numamatsu no n8n
 
-1. Na Numamatsu, abra **Administração → Módulos → Atendente Comercial → Configurar**. Em **Acesso do n8n ao catálogo**, gere a chave. Ela é exibida somente ao gerar; guarde no gerenciador de credenciais do n8n.
+1. Na Numamatsu, abra **Administração → Módulos → Atendente Comercial → Configurar**. Abra **Acesso alternativo à API** e, em **Acesso do n8n ao catálogo**, gere a chave. Ela é exibida somente ao gerar; guarde no gerenciador de credenciais do n8n.
 2. Importe `n8n-catalog-context.json` no n8n. No nó **Buscar catálogo autorizado**, escolha uma credencial **Header Auth**: nome `Authorization`, valor `Bearer SUA_CHAVE`. Não cole a chave no código do fluxo.
 3. No fluxo atual, coloque **Execute Sub-workflow** depois do **WhatsApp Trigger**, selecione este subfluxo e envie todos os dados do evento. Aguarde sua conclusão.
 4. No Gemini, use `system_context` como instrução de sistema e `question` como mensagem do usuário. Não anexe memória antiga do catálogo. Use `reply_to` para responder ao remetente. Não compartilhe memória entre empresas.

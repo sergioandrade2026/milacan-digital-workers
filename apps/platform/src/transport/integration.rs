@@ -1848,6 +1848,18 @@ async fn verify_finance(
     }
     let _key = RestoreKey(std::env::var_os("META_TOKEN_ENCRYPTION_KEY"));
     std::env::set_var("META_TOKEN_ENCRYPTION_KEY", "ab".repeat(32));
+    verify_shared_whatsapp(a, b).await;
+    assistant
+        .save_meta_connection(&VerifiedConnection {
+            account: a.into(),
+            phone_id: "700001".into(),
+            waba_id: "900001".into(),
+            display_phone: String::new(),
+            token: String::new(),
+            expires: 0,
+            generation: "test".into(),
+        })
+        .unwrap();
     let service = assistant.rotate_service().unwrap();
     for (phone, expected, contains) in [
         ("700001", http::StatusCode::OK, true),
@@ -1903,4 +1915,212 @@ async fn verify_finance(
         .scope(api::confirm(slug, product, pay.token, csrf.clone()))
         .await
         .is_err());
+}
+
+async fn verify_shared_whatsapp(a: &str, b: &str) {
+    use crate::attendant::{
+        api,
+        meta::server::Config,
+        relay::{self, ReplyInput},
+    };
+    use numamatsu_commercial_attendant::infrastructure::{meta::*, now, Repository};
+    use serde_json::json;
+    use std::io::{Read, Write};
+    let config = Config::load().unwrap();
+    let mut repo = Repository::configured().unwrap();
+    for (account, phone, token) in [
+        (a, "700001", "tenant-a-oauth-fixture"),
+        (b, "700002", "tenant-b-oauth-fixture"),
+    ] {
+        repo.save_meta_connection(&VerifiedConnection {
+            account: account.into(),
+            phone_id: phone.into(),
+            waba_id: format!("{phone}0"),
+            display_phone: "+5511999999999".into(),
+            token: seal(
+                &config.encryption_key,
+                account,
+                &json!({"access_token":token}).to_string(),
+            )
+            .unwrap(),
+            expires: 0,
+            generation: format!("{phone}-generation"),
+        })
+        .unwrap();
+    }
+    // Connecting the business WhatsApp must not require a public contact number.
+    let mut portfolio =
+        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+    let original = portfolio.settings(a).unwrap();
+    let mut no_public_contact = original.clone();
+    no_public_contact.whatsapp.clear();
+    portfolio.save_settings(a, no_public_contact).unwrap();
+    let mut db = Database::configured().unwrap();
+    let login = identity::login(&mut db, "alice@example.com", "NewSecure123!").unwrap();
+    let csrf = "f".repeat(64);
+    context(&login, &csrf)
+        .scope(api::save(repo.settings(a).unwrap(), csrf.clone()))
+        .await
+        .unwrap();
+    assert_eq!(repo.settings(a).unwrap().whatsapp, "5511999999999");
+    assert!(portfolio.settings(a).unwrap().whatsapp.is_empty());
+    portfolio.save_settings(a, original).unwrap();
+    let body=json!({"object":"whatsapp_business_account","entry":[
+        {"id":"7000010","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"700001"},"messages":[{"id":"shared-source-a","from":"5511888888888","type":"text","text":{"body":"Olá A"}}]}}]},
+        {"id":"7000020","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"700002"},"messages":[{"id":"shared-source-b","from":"5521777777777","type":"text","text":{"body":"Olá B"}}]}}]},
+        {"id":"wrong-waba","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"700001"},"messages":[{"id":"must-not-be-queued","from":"5511888888888","type":"text","text":{"body":"forged business"}}]}}]}
+    ]}).to_string();
+    crate::attendant::meta::server::process_webhook(&config, body.as_bytes())
+        .await
+        .unwrap();
+    crate::attendant::meta::server::process_webhook(&config, body.as_bytes())
+        .await
+        .unwrap();
+    let first = repo.next_meta_job().unwrap().unwrap();
+    let second = repo.next_meta_job().unwrap().unwrap();
+    assert!(repo.next_meta_job().unwrap().is_none());
+    assert_ne!(first.account, second.account);
+    assert!(!first.payload.contains("Olá"));
+    assert!(open(&config.encryption_key, &second.account, &first.payload).is_err());
+    let grant = |job: &numamatsu_commercial_attendant::infrastructure::delivery::Job| Grant {
+        account: job.account.clone(),
+        phone_id: job.phone_id.clone(),
+        generation: job.generation.clone(),
+        message_id: job.message_id.clone(),
+        recipient: job.recipient.clone(),
+        expires: now() + 300,
+    };
+    let ga = grant(&first);
+    let gb = grant(&second);
+    let rev = api::current_revision(&ga.account).unwrap();
+    let old = repo.settings(&ga.account).unwrap();
+    let mut changed = old.clone();
+    changed.description = !changed.description;
+    repo.save(&ga.account, changed).unwrap();
+    assert!(relay::send(
+        &config,
+        ga.clone(),
+        ReplyInput {
+            text: "Resposta obsoleta".into(),
+            context_revision: rev
+        },
+        "http://127.0.0.1:1"
+    )
+    .await
+    .is_err());
+    repo.save(&ga.account, old).unwrap();
+    assert!(serde_json::from_value::<ReplyInput>(
+        json!({"text":"hello","context_revision":"a".repeat(64),"to":"another number"})
+    )
+    .is_err());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let provider = std::thread::spawn(move || {
+        let mut requests = Vec::new();
+        for index in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut bytes = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let split = loop {
+                let n = stream.read(&mut chunk).unwrap();
+                assert!(n > 0);
+                bytes.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+            };
+            let headers = String::from_utf8(bytes[..split].to_vec()).unwrap();
+            let len = headers
+                .lines()
+                .find_map(|l| {
+                    l.to_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap())
+                })
+                .unwrap();
+            while bytes.len() < split + len {
+                let n = stream.read(&mut chunk).unwrap();
+                assert!(n > 0);
+                bytes.extend_from_slice(&chunk[..n]);
+            }
+            requests.push((
+                headers,
+                serde_json::from_slice::<serde_json::Value>(&bytes[split..split + len]).unwrap(),
+            ));
+            let body = format!("{{\"messages\":[{{\"id\":\"provider-{index}\"}}]}}");
+            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+        }
+        requests
+    });
+    for g in [&ga, &gb] {
+        let rev = api::current_revision(&g.account).unwrap();
+        let result = relay::send(
+            &config,
+            g.clone(),
+            ReplyInput {
+                text: "Resposta autorizada".into(),
+                context_revision: rev.clone(),
+            },
+            &base,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.status, "sent");
+        let repeated = relay::send(
+            &config,
+            g.clone(),
+            ReplyInput {
+                text: "Outra tentativa do Gemini".into(),
+                context_revision: rev,
+            },
+            &base,
+        )
+        .await
+        .unwrap();
+        assert_eq!(repeated.status, "already_sent");
+    }
+    let requests = provider.join().unwrap();
+    for ((headers, payload), g) in requests.iter().zip([&ga, &gb]) {
+        assert!(headers.contains(&format!("/{}/{}/messages", config.version, g.phone_id)));
+        assert!(headers.to_lowercase().contains(if g.account == a {
+            "bearer tenant-a-oauth-fixture"
+        } else {
+            "bearer tenant-b-oauth-fixture"
+        }));
+        assert_eq!(payload["to"], g.recipient);
+        assert_eq!(payload["context"]["message_id"], g.message_id);
+    }
+    let ticket = issue(&config.secret, &ga).unwrap();
+    let rev = api::current_revision(&ga.account).unwrap();
+    let request = dioxus::server::axum::http::Request::builder()
+        .body(dioxus::server::axum::body::Body::from(
+            json!({"text":"Resposta repetida","context_revision":rev}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        integration_context(&ticket)
+            .scope(relay::responder_service(request))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::OK
+    );
+    let bad = dioxus::server::axum::http::Request::builder()
+        .body(dioxus::server::axum::body::Body::from("{}"))
+        .unwrap();
+    assert_eq!(
+        integration_context("invalid")
+            .scope(relay::responder_service(bad))
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
+    repo.finish_meta_job(&first, "delivered").unwrap();
+    repo.finish_meta_job(&second, "delivered").unwrap();
+    repo.disconnect_meta(&ga.account).unwrap();
+    assert!(repo.validate_meta_grant(&ga).is_err());
 }

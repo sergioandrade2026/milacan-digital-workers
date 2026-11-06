@@ -18,9 +18,9 @@ pub fn WhatsAppConnection() -> Element {
             div { class: "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
                 div {
                     p { class: "eyebrow", "WHATSAPP OFICIAL" }
-                    h2 { "Conexão com a Meta" }
+                    h2 { "WhatsApp da empresa" }
                     p { class: "mt-2 text-sm text-slate-500",
-                        "Autorize seu WhatsApp pela Meta para o atendente receber mensagens da sua empresa. Cadastrar um número no Portfólio não ativa esta conexão."
+                        "Conecte o WhatsApp da sua empresa."
                     }
                 }
                 span { class: "badge shrink-0",
@@ -38,7 +38,7 @@ pub fn WhatsAppConnection() -> Element {
             }
             if !status.available {
                 p { class: "mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600",
-                    "A conexão oficial está sendo preparada pela administração. Você já pode escolher os produtos e informações que deseja compartilhar."
+                    "Conexão indisponível no momento."
                 }
             }
             div { class: "actions mt-5",

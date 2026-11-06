@@ -45,8 +45,8 @@ pub fn AdminAttendant() -> Element {
         }
         match loaded() {
             Ok((overview, callback)) => rsx! {
-                ContextAccess { endpoint: callback.replace("/meta/webhook", "/solicitar-contexto-service") }
-                ConfigurationForm { overview, callback, onrefresh: move |_| config.restart() }
+                ConfigurationForm { overview, callback: callback.clone(), onrefresh: move |_| config.restart() }
+                details {class:"card mt-6",summary {class:"cursor-pointer font-semibold","Acesso alternativo à API"}ContextAccess { endpoint: callback.replace("/meta/webhook", "/solicitar-contexto-service") }}
             },
             Err(_) => rsx! {
                 numamatsu_ui::Empty {
@@ -208,10 +208,11 @@ fn ConfigurationForm(
             }
             div { class: "min-w-0 space-y-5",
                 section { class: "card min-w-0",
-                    h2 { "Conexão com o n8n" }
+                    h2 { "Fluxo único do n8n" }
                     p { class: "mt-3 text-sm text-slate-500",
-                        "Importe o fluxo padrão no n8n e informe a URL de produção. O contexto e a identificação da empresa são preparados pelo app."
+                        "Use o mesmo fluxo para todos os clientes. As contas e os números são identificados pela plataforma."
                     }
+                    a {class:"button secondary mt-4",href:"/api/v1/attendant/fluxo-compartilhado",download:"numamatsu-whatsapp.json","Baixar fluxo único"}
                     fieldset { disabled: busy(), class: "mt-5 min-w-0",
                         label {
                             "URL de produção do fluxo n8n"
@@ -357,4 +358,21 @@ fn ContextAccess(endpoint: String) -> Element {
         }
         numamatsu_ui::Notice {message:error()}
     }}
+}
+
+#[cfg(feature = "server")]
+#[get("/api/v1/attendant/fluxo-compartilhado")]
+pub async fn shared_workflow() -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    super::api::service_management(None)?;
+    Ok(dioxus::server::axum::response::Response::builder()
+        .header("content-type", "application/json")
+        .header("cache-control", "no-store")
+        .header(
+            "content-disposition",
+            "attachment; filename=\"numamatsu-whatsapp.json\"",
+        )
+        .body(dioxus::server::axum::body::Body::from(
+            include_bytes!("../../../../deploy/n8n-shared-whatsapp.json").to_vec(),
+        ))
+        .expect("static response headers"))
 }

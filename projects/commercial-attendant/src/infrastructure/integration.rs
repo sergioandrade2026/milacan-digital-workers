@@ -85,7 +85,10 @@ pub fn legacy() -> IntegrationInput {
         app_id: env("META_APP_ID"),
         config_id: env("META_SIGNUP_CONFIG_ID"),
         version: std::env::var("META_GRAPH_VERSION").unwrap_or("v23.0".into()),
-        n8n_url: env("NUMAMATSU_N8N_WEBHOOK_URL"),
+        n8n_url: std::env::var("NUMAMATSU_N8N_WEBHOOK_URL")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| crate::meta::IntegrationInput::default().n8n_url),
         app_secret: env("META_APP_SECRET"),
         verify_token: env("META_VERIFY_TOKEN"),
         n8n_key: env("NUMAMATSU_N8N_WEBHOOK_KEY"),

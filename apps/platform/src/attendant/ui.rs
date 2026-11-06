@@ -94,18 +94,6 @@ fn Configuration(
                         }
                         "Atendimento ativo"
                     }
-                    p { class: "mt-2 text-sm text-slate-500",
-                        "Ao pausar, todas as consultas do n8n ficam bloqueadas. Os dois módulos, Portfólio e Atendente Comercial, precisam estar ativos."
-                    }
-                    p { class: "mt-3 text-sm text-slate-500",
-                        "O número de WhatsApp é o contato cadastrado no Portfólio."
-                    }
-                    Link {
-                        to: crate::application::Route::PortfolioSettings {
-                        },
-                        class: "text-link",
-                        "Configurar contato do Portfólio"
-                    }
                     h3 { class: "mt-5", "Catálogo permitido" }
                     label { class: "checkbox-label",
                         input {
