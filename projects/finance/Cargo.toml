@@ -9,6 +9,15 @@ numamatsu-contracts.workspace = true
 numamatsu-storage = {workspace = true, optional = true}
 rand = {workspace = true, optional = true}
 qrcode = {version = "0.14", default-features = false, features = ["svg"], optional = true}
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+tokio = {workspace = true, features = ["sync", "time"], optional = true}
+aes-gcm = {version = "0.10", optional = true}
+sha2 = {workspace = true, optional = true}
+[dev-dependencies]
+rcgen = "0.13"
+rustls = {version = "0.23", default-features = false, features = ["ring", "std", "tls12"]}
+tokio-rustls = {version = "0.26", default-features = false, features = ["ring", "tls12"]}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util"]}
 [features]
 default = []
-server = ["dep:numamatsu-storage", "dep:rand", "dep:qrcode"]
+server = ["dep:numamatsu-storage", "dep:rand", "dep:qrcode", "dep:reqwest", "dep:tokio", "dep:aes-gcm", "dep:sha2"]

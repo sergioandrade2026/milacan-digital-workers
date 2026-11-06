@@ -1,6 +1,7 @@
 pub mod domain;
 #[cfg(feature = "server")]
 pub mod infrastructure;
+pub mod inter;
 pub mod registration {
     pub fn manifest() -> numamatsu_contracts::modules::ModuleManifest {
         numamatsu_contracts::modules::ModuleManifest {

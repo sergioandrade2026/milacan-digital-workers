@@ -1,4 +1,5 @@
 pub mod api;
+pub mod inter;
 #[cfg(feature = "server")]
 pub mod publication;
 pub mod ui;

@@ -49,6 +49,29 @@ async fn private_api_without_session_or_csrf_is_denied() {
     let c = request(Some(&origin()), "");
     c.scope(async {
         assert!(crate::accounts::api::profile().await.is_err());
+        assert!(crate::finance::inter::inter_status().await.is_err());
+        assert!(crate::finance::inter::inter_refresh_charge("0".repeat(32))
+            .await
+            .is_err());
+        assert!(
+            crate::finance::inter::inter_save_configuration(Default::default(), String::new())
+                .await
+                .is_err()
+        );
+        assert!(crate::finance::inter::inter_check_connection(String::new())
+            .await
+            .is_err());
+        assert!(crate::finance::inter::inter_create_charge(
+            numamatsu_finance::inter::CreateInput {
+                request_id: "0".repeat(32),
+                item_id: "1".repeat(32),
+                payer_name: "Maria Silva".into(),
+                cpf: "52998224725".into()
+            },
+            String::new()
+        )
+        .await
+        .is_err());
         assert!(crate::administration::api::users(String::new(), 0)
             .await
             .is_err());

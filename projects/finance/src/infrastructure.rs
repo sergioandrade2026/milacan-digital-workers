@@ -48,29 +48,34 @@ impl Repository {
                 |r| r.get(0),
             )
             .map_err(error)?;
-        if latest > 1 {
+        if latest > 2 {
             return Err("Banco mais recente que esta aplicação. Atualize o servidor.".into());
         }
-        let checksum = numamatsu_storage::checksum(include_str!("001.sql"));
-        let stored: Option<String> = tx
-            .query_row(
-                "SELECT checksum FROM finance_migrations WHERE version=1",
-                params![],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(error)?;
-        match stored {
-            None => {
-                tx.execute_batch(include_str!("001.sql")).map_err(error)?;
-                tx.execute(
-                    "INSERT INTO finance_migrations VALUES(1,$1)",
-                    params![checksum],
+        for (version, sql) in [
+            (1i64, include_str!("001.sql")),
+            (2, include_str!("002.sql")),
+        ] {
+            let checksum = numamatsu_storage::checksum(sql);
+            let stored: Option<String> = tx
+                .query_row(
+                    "SELECT checksum FROM finance_migrations WHERE version=$1",
+                    params![version],
+                    |r| r.get(0),
                 )
+                .optional()
                 .map_err(error)?;
+            match stored {
+                None => {
+                    tx.execute_batch(sql).map_err(error)?;
+                    tx.execute(
+                        "INSERT INTO finance_migrations VALUES($1,$2)",
+                        params![version, checksum],
+                    )
+                    .map_err(error)?;
+                }
+                Some(v) if v != checksum => return Err("Migração financeira alterada.".into()),
+                _ => {}
             }
-            Some(v) if v != checksum => return Err("Migração financeira alterada.".into()),
-            _ => {}
         }
         tx.commit().map_err(error)
     }
