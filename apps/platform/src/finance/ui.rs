@@ -31,7 +31,7 @@ pub fn Finance() -> Element {
         }
         if let Some(Err(e))=&*data.read(){numamatsu_ui::Notice{message:e.to_string()}}
         if let Some(Err(e))=&*prices.read(){numamatsu_ui::Notice{message:e.to_string()}}
-        nav {class:"dashboard-tabs",aria_label:"Financeiro",for (key,label) in [("insights","Agente financeiro"),("kpis","KPIs e relatórios"),("prices","Preços e descontos"),("sales","Vendas")] {button {r#type:"button",class:if tab()==key{"dashboard-tab dashboard-tab-active"}else{"dashboard-tab"},onclick:move |_|tab.set(key.into()),"{label}"}}}
+        nav {class:"dashboard-tabs",aria_label:"Financeiro",for (key,label) in [("insights","Agente financeiro"),("kpis","KPIs e relatórios"),("prices","Preços e descontos"),("sales","Vendas")] {button {r#type:"button",class:if tab()==key{"dashboard-tab dashboard-tab-active !shadow-none"}else{"dashboard-tab !shadow-none"},onclick:move |_|tab.set(key.into()),"{label}"}}}
         if tab()=="insights" {section {class:"space-y-4",h2 {class:"mb-5 text-xl font-semibold","Insights do período"}for (index,insight) in report.insights.iter().enumerate(){article {class:"card flex items-start gap-4",key:"{index}",span {class:"flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600",numamatsu_ui::Icon{name:"modules",class:"size-5"}}p {class:"!m-0 leading-7","{insight}"}}}}}
         else if tab()=="kpis" {Indicators {report:report.clone()}}
         else if tab()=="prices" {
