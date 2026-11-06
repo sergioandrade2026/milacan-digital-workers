@@ -70,6 +70,7 @@ fn AuthorizedShell(session: Session) -> Element {
             | Route::AdminTypes {}
             | Route::AdminAttendant {}
             | Route::AdminModules {}
+            | Route::AdminFinance {}
             | Route::AdminTemplates {}
     );
     use_effect(move || {
@@ -121,7 +122,10 @@ fn AuthorizedShell(session: Session) -> Element {
                 "modules",
                 matches!(
                     route,
-                    Route::AdminModules {} | Route::AdminAttendant {} | Route::AdminTemplates {}
+                    Route::AdminModules {}
+                        | Route::AdminAttendant {}
+                        | Route::AdminFinance {}
+                        | Route::AdminTemplates {}
                 ),
             ),
         ]
@@ -230,6 +234,7 @@ fn AuthorizedShell(session: Session) -> Element {
         Route::Stock {} => "Gestão de estoques",
         Route::Notifications {} => "Notificações",
         Route::Team {} => "Equipe",
+        Route::AdminFinance {} => "Financeiro · Inter PJ",
         Route::AdminTemplates {} => "Portfólio · Templates",
         Route::AdminAttendant {} => "Atendente Comercial · WhatsApp e n8n",
         Route::Attendant {} => "Atendente Comercial",

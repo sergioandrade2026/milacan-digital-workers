@@ -529,3 +529,14 @@ A conexão fica disponível quando a configuração oficial da Numamatsu está l
 
 
 Cada produto ou serviço pode ter até **12 imagens**. Ao remover uma imagem nova ou fechar o cadastro sem salvar, os novos arquivos não utilizados são descartados. As imagens de itens já salvos são preservadas.
+
+
+### Configurar Pix do Inter (administrador)
+
+1. Abra **Módulos**, encontre **Financeiro** e clique em **Configurar**.
+2. Na aba **Credenciais do Inter**, selecione o cliente.
+3. Escolha **Teste (sandbox)** ou **Produção** e preencha **Client ID**, **Client Secret**, **Chave Pix** e, se necessário, **Conta corrente** com os dados do Inter.
+4. Cole o conteúdo dos arquivos do certificado e da chave privada nos campos correspondentes.
+5. Clique em **Salvar configuração** e depois em **Testar conexão salva**.
+
+Para manter um segredo ou certificado já salvo, deixe seu campo vazio. Cada cliente tem sua própria configuração. Salvar as credenciais não ativa pagamentos reais: as compras continuam em teste.

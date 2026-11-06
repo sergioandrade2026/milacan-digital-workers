@@ -50,6 +50,17 @@ async fn private_api_without_session_or_csrf_is_denied() {
     c.scope(async {
         assert!(crate::accounts::api::profile().await.is_err());
         assert!(crate::finance::inter::inter_status().await.is_err());
+        assert!(crate::finance::admin::configuration("0".repeat(32))
+            .await
+            .is_err());
+        assert!(
+            crate::finance::admin::save("0".repeat(32), Default::default(), String::new())
+                .await
+                .is_err()
+        );
+        assert!(crate::finance::admin::check("0".repeat(32), String::new())
+            .await
+            .is_err());
         assert!(crate::finance::inter::inter_refresh_charge("0".repeat(32))
             .await
             .is_err());

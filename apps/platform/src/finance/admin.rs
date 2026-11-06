@@ -1,0 +1,136 @@
+use dioxus::prelude::*;
+use numamatsu_finance::inter::{Configuration, ConnectionStatus, Environment};
+
+#[cfg(feature = "server")]
+fn access(account: &str, csrf: Option<&str>) -> Result<(), ServerFnError> {
+    let (db, s) = if let Some(csrf) = csrf {
+        crate::transport::security::write(csrf)?
+    } else {
+        crate::transport::security::read()?
+    };
+    numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
+    numamatsu_core::administration::infrastructure::use_cases::client(&db, &s, account)
+        .map_err(ServerFnError::new)?;
+    Ok(())
+}
+#[server]
+pub async fn configuration(
+    account: String,
+) -> Result<(Configuration, ConnectionStatus), ServerFnError> {
+    access(&account, None)?;
+    let mut config = numamatsu_finance::inter::repository::Repository::configured()
+        .and_then(|r| r.configuration(&account))
+        .map_err(ServerFnError::new)?
+        .map(|(c, _)| c)
+        .unwrap_or_default();
+    config.client_secret.clear();
+    config.certificate_pem.clear();
+    config.private_key_pem.clear();
+    let status = numamatsu_finance::inter::service::status(&account).map_err(ServerFnError::new)?;
+    Ok((config, status))
+}
+#[server]
+pub async fn save(
+    account: String,
+    config: Configuration,
+    csrf: String,
+) -> Result<ConnectionStatus, ServerFnError> {
+    access(&account, Some(&csrf))?;
+    numamatsu_finance::inter::repository::Repository::configured()
+        .and_then(|mut r| r.save_configuration(&account, config))
+        .map_err(ServerFnError::new)?;
+    numamatsu_finance::inter::service::status(&account).map_err(ServerFnError::new)
+}
+#[server]
+pub async fn check(account: String, csrf: String) -> Result<bool, ServerFnError> {
+    access(&account, Some(&csrf))?;
+    numamatsu_finance::inter::service::check_connection(&account)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(true)
+}
+#[component]
+pub fn AdminFinance() -> Element {
+    let mut page = use_signal(|| 0u32);
+    let accounts = use_server_future(move || crate::administration::api::accounts(page()))?;
+    let mut selected = use_signal(String::new);
+    rsx! {
+     Link{to:crate::application::Route::AdminModules{},class:"mb-5 inline-flex min-h-11 items-center text-sm font-medium text-indigo-700","← Módulos da plataforma"}
+     div{class:"page-heading",p{class:"eyebrow","CONFIGURAÇÕES · FINANCEIRO"}h1{"Inter PJ · Pix"}}
+     div{class:"dashboard-tabs",role:"tablist",aria_label:"Configurações do Financeiro",button{class:"dashboard-tab dashboard-tab-active !shadow-none",role:"tab",aria_selected:"true","Credenciais do Inter"}}
+     div{class:"card mt-6",
+      label{r#for:"inter-client","Cliente"}
+      select{id:"inter-client",value:selected(),onchange:move|e|selected.set(e.value()),
+       option{value:"",selected:selected().is_empty(),"Selecione um cliente"}
+       if let Some(Ok(items))=&*accounts.read(){for item in items{option{value:item.account.id.clone(),selected:selected()==item.account.id,"{item.account.name} · {item.owner_email}"}}}
+      }
+      div{class:"mt-4 flex flex-wrap items-center gap-3",
+       button{class:"button secondary",disabled:page()==0,onclick:move|_|{selected.set(String::new());page.set(page().saturating_sub(1));},"Anterior"}
+       span{class:"text-sm text-slate-600","Página {page()+1}"}
+       button{class:"button secondary",disabled:!matches!(&*accounts.read(),Some(Ok(items)) if !items.is_empty()),onclick:move|_|{selected.set(String::new());page+=1;},"Próxima"}
+      }
+      if let Some(Err(e))=&*accounts.read(){numamatsu_ui::Notice{message:e.to_string()}}
+     }
+     if !selected().is_empty(){ClientConfiguration{key:"{selected}",account:selected()}}
+    }
+}
+#[component]
+fn ClientConfiguration(account: String) -> Element {
+    let a = account.clone();
+    let mut data = use_server_future(move || configuration(a.clone()))?;
+    let loaded = data.suspend()?;
+    rsx! {match loaded(){
+     Ok((config,status))=>rsx!{CredentialsForm{key:"{account}-{status.updated}",account,initial:config,status,onrefresh:move|_|data.restart()}},
+     Err(e)=>rsx!{numamatsu_ui::Notice{message:e.to_string()}}
+    }}
+}
+#[component]
+fn CredentialsForm(
+    account: String,
+    initial: Configuration,
+    status: ConnectionStatus,
+    onrefresh: EventHandler<()>,
+) -> Element {
+    let mut config = use_signal(|| initial);
+    let mut busy = use_signal(|| false);
+    let mut message = use_signal(String::new);
+    let mut success = use_signal(|| false);
+    let configured = status.configured;
+    rsx! {
+     div{class:"card mt-6",
+      div{class:"mb-6 flex flex-wrap items-center justify-between gap-3",h2{"Credenciais do Inter"}span{class:"badge",if configured{"Configuração salva"}else{"Não configurado"}}}
+      form{onsubmit:{let account=account.clone();move|event|{
+       event.prevent_default();
+       let account=account.clone();async move{
+        busy.set(true);message.set(String::new());success.set(false);
+        let result=async{let csrf=crate::identity::api::csrf().await?;save(account,config(),csrf).await}.await;
+        match result{Ok(_)=>{config.write().client_secret.clear();config.write().certificate_pem.clear();config.write().private_key_pem.clear();success.set(true);message.set("Configuração salva.".into());onrefresh.call(());},Err(e)=>message.set(e.to_string())}
+        busy.set(false);
+       }
+      }},
+      fieldset{disabled:busy(),class:"grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2",
+       label{class:"grid gap-2",span{"Ambiente"}select{value:config().environment.key(),onchange:move|e|config.write().environment=if e.value()=="production"{Environment::Production}else{Environment::Sandbox},option{value:"sandbox",selected:config().environment==Environment::Sandbox,"Teste (sandbox)"}option{value:"production",selected:config().environment==Environment::Production,"Produção"}}}
+       label{class:"grid gap-2",span{"Client ID"}input{r#type:"text",autocomplete:"off",value:config().client_id,placeholder:"",oninput:move|e|config.write().client_id=e.value()}}
+       label{class:"grid gap-2",span{"Client Secret"}input{r#type:"password",autocomplete:"off",value:config().client_secret,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{""},oninput:move|e|config.write().client_secret=e.value()}}
+       label{class:"grid gap-2",span{"Chave Pix"}input{r#type:"text",autocomplete:"off",value:config().pix_key,placeholder:"",oninput:move|e|config.write().pix_key=e.value()}}
+       label{class:"grid gap-2",span{"Conta corrente (opcional)"}input{r#type:"text",autocomplete:"off",value:config().bank_account,placeholder:"",oninput:move|e|config.write().bank_account=e.value()}}
+       label{class:"grid min-w-0 gap-2 sm:col-span-2",span{"Certificado (.crt ou .pem)"}textarea{class:"min-h-32 font-mono text-xs",spellcheck:"false",autocomplete:"off",value:config().certificate_pem,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{"Cole o conteúdo do arquivo PEM"},oninput:move|e|config.write().certificate_pem=e.value()}}
+       label{class:"grid min-w-0 gap-2 sm:col-span-2",span{"Chave privada (.key ou .pem)"}textarea{class:"min-h-32 font-mono text-xs",spellcheck:"false",autocomplete:"off",value:config().private_key_pem,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{"Cole o conteúdo do arquivo PEM"},oninput:move|e|config.write().private_key_pem=e.value()}}
+      }
+      numamatsu_ui::Notice{message:message(),success:success()}
+      div{class:"mt-6 flex flex-col gap-3 sm:flex-row",
+       button{r#type:"submit",class:"button primary",disabled:busy(),if busy(){"Aguarde…"}else{"Salvar configuração"}}
+       button{r#type:"button",class:"button secondary",disabled:busy()||!configured,onclick:move|_|{
+        let account=account.clone();async move{
+         busy.set(true);message.set(String::new());success.set(false);
+         let result=async{let csrf=crate::identity::api::csrf().await?;check(account,csrf).await}.await;
+         match result{Ok(_)=>{success.set(true);message.set("Conexão com o Inter verificada.".into());},Err(e)=>message.set(e.to_string())}
+         busy.set(false);
+        }
+       },"Testar conexão salva"}
+      }
+      }
+     }
+     div{class:"card mt-6",h2{"Checkout"}p{class:"mt-2 text-sm text-slate-600","As compras continuam no modo de teste, sem cobrança real."}}
+    }
+}

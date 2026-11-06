@@ -127,9 +127,9 @@ fn ModuleList(global: bool) -> Element {
                             }
                             if global {
                             div {class:"module-actions",
-                            if m.manifest.key == "portfolio" || m.manifest.key == "commercial-attendant" {
+                            if matches!(m.manifest.key.as_str(), "portfolio" | "commercial-attendant" | "finance") {
                                 Link {
-                                    to: if m.manifest.key == "portfolio" { crate::application::Route::AdminTemplates {} } else { crate::application::Route::AdminAttendant {} },
+                                    to: if m.manifest.key == "portfolio" { crate::application::Route::AdminTemplates {} } else if m.manifest.key == "finance" { crate::application::Route::AdminFinance {} } else { crate::application::Route::AdminAttendant {} },
                                     class: "button secondary min-h-11",
                                     aria_label: format!("Configurar {}", m.manifest.name),
                                     numamatsu_ui::Icon { name: "settings", class: "size-4" }

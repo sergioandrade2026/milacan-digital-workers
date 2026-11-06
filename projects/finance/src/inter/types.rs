@@ -21,7 +21,7 @@ impl Environment {
     }
 }
 /// Intentionally does not implement Debug. Blank secret fields preserve saved values.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Configuration {
     pub environment: Environment,

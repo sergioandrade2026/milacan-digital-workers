@@ -18,7 +18,9 @@ As funções privadas Dioxus em `apps/platform/src/finance/inter.rs` exigem sess
 - `inter_create_charge(input, csrf)`: operação bancária separada do checkout público. Recebe `request_id`, `item_id`, `payer_name` e `cpf`. O preço com desconto é obtido no servidor e o produto deve pertencer à empresa e estar ativo.
 - `inter_refresh_charge(id)`: consulta uma cobrança da própria empresa no banco.
 
-Estas funções estão preparadas para uma futura tela de configuração; esta entrega não adiciona campos nem altera a interface de compra.
+O administrador configura as credenciais em **Módulos → Financeiro → Configurar → Credenciais do Inter**. Selecione o cliente, preencha os campos e clique em **Salvar configuração**. Depois, use **Testar conexão salva**. O teste autentica no banco sem gerar cobrança. Cole o conteúdo completo dos arquivos PEM nos campos de certificado e chave privada.
+
+Os endpoints administrativos em `finance/admin.rs` exigem administrador da plataforma, verificam a existência da conta selecionada e aplicam CSRF em gravações e testes de conexão. A resposta carrega somente campos editáveis não secretos; segredos e certificado salvos não são enviados ao navegador. Campos secretos vazios preservam os valores anteriores. As credenciais continuam isoladas por empresa. A interface de compra não foi alterada.
 
 Sandbox é o padrão. Mesmo com configuração de produção salva, criar cobranças reais exige `NUMAMATSU_INTER_PRODUCTION_ENABLED=1` no servidor. Não habilite essa variável para manter as operações bancárias reais bloqueadas. Consultar uma cobrança existente continua permitido.
 

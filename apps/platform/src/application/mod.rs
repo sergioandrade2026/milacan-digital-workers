@@ -83,6 +83,8 @@ pub enum Route {
     AdminAttendant {},
     #[route("/admin/templates")]
     AdminTemplates {},
+    #[route("/admin/financeiro")]
+    AdminFinance {},
     #[route("/admin/modulos")]
     AdminModules {},
     #[end_layout]
@@ -94,6 +96,7 @@ use crate::accounts::ui::Profile;
 use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, AdminUsers};
 use crate::attendant::admin::AdminAttendant;
 use crate::attendant::ui::Attendant;
+use crate::finance::admin::AdminFinance;
 use crate::finance::ui::{Checkout, Finance};
 use crate::identity::ui::{Confirm, InitialAdmin, Login, Recovery, Register, Reset};
 use crate::memberships::ui::{Notifications, Team};
