@@ -186,9 +186,9 @@ fn PublicPlans() -> Element {
             }
         });
     });
-    rsx! {div {id:"public-plans",class:"plan-grid",
+    rsx! {div {id:"public-plans",class:"flex flex-wrap justify-center gap-6",
         match &*data.read() {
-            Ok(plans)=>rsx!{for plan in plans {article {key:"{plan.key}",class:"card flex flex-col gap-4",h3 {"{plan.name}"}p {class:"plan-description !m-0","Até {plan.max_items} produtos e serviços"}p {class:"plan-description !m-0","Limite máximo de integrantes: {plan.max_members}"}ul {class:"plan-description mb-2 space-y-2",for module in &plan.modules {li {"{module}"}}}Link {to:Route::Register {},class:"button primary mt-auto","Começar"}}}},
+            Ok(plans)=>rsx!{for plan in plans {article {key:"{plan.key}",class:"card flex w-full max-w-sm flex-col gap-4",h3 {"{plan.name}"}p {class:"plan-description !m-0","Até {plan.max_items} produtos e serviços"}p {class:"plan-description !m-0","Limite máximo de integrantes: {plan.max_members}"}ul {class:"plan-description mb-2 space-y-2",for module in &plan.modules {li {"{module}"}}}Link {to:Route::Register {},class:"button primary mt-auto","Começar"}}}},
             Err(_)=>rsx!{p {"Não foi possível carregar os planos agora. Tente novamente em instantes."}},
         }
     }}
