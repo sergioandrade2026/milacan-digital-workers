@@ -20,10 +20,36 @@ impl Environment {
         }
     }
 }
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentMode {
+    #[default]
+    Test,
+    Production,
+}
+impl PaymentMode {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Test => "test",
+            Self::Production => "production",
+        }
+    }
+}
+fn expiration_default() -> u32 {
+    1800
+}
+fn interval_default() -> u32 {
+    20
+}
 /// Intentionally does not implement Debug. Blank secret fields preserve saved values.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Configuration {
+    pub mode: PaymentMode,
+    #[serde(default = "expiration_default")]
+    pub expiration_seconds: u32,
+    #[serde(default = "interval_default")]
+    pub poll_seconds: u32,
     pub environment: Environment,
     pub client_id: String,
     pub client_secret: String,
@@ -32,8 +58,46 @@ pub struct Configuration {
     pub pix_key: String,
     pub bank_account: String,
 }
+impl Default for Configuration {
+    fn default() -> Self {
+        Self {
+            mode: PaymentMode::Test,
+            expiration_seconds: 1800,
+            poll_seconds: 20,
+            environment: Environment::Sandbox,
+            client_id: String::new(),
+            client_secret: String::new(),
+            certificate_pem: String::new(),
+            private_key_pem: String::new(),
+            pix_key: String::new(),
+            bank_account: String::new(),
+        }
+    }
+}
 impl Configuration {
+    pub fn has_credentials(&self) -> bool {
+        !self.client_id.is_empty()
+            && !self.client_secret.is_empty()
+            && !self.certificate_pem.is_empty()
+            && !self.private_key_pem.is_empty()
+            && !self.pix_key.is_empty()
+    }
+    pub fn validate_settings(&self) -> Result<(), String> {
+        if !(60..=86400).contains(&self.expiration_seconds)
+            || !(15..=300).contains(&self.poll_seconds)
+        {
+            return Err(
+                "Use validade de 1 minuto a 24 horas e verificação de 15 a 300 segundos.".into(),
+            );
+        }
+        if self.mode == PaymentMode::Production && self.environment != Environment::Production {
+            return Err("O modo Produção exige o ambiente de produção do Inter.".into());
+        }
+
+        Ok(())
+    }
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_settings()?;
         if self.client_id.trim() != self.client_id
             || self.client_id.is_empty()
             || self.client_id.len() > 256
@@ -70,6 +134,8 @@ impl Configuration {
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionStatus {
+    #[serde(default)]
+    pub mode: PaymentMode,
     pub configured: bool,
     pub environment: Environment,
     pub client_id: String,
@@ -79,7 +145,7 @@ pub struct ConnectionStatus {
     pub public_checkout_simulated: bool,
     pub production_charges_enabled: bool,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct Charge {
     pub id: String,
     pub item_id: String,
@@ -94,6 +160,21 @@ pub struct Charge {
     pub paid: bool,
     pub expires_at: i64,
     pub updated: i64,
+    #[serde(skip)]
+    pub receipts: Vec<Receipt>,
+}
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Receipt {
+    pub id: String,
+    pub amount: i64,
+    pub received_at: i64,
+}
+#[derive(Clone, Debug)]
+pub struct OrderDetails {
+    pub name: String,
+    pub kind: String,
+    pub buyer: String,
+    pub discount: i64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -145,3 +226,14 @@ impl std::fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PaymentOverview {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub amount: i64,
+    pub created: i64,
+    pub updated: i64,
+    pub error: String,
+    pub attempts: i64,
+}

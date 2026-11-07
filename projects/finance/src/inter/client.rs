@@ -16,6 +16,7 @@ struct Token {
     access_token: String,
     token_type: String,
     expires_in: u64,
+    scope: Option<String>,
 }
 impl InterClient {
     pub fn new(configuration: Configuration) -> Result<Self, Error> {
@@ -70,11 +71,24 @@ impl InterClient {
         {
             return Err(Error::InvalidResponse);
         }
+        if token.scope.as_ref().is_some_and(|scope| {
+            !["cob.read", "cob.write"].iter().all(|required| {
+                scope
+                    .split_ascii_whitespace()
+                    .any(|granted| granted == *required)
+            })
+        }) {
+            return Err(Error::Unauthorized);
+        }
         *cache = Some((
             token.access_token.clone(),
             Instant::now() + Duration::from_secs(token.expires_in.saturating_sub(60)),
         ));
         Ok(token.access_token)
+    }
+    #[cfg(test)]
+    pub(crate) fn test_configuration(&self) -> Configuration {
+        self.configuration.clone()
     }
     pub async fn check_connection(&self) -> Result<(), Error> {
         self.token().await.map(|_| ())
@@ -125,6 +139,7 @@ async fn body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, 
         return Err(match response.status().as_u16() {
             401 | 403 => Error::Unauthorized,
             404 => Error::NotFound,
+            409 => Error::Conflict,
             429 => Error::RateLimited,
             500..=599 => Error::Unavailable,
             _ => Error::Rejected,
@@ -143,8 +158,45 @@ async fn body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
+/// Bound client/token reuse to the tenant and complete credential fingerprint.
+pub fn cached(
+    account: &str,
+    configuration: Configuration,
+) -> Result<std::sync::Arc<InterClient>, Error> {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex as SyncMutex, OnceLock},
+    };
+    type Cache = HashMap<String, (Arc<InterClient>, Instant)>;
+    static CACHE: OnceLock<SyncMutex<Cache>> = OnceLock::new();
+    let key = super::repository::hash(&format!(
+        "{account}:{}",
+        serde_json::to_string(&configuration).map_err(|_| Error::Configuration)?
+    ));
+    let mut cache = CACHE
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(|_| Error::Unavailable)?;
+    if let Some((client, touched)) = cache.get_mut(&key) {
+        *touched = Instant::now();
+        return Ok(client.clone());
+    }
+    let client = Arc::new(InterClient::new(configuration)?);
+    if cache.len() >= 128 {
+        if let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, (_, time))| *time)
+            .map(|(key, _)| key.clone())
+        {
+            cache.remove(&oldest);
+        }
+    }
+    cache.insert(key, (client.clone(), Instant::now()));
+    Ok(client)
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use rcgen::{BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair};
     use rustls::{
@@ -153,13 +205,17 @@ mod tests {
     };
     use std::sync::Arc;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    async fn fixture(
-        responses: Vec<(u16, &'static str)>,
+    pub(crate) async fn fixture(
+        responses: Vec<(u16, impl Into<String>)>,
     ) -> (
         InterClient,
         Arc<Mutex<Vec<String>>>,
         tokio::task::JoinHandle<()>,
     ) {
+        let responses: Vec<(u16, String)> = responses
+            .into_iter()
+            .map(|(status, body)| (status, body.into()))
+            .collect();
         let ca_key = KeyPair::generate().unwrap();
         let mut ca_params = CertificateParams::new(vec![]).unwrap();
         ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -295,6 +351,15 @@ mod tests {
                 .await
                 .unwrap_err(),
             Error::RateLimited
+        );
+        task.await.unwrap();
+    }
+    #[tokio::test]
+    async fn explicitly_missing_bank_permissions_are_rejected() {
+        let(client,_,task)=fixture(vec![(200,r#"{"access_token":"TOKEN","token_type":"Bearer","expires_in":3600,"scope":"cob.read"}"#)]).await;
+        assert_eq!(
+            client.check_connection().await.unwrap_err(),
+            Error::Unauthorized
         );
         task.await.unwrap();
     }

@@ -111,6 +111,8 @@ pub struct Metric {
 }
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Report {
+    #[serde(default)]
+    pub production: bool,
     pub count: i64,
     pub revenue: i64,
     pub discounts: i64,
@@ -122,6 +124,14 @@ pub struct Report {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Payment {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub mode: crate::inter::PaymentMode,
+    #[serde(default)]
+    pub paid: bool,
+    #[serde(default)]
+    pub state: String,
     pub token: String,
     pub code: String,
     pub qr: String,

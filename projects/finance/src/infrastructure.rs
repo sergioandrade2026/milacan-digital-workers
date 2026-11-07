@@ -48,12 +48,13 @@ impl Repository {
                 |r| r.get(0),
             )
             .map_err(error)?;
-        if latest > 2 {
+        if latest > 3 {
             return Err("Banco mais recente que esta aplicação. Atualize o servidor.".into());
         }
         for (version, sql) in [
             (1i64, include_str!("001.sql")),
             (2, include_str!("002.sql")),
+            (3, include_str!("003.sql")),
         ] {
             let checksum = numamatsu_storage::checksum(sql);
             let stored: Option<String> = tx
@@ -122,6 +123,18 @@ impl Repository {
             return Err("Compra inválida.".into());
         }
         let tx = self.connection.transaction().map_err(error)?;
+        tx.lock_scope(&format!("inter:{a}")).map_err(error)?;
+        let mode: Option<String> = tx
+            .query_row(
+                "SELECT checkout_mode FROM finance_inter_connections WHERE account=$1",
+                params![a],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(error)?;
+        if mode.as_deref() == Some("production") {
+            return Err("O modo de pagamento mudou. Recarregue a compra.".into());
+        }
         let p=tx.query_row("SELECT cents,discount_bps FROM finance_prices WHERE account=$1 AND item_id=$2 FOR SHARE",params![a,item],|r|Ok(Price{cents:r.get(0)?,discount_bps:r.get(1)?,..Price::default()})).optional().map_err(error)?.ok_or("Preço não cadastrado.")?;
         if p.total() <= 0 {
             return Err("Este item ainda não está disponível para compra.".into());
@@ -141,27 +154,43 @@ impl Repository {
         if saved_item != item || saved_buyer != buyer || expires < now() || state != "pending" {
             return Err("Esta compra expirou. Comece novamente.".into());
         }
-        let result = Simulator.create(token, amount, &saved_name, expires)?;
+        let mut result = Simulator.create(token, amount, &saved_name, expires)?;
+        result.kind = kind.into();
         tx.commit().map_err(error)?;
         Ok(result)
     }
     pub fn confirm_simulation(&mut self, a: &str, token: &str, item: &str) -> Result<(), String> {
         let tx = self.connection.transaction().map_err(error)?;
-        let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM finance_orders WHERE account=$1 AND id=$2 AND item_id=$3 AND (status='simulated_paid' OR expires>$4))",params![a,token,item,now()],|r|r.get(0)).map_err(error)?;
+        let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM finance_orders WHERE account=$1 AND id=$2 AND item_id=$3 AND payment_mode='test' AND (status='simulated_paid' OR (status='pending' AND expires>$4)))",params![a,token,item,now()],|r|r.get(0)).map_err(error)?;
         if !exists {
             return Err("Esta compra expirou. Comece novamente.".into());
         }
-        tx.execute("UPDATE finance_orders SET status='simulated_paid',paid_at=$4 WHERE account=$1 AND id=$2 AND item_id=$3 AND status='pending'",params![a,token,item,now()]).map_err(error)?;
+        tx.execute("UPDATE finance_orders SET status='simulated_paid',paid_at=$4 WHERE account=$1 AND id=$2 AND item_id=$3 AND status='pending' AND payment_mode='test'",params![a,token,item,now()]).map_err(error)?;
         tx.commit().map_err(error)
     }
     pub fn report(&self, a: &str, days: u32) -> Result<Report, String> {
+        let production = self
+            .connection
+            .query_row(
+                "SELECT checkout_mode='production' FROM finance_inter_connections WHERE account=$1",
+                params![a],
+                |r| r.get::<_, bool>(0),
+            )
+            .optional()
+            .map_err(error)?
+            .unwrap_or(false);
+        self.report_dataset(a, days, production)
+    }
+    pub fn report_dataset(&self, a: &str, days: u32, production: bool) -> Result<Report, String> {
         if ![7, 30, 90, 365].contains(&days) {
             return Err("Período inválido.".into());
         }
+        let paid_status = if production { "paid" } else { "simulated_paid" };
+        let dataset = if production { "production" } else { "test" };
         let start = now() - i64::from(days) * 86400;
-        let (count,revenue,discounts):(i64,i64,i64)=self.connection.query_row("SELECT count(*),COALESCE(sum(amount),0)::bigint,COALESCE(sum(discount),0)::bigint FROM finance_orders WHERE account=$1 AND status='simulated_paid' AND paid_at>=$2",params![a,start],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(error)?;
-        let previous_revenue:i64=self.connection.query_row("SELECT COALESCE(sum(amount),0)::bigint FROM finance_orders WHERE account=$1 AND status='simulated_paid' AND paid_at>=$2 AND paid_at<$3",params![a,start-i64::from(days)*86400,start],|r|r.get(0)).map_err(error)?;
-        let mut q=self.connection.prepare("SELECT item_id,(array_agg(name ORDER BY paid_at DESC))[1],count(*),sum(amount)::bigint FROM finance_orders WHERE account=$1 AND status='simulated_paid' AND paid_at>=$2 GROUP BY item_id ORDER BY count(*) DESC,sum(amount) DESC,item_id").map_err(error)?;
+        let (count,revenue,discounts):(i64,i64,i64)=self.connection.query_row(&format!("SELECT count(*),COALESCE(sum(amount),0)::bigint,COALESCE(sum(discount),0)::bigint FROM finance_orders WHERE account=$1 AND status='{paid_status}' AND payment_mode='{dataset}' AND paid_at>=$2"),params![a,start],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(error)?;
+        let previous_revenue:i64=self.connection.query_row(&format!("SELECT COALESCE(sum(amount),0)::bigint FROM finance_orders WHERE account=$1 AND status='{paid_status}' AND payment_mode='{dataset}' AND paid_at>=$2 AND paid_at<$3"),params![a,start-i64::from(days)*86400,start],|r|r.get(0)).map_err(error)?;
+        let mut q=self.connection.prepare(&format!("SELECT item_id,(array_agg(name ORDER BY paid_at DESC))[1],count(*),sum(amount)::bigint FROM finance_orders WHERE account=$1 AND status='{paid_status}' AND payment_mode='{dataset}' AND paid_at>=$2 GROUP BY item_id ORDER BY count(*) DESC,sum(amount) DESC,item_id")).map_err(error)?;
         let ranking = q
             .query_map(params![a, start], |r| {
                 Ok(Metric {
@@ -174,7 +203,7 @@ impl Repository {
             .map_err(error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(error)?;
-        let mut q=self.connection.prepare("SELECT to_char(min(to_timestamp(paid_at)) AT TIME ZONE 'America/Sao_Paulo','DD/MM'),count(*),sum(amount)::bigint,min(paid_at) FROM finance_orders WHERE account=$1 AND status='simulated_paid' AND paid_at>=$2 GROUP BY (to_timestamp(paid_at) AT TIME ZONE 'America/Sao_Paulo')::date ORDER BY min(paid_at)").map_err(error)?;
+        let mut q=self.connection.prepare(&format!("SELECT to_char(min(to_timestamp(paid_at)) AT TIME ZONE 'America/Sao_Paulo','DD/MM'),count(*),sum(amount)::bigint,min(paid_at) FROM finance_orders WHERE account=$1 AND status='{paid_status}' AND payment_mode='{dataset}' AND paid_at>=$2 GROUP BY (to_timestamp(paid_at) AT TIME ZONE 'America/Sao_Paulo')::date ORDER BY min(paid_at)")).map_err(error)?;
         let daily = q
             .query_map(params![a, start], |r| {
                 Ok(Metric {
@@ -187,7 +216,7 @@ impl Repository {
             .map_err(error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(error)?;
-        let mut q=self.connection.prepare("SELECT id,item_id,name,kind,buyer,amount,discount,paid_at FROM finance_orders WHERE account=$1 AND status='simulated_paid' AND paid_at>=$2 ORDER BY paid_at DESC,id LIMIT 100").map_err(error)?;
+        let mut q=self.connection.prepare(&format!("SELECT id,item_id,name,kind,buyer,amount,discount,paid_at FROM finance_orders WHERE account=$1 AND status='{paid_status}' AND payment_mode='{dataset}' AND paid_at>=$2 ORDER BY paid_at DESC,id LIMIT 100")).map_err(error)?;
         let sales = q
             .query_map(params![a, start], |r| {
                 Ok(Sale {
@@ -237,6 +266,7 @@ impl Repository {
             }
         }
         Ok(Report {
+            production,
             count,
             revenue,
             discounts,
@@ -268,6 +298,10 @@ impl PaymentGateway for Simulator {
             qr.bytes().map(|b| format!("%{b:02X}")).collect::<String>()
         );
         Ok(Payment {
+            kind: String::new(),
+            mode: crate::inter::PaymentMode::Test,
+            paid: false,
+            state: "active".into(),
             token: token.into(),
             code,
             qr: uri,
@@ -277,6 +311,15 @@ impl PaymentGateway for Simulator {
         })
     }
 }
+#[cfg(test)]
+impl Repository {
+    pub(crate) fn in_test_schema(schema: &str) -> Self {
+        Self {
+            connection: numamatsu_storage::Connection::in_schema(schema).unwrap(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

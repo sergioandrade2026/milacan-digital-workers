@@ -1,47 +1,57 @@
-# Banco Inter PJ — backend Pix
+# Inter PJ Pix — Teste e Produção
 
-O checkout público continua **inteiramente simulado**: QR de teste, código de teste, botão Copiar e retorno ao produto. Nenhuma dessas ações chama o Inter. Vendas simuladas continuam separadas de cobranças bancárias.
+## Configuração no administrador
 
-## Integração disponível
+Abra **Módulos → Financeiro → Configurar**, selecione o cliente e configure:
 
-O módulo `numamatsu_finance::inter` implementa OAuth2 Client Credentials com certificado mTLS, criação idempotente de cobrança imediata por `PUT /pix/v2/cob/{txid}` e consulta por `GET` no mesmo endereço. O QR é gerado localmente a partir de `pixCopiaECola` recebido do banco. Os únicos hosts aceitos são os oficiais de sandbox e produção, sem redirecionamentos.
+- **Modo Produção** desligado: compra simulada, como antes. Copiar confirma somente uma venda de teste.
+- **Modo Produção** ligado: cobrança Pix real do Inter, confirmada exclusivamente por consulta autenticada ao banco.
+- **Validade do Pix**: de 1 minuto a 24 horas.
+- **Intervalo de verificação**: de 15 a 300 segundos.
+- **Ambiente Inter**, Client ID, Client Secret, certificado PEM, chave privada PEM sem senha, chave Pix e conta corrente opcional.
 
-Referência: [SDK oficial Inter em Python](https://github.com/inter-co/pj-sdk-python/tree/594744c905ca402d9771f943753420ce334eb594), especialmente `Constants.py`, `EnvironmentEnum.py`, `TokenUtils.py` e `ImmediateBillingClient.py`.
+Produção exige o ambiente de produção do Inter. Ao salvar nesse modo, a plataforma valida os campos e autentica com OAuth2 e mTLS antes de persistir a ativação. O modo Teste pode ser salvo sem credenciais; campos secretos vazios preservam os anteriores. Configuração e troca de modo são exclusivas do administrador. Contas existentes continuam em Teste após a migração.
 
-## Configuração por empresa
+O ambiente Sandbox do banco é uma opção técnica de autenticação/homologação; o modo público Teste sempre mantém o simulador local, sem emitir cobranças bancárias. O botão **Testar conexão salva** verifica a autenticação, sem criar Pix.
 
-As funções privadas Dioxus em `apps/platform/src/finance/inter.rs` exigem sessão válida, módulo Financeiro ativo e proprietário da conta. O servidor identifica a empresa pela sessão; não recebe um identificador de empresa enviado pelo navegador.
+A variável antiga `NUMAMATSU_INTER_PRODUCTION_ENABLED` não é mais utilizada: o modo salvo no administrador é a configuração efetiva por cliente. Não é necessário editar o servidor para alternar o modo.
 
-- `inter_status`: retorna ambiente e dados mascarados; nunca retorna segredos.
-- `inter_save_configuration(configuration, csrf)`: salva Client ID, Client Secret, certificado PEM, chave privada PEM sem senha, chave Pix e conta corrente opcional. Campos secretos vazios preservam os anteriores.
-- `inter_check_connection(csrf)`: verifica a autenticação no Inter, sem gerar cobrança.
-- `inter_create_charge(input, csrf)`: operação bancária separada do checkout público. Recebe `request_id`, `item_id`, `payer_name` e `cpf`. O preço com desconto é obtido no servidor e o produto deve pertencer à empresa e estar ativo.
-- `inter_refresh_charge(id)`: consulta uma cobrança da própria empresa no banco.
+## Compra em produção
 
-O administrador configura as credenciais em **Módulos → Financeiro → Configurar → Credenciais do Inter**. Selecione o cliente, preencha os campos e clique em **Salvar configuração**. Depois, use **Testar conexão salva**. O teste autentica no banco sem gerar cobrança. Cole o conteúdo completo dos arquivos PEM nos campos de certificado e chave privada.
+1. O servidor identifica a empresa pelo portfólio e confere conta, publicação, módulo e preço.
+2. O visitante informa nome e CPF. A validação de CPF confere formato e dígitos verificadores; não consulta a Receita Federal.
+3. O pedido e a solicitação idempotente são gravados antes de contatar o banco. Valor, desconto e item vêm do servidor. A resposta inicial pode mostrar **Preparando seu Pix**.
+4. O conciliador consulta o txid; somente cria a cobrança por PUT se ela ainda não existe e a conexão atual continua habilitada para essa criação.
+5. O código e o QR reais são obtidos do Inter. Copiar apenas copia: não confirma pagamento nem registra venda.
+6. O conciliador confere txid, chave, valor, calendário, recebimentos e seus identificadores. Somente uma confirmação bancária válida registra a venda real.
+7. A página acompanha o estado automaticamente e retorna ao produto/serviço após a confirmação. A aba guarda somente o identificador imprevisível da compra em sessionStorage, permitindo retomada ao recarregar, sem armazenar CPF ou credenciais no navegador.
 
-Os endpoints administrativos em `finance/admin.rs` exigem administrador da plataforma, verificam a existência da conta selecionada e aplicam CSRF em gravações e testes de conexão. A resposta carrega somente campos editáveis não secretos; segredos e certificado salvos não são enviados ao navegador. Campos secretos vazios preservam os valores anteriores. As credenciais continuam isoladas por empresa. A interface de compra não foi alterada.
+O link com slug e o domínio próprio usam o mesmo fluxo, com verificação da origem HTTPS exata e CSRF. Uma consulta pública exige conta, item e identificador corretos e não retorna CPF, nome do comprador ou credenciais.
 
-Sandbox é o padrão. Mesmo com configuração de produção salva, criar cobranças reais exige `NUMAMATSU_INTER_PRODUCTION_ENABLED=1` no servidor. Não habilite essa variável para manter as operações bancárias reais bloqueadas. Consultar uma cobrança existente continua permitido.
+## Confirmação automática e recuperação
 
-Solicite no Inter as permissões `cob.read` e `cob.write`. Certificado e chave devem corresponder à aplicação e ao ambiente escolhido. A validação local de CPF verifica formato e dígitos verificadores; não consulta a Receita Federal.
+A aplicação inicia um conciliador com até quatro consultas concorrentes. A fila, os bloqueios temporários de processamento, as tentativas, os estados e os erros são persistidos no PostgreSQL. Não é preciso configurar webhook do Inter nem n8n para receber confirmação.
 
-## Persistência e novas tentativas
+Novas tentativas usam o mesmo txid e o mesmo payload, consultando antes de criar. Uma falha de rede depois de um PUT não gera outra cobrança. O token de processamento impede que um trabalhador antigo altere o resultado de outro.
 
-A migração financeira 002 adiciona configurações e solicitações bancárias separadas das vendas de teste, com índices por empresa, data e produto. Credenciais e solicitação original (incluindo CPF) usam AES-256-GCM, nonce aleatório e vínculo criptográfico com a empresa e a solicitação.
+Os recebimentos têm unicidade por ambiente bancário e endToEndId. Recebimentos, estado da cobrança e venda são atualizados na mesma transação. Uma confirmação repetida não duplica receita. O horário de recebimento do banco determina a data da venda.
 
-A chave fica em `$NUMAMATSU_DATA_DIR/private-integrations/inter-encryption.key`, com permissão restrita. Preserve esse arquivo no volume persistente e nos backups protegidos. Sem ele os dados não podem ser recuperados; o sistema não substitui uma chave perdida para registros existentes.
+Erros de autenticação e rede permanecem na fila; respostas inconsistentes exigem conferência e não produzem confirmação falsa. Cobranças expiradas continuam sendo conferidas por até 48 horas desde a criação para capturar uma confirmação tardia. Pendências sem resposta conclusiva continuam sendo verificadas. Cobranças recusadas/encerradas não são recriadas automaticamente.
 
-Cada compra bancária precisa de um `request_id` de 32 caracteres hexadecimais, mantido pelo chamador até obter um resultado definitivo. O `txid` deriva da empresa e desse identificador. Repetir a solicitação consulta primeiro o banco e reutiliza o mesmo `txid` e o preço original. Alterar produto ou comprador com o mesmo identificador é recusado. Após erro de rede, consulte a cobrança; não gere outro identificador para a mesma compra.
+Selecionar Teste não cancela Pix já emitidos: as cobranças reais existentes continuam sendo conciliadas. Solicitações ainda não emitidas não criam novos Pix de produção depois da desativação. Alterações de conexão preservam versões criptografadas para consultar cobranças anteriores, e certificados/segredos da mesma identidade podem ser renovados.
 
-Certificados e segredos podem ser renovados. Depois da primeira solicitação bancária, trocar ambiente, Client ID, conta ou chave Pix é bloqueado para preservar a consulta das cobranças existentes. Uma futura troca de conta precisará de versionamento de conexões.
+## Financeiro e relatórios
 
-## Confirmação e limites desta etapa
+Vendas simuladas e reais ficam separadas. O filtro **Vendas exibidas** permite consultar o modo atual, as vendas reais ou as de teste, sem alterar o modo de cobrança. Indicadores, gráficos, insights e CSV usam a seleção correspondente. Os relatórios são atualizados periodicamente enquanto o painel está visível.
 
-Somente uma consulta autenticada ao banco retorna `paid=true`, após conferir `txid`, chave Pix, valor original, identificadores dos recebimentos e soma recebida. A expiração usa a criação e o prazo retornados pelo banco, em vez do horário da reserva local. Datas ou estruturas de recebimentos/devoluções inválidas são recusadas. Respostas com devoluções ou valores divergentes são recusadas para revisão. Nenhum callback público aceita uma declaração de pagamento do navegador.
+A aba **Pagamentos Pix** mostra as últimas 100 cobranças reais e seus estados, incluindo pendências e problemas de consulta. Dados inconsistentes ou devoluções detectadas exigem conferência no Inter. Este módulo não inicia devoluções, cancelamentos bancários, Pix recorrente ou cobranças com vencimento; não há automação de movimentação de estoque nessa entrega.
 
-Esta etapa não registra cobranças reais como vendas no BI, não movimenta estoque e não instala webhook bancário nem reconciliação automática. O banco é a fonte do estado retornado por consulta; a tabela local guarda a solicitação idempotente. Esses pontos devem ser conectados quando a compra real substituir a simulação.
+## Credenciais e operação
 
-A autenticação e o protocolo são testados com servidor HTTPS local exigindo certificado de cliente; não foram fornecidas credenciais reais para homologação no Inter. Não houve cobrança bancária real durante a implementação.
+As credenciais e o pedido bancário (incluindo CPF) usam AES-256-GCM com vínculo à empresa e à solicitação. A chave fica em `$NUMAMATSU_DATA_DIR/private-integrations/inter-encryption.key`, com permissão restrita. Preserve o volume e seus backups. Réplicas precisam compartilhar essa mesma chave protegida.
 
-A avaliação de completude e os requisitos pendentes para pagamentos reais estão em [Revisão Inter Pix](revisao-inter-pix.md).
+Os hosts são oficiais e fixos; TLS é validado e redirecionamentos são recusados. OAuth usa `cob.read cob.write`, cache limitado por empresa e credenciais e uma renovação após HTTP 401. O cartão/configuração não recebe endpoint arbitrário do usuário.
+
+Os campos devem pertencer à conta Inter PJ recebedora e a chave Pix precisa estar cadastrada nela. A autenticação não comprova um pagamento de ponta a ponta: o recebimento efetivo depende da conta habilitada no banco e do pagamento feito pelo comprador.
+
+Referência: [SDK oficial Inter](https://github.com/inter-co/pj-sdk-python/tree/594744c905ca402d9771f943753420ce334eb594), comparando OAuth, mTLS, cobrança imediata e consulta. Os testes usam PostgreSQL e servidor bancário local exigindo certificado de cliente. Nenhuma cobrança ou transferência real foi feita durante a implementação.

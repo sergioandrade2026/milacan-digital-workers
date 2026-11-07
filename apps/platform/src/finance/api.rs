@@ -12,6 +12,7 @@ pub struct Quote {
     pub amount: i64,
     pub token: String,
     pub kind: String,
+    pub mode: numamatsu_finance::inter::PaymentMode,
 }
 #[cfg(feature = "server")]
 fn access(csrf: Option<&str>) -> Result<String, ServerFnError> {
@@ -54,10 +55,16 @@ pub async fn save_price(price: Price, csrf: String) -> Result<(), ServerFnError>
         .map_err(ServerFnError::new)
 }
 #[server]
-pub async fn report(days: u32) -> Result<Report, ServerFnError> {
+pub async fn report(days: u32, production: Option<bool>) -> Result<Report, ServerFnError> {
     let a = access(None)?;
     let mut report = numamatsu_finance::infrastructure::Repository::configured()
-        .and_then(|r| r.report(&a, days))
+        .and_then(|r| {
+            if let Some(production) = production {
+                r.report_dataset(&a, days, production)
+            } else {
+                r.report(&a, days)
+            }
+        })
         .map_err(ServerFnError::new)?;
     let items = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .and_then(|r| r.items(&a))
@@ -113,6 +120,9 @@ pub async fn quote(slug: String, item: String) -> Result<Quote, ServerFnError> {
         amount: p.total(),
         token: numamatsu_finance::infrastructure::id(),
         kind: i.kind,
+        mode: numamatsu_finance::inter::repository::Repository::configured()
+            .and_then(|r| r.checkout_mode(&a))
+            .map_err(ServerFnError::new)?,
     })
 }
 #[server]
@@ -123,14 +133,48 @@ pub async fn begin(
     name: String,
     cpf: String,
     csrf: String,
+    expected_mode: numamatsu_finance::inter::PaymentMode,
 ) -> Result<Payment, ServerFnError> {
     let c = crate::transport::security::context()?;
     crate::transport::security::validate_public(&c, &csrf)?;
-    let (name, _cpf) = buyer(&name, &cpf).map_err(ServerFnError::new)?;
+    let (name, cpf) = buyer(&name, &cpf).map_err(ServerFnError::new)?;
     let (a, i) = product(&slug, &item)?;
-    numamatsu_finance::infrastructure::Repository::configured()
-        .and_then(|mut r| r.create_order(&a, &token, &i.id, &i.name, &i.kind, &name))
-        .map_err(ServerFnError::new)
+    let repo = numamatsu_finance::inter::repository::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    let mode = repo.checkout_mode(&a).map_err(ServerFnError::new)?;
+    if mode != expected_mode {
+        return Err(ServerFnError::new(
+            "O modo de pagamento mudou. Recarregue a página antes de continuar.",
+        ));
+    }
+    if mode == numamatsu_finance::inter::PaymentMode::Test {
+        return numamatsu_finance::infrastructure::Repository::configured()
+            .and_then(|mut r| r.create_order(&a, &token, &i.id, &i.name, &i.kind, &name))
+            .map_err(ServerFnError::new);
+    }
+    let price = numamatsu_finance::infrastructure::Repository::configured()
+        .and_then(|r| r.price(&a, &item))
+        .map_err(ServerFnError::new)?
+        .filter(|p| p.total() > 0)
+        .ok_or_else(|| ServerFnError::new("Preço indisponível."))?;
+    let input = numamatsu_finance::inter::CreateInput {
+        request_id: token.clone(),
+        item_id: item.clone(),
+        payer_name: name,
+        cpf,
+    };
+    let result = numamatsu_finance::inter::service::reserve_checkout(
+        &a,
+        input,
+        &i.name,
+        price.total(),
+        &i.kind,
+        price.cents - price.total(),
+    );
+    match repo.public_payment(&a, &token, &item) {
+        Ok(payment) => Ok(payment),
+        Err(error) => Err(ServerFnError::new(result.err().unwrap_or(error))),
+    }
 }
 #[server]
 pub async fn confirm(
@@ -144,5 +188,31 @@ pub async fn confirm(
     let (a, i) = product(&slug, &item)?;
     numamatsu_finance::infrastructure::Repository::configured()
         .and_then(|mut r| r.confirm_simulation(&a, &token, &i.id))
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn payment_status(
+    slug: String,
+    item: String,
+    token: String,
+    csrf: String,
+) -> Result<Payment, ServerFnError> {
+    let c = crate::transport::security::context()?;
+    crate::transport::security::validate_public(&c, &csrf)?;
+    if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(ServerFnError::new("Compra não encontrada."));
+    }
+    let (_, a, _) = crate::portfolio::api::publication(&slug)?;
+    numamatsu_finance::inter::repository::Repository::configured()
+        .and_then(|r| r.public_payment(&a, &token, &item))
+        .map_err(|_| ServerFnError::new("Compra não encontrada."))
+}
+#[server]
+pub async fn transactions() -> Result<Vec<numamatsu_finance::inter::PaymentOverview>, ServerFnError>
+{
+    let a = access(None)?;
+    numamatsu_finance::inter::repository::Repository::configured()
+        .and_then(|r| r.status_rows(&a))
         .map_err(ServerFnError::new)
 }

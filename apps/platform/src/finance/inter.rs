@@ -26,11 +26,10 @@ pub async fn inter_save_configuration(
     configuration: Configuration,
     csrf: String,
 ) -> Result<ConnectionStatus, ServerFnError> {
+    let (_, s) = crate::transport::security::write(&csrf)?;
+    numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
     let account = access(Some(&csrf))?;
-    numamatsu_finance::inter::repository::Repository::configured()
-        .and_then(|mut r| r.save_configuration(&account, configuration))
-        .map_err(ServerFnError::new)?;
-    numamatsu_finance::inter::service::status(&account).map_err(ServerFnError::new)
+    super::admin::save(account, configuration, csrf).await
 }
 #[server]
 pub async fn inter_check_connection(csrf: String) -> Result<bool, ServerFnError> {
@@ -55,9 +54,16 @@ pub async fn inter_create_charge(
         .and_then(|r| r.price(&account, &item.id))
         .map_err(ServerFnError::new)?
         .ok_or_else(|| ServerFnError::new("Preço não configurado."))?;
-    numamatsu_finance::inter::service::create(&account, input, &item.name, price.total())
-        .await
-        .map_err(ServerFnError::new)
+    numamatsu_finance::inter::service::create(
+        &account,
+        input,
+        &item.name,
+        price.total(),
+        &item.kind,
+        price.cents - price.total(),
+    )
+    .await
+    .map_err(ServerFnError::new)
 }
 #[server]
 pub async fn inter_refresh_charge(id: String) -> Result<Charge, ServerFnError> {

@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use numamatsu_finance::inter::{Configuration, ConnectionStatus, Environment};
+use numamatsu_finance::inter::{Configuration, ConnectionStatus, Environment, PaymentMode};
 
 #[cfg(feature = "server")]
 fn access(account: &str, csrf: Option<&str>) -> Result<(), ServerFnError> {
@@ -36,8 +36,21 @@ pub async fn save(
     csrf: String,
 ) -> Result<ConnectionStatus, ServerFnError> {
     access(&account, Some(&csrf))?;
-    numamatsu_finance::inter::repository::Repository::configured()
-        .and_then(|mut r| r.save_configuration(&account, config))
+    let mut repository = numamatsu_finance::inter::repository::Repository::configured()
+        .map_err(ServerFnError::new)?;
+    let config = repository
+        .effective_configuration(&account, config)
+        .map_err(ServerFnError::new)?;
+    if config.mode == PaymentMode::Production {
+        config.validate().map_err(ServerFnError::new)?;
+        numamatsu_finance::inter::client::InterClient::new(config.clone())
+            .map_err(ServerFnError::new)?
+            .check_connection()
+            .await
+            .map_err(ServerFnError::new)?;
+    }
+    repository
+        .save_configuration(&account, config)
         .map_err(ServerFnError::new)?;
     numamatsu_finance::inter::service::status(&account).map_err(ServerFnError::new)
 }
@@ -80,7 +93,7 @@ fn ClientConfiguration(account: String) -> Element {
     let mut data = use_server_future(move || configuration(a.clone()))?;
     let loaded = data.suspend()?;
     rsx! {match loaded(){
-     Ok((config,status))=>rsx!{CredentialsForm{key:"{account}-{status.updated}",account,initial:config,status,onrefresh:move|_|data.restart()}},
+     Ok((config,status))=>rsx!{CredentialsForm{account,initial:config,status,onrefresh:move|_|data.restart()}},
      Err(e)=>rsx!{numamatsu_ui::Notice{message:e.to_string()}}
     }}
 }
@@ -109,7 +122,13 @@ fn CredentialsForm(
        }
       }},
       fieldset{disabled:busy(),class:"grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2",
-       label{class:"grid gap-2",span{"Ambiente"}select{value:config().environment.key(),onchange:move|e|config.write().environment=if e.value()=="production"{Environment::Production}else{Environment::Sandbox},option{value:"sandbox",selected:config().environment==Environment::Sandbox,"Teste (sandbox)"}option{value:"production",selected:config().environment==Environment::Production,"Produção"}}}
+       div{class:"sm:col-span-2 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slate-50 p-4",
+        div{h3{class:"font-semibold","Modo de pagamento"}p{class:"mt-1 text-sm text-slate-600",if config().mode==PaymentMode::Production{"Produção · cobranças reais do Inter"}else{"Teste · pagamento simulado"}}}
+        label{class:"switch",input{r#type:"checkbox",role:"switch",aria_label:"Modo Produção",checked:config().mode==PaymentMode::Production,onchange:move|e|{config.write().mode=if e.checked(){PaymentMode::Production}else{PaymentMode::Test};if e.checked(){config.write().environment=Environment::Production;}}}span{}}
+       }
+       label{class:"grid gap-2",span{"Validade do Pix (minutos)"}input{r#type:"number",min:1,max:1440,required:true,value:config().expiration_seconds/60,oninput:move|e|if let Ok(n)=e.value().parse::<u32>(){config.write().expiration_seconds=n.saturating_mul(60);}}}
+       label{class:"grid gap-2",span{"Verificar pagamento a cada (segundos)"}input{r#type:"number",min:15,max:300,required:true,value:config().poll_seconds,oninput:move|e|if let Ok(n)=e.value().parse(){config.write().poll_seconds=n;}}}
+       label{class:"grid gap-2",span{"Ambiente Inter"}select{disabled:config().mode==PaymentMode::Production,value:config().environment.key(),onchange:move|e|config.write().environment=if e.value()=="production"{Environment::Production}else{Environment::Sandbox},option{value:"sandbox",selected:config().environment==Environment::Sandbox,"Teste (sandbox)"}option{value:"production",selected:config().environment==Environment::Production,"Produção"}}}
        label{class:"grid gap-2",span{"Client ID"}input{r#type:"text",autocomplete:"off",value:config().client_id,placeholder:"",oninput:move|e|config.write().client_id=e.value()}}
        label{class:"grid gap-2",span{"Client Secret"}input{r#type:"password",autocomplete:"off",value:config().client_secret,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{""},oninput:move|e|config.write().client_secret=e.value()}}
        label{class:"grid gap-2",span{"Chave Pix"}input{r#type:"text",autocomplete:"off",value:config().pix_key,placeholder:"",oninput:move|e|config.write().pix_key=e.value()}}
@@ -131,6 +150,6 @@ fn CredentialsForm(
       }
       }
      }
-     div{class:"card mt-6",h2{"Checkout"}p{class:"mt-2 text-sm text-slate-600","As compras continuam no modo de teste, sem cobrança real."}}
+     div{class:"card mt-6",h2{"Checkout"}p{class:"mt-2 text-sm text-slate-600",if status.mode==PaymentMode::Production{"Produção ativa. As compras usam Pix real e a confirmação vem do Inter."}else{"As compras continuam no modo de teste, sem cobrança real."}}}
     }
 }

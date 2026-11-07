@@ -1228,6 +1228,25 @@ async fn verify_attendant(
     let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
     let csrf = "b".repeat(64);
     assert!(context(&login, &csrf)
+        .scope(crate::finance::admin::configuration(a.into()))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(crate::finance::admin::save(
+            a.into(),
+            Default::default(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(crate::finance::inter::inter_save_configuration(
+            Default::default(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
         .scope(crate::attendant::admin::integration_configuration())
         .await
         .is_err());
@@ -1672,7 +1691,8 @@ async fn verify_finance(
             quote.token.clone(),
             "Maria Silva".into(),
             "11111111111".into(),
-            csrf.clone()
+            csrf.clone(),
+            numamatsu_finance::inter::PaymentMode::Test
         ))
         .await
         .is_err());
@@ -1684,10 +1704,42 @@ async fn verify_finance(
             "Maria Silva".into(),
             "52998224725".into(),
             csrf.clone(),
+            numamatsu_finance::inter::PaymentMode::Test,
         ))
         .await
         .unwrap();
     assert_eq!(pay.amount, 9000);
+    assert_eq!(
+        context("", &csrf)
+            .scope(api::payment_status(
+                slug.clone(),
+                product.clone(),
+                pay.token.clone(),
+                csrf.clone()
+            ))
+            .await
+            .unwrap()
+            .mode,
+        numamatsu_finance::inter::PaymentMode::Test
+    );
+    assert!(context("", &csrf)
+        .scope(api::payment_status(
+            slug.clone(),
+            "0".repeat(32),
+            pay.token.clone(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(context("", &csrf)
+        .scope(api::payment_status(
+            slug.clone(),
+            product.clone(),
+            pay.token.clone(),
+            "invalid".into()
+        ))
+        .await
+        .is_err());
     assert!(pay.qr.starts_with("data:image/svg+xml,"));
     for _ in 0..2 {
         context("", &csrf)
@@ -1700,20 +1752,26 @@ async fn verify_finance(
             .await
             .unwrap();
     }
-    let report = context(&login, &csrf).scope(api::report(30)).await.unwrap();
+    let report = context(&login, &csrf)
+        .scope(api::report(30, None))
+        .await
+        .unwrap();
     assert_eq!(
         (report.count, report.revenue, report.discounts),
         (1, 9000, 1000)
     );
     assert_eq!(
         context(&other, &csrf)
-            .scope(api::report(30))
+            .scope(api::report(30, None))
             .await
             .unwrap()
             .count,
         0
     );
-    assert!(context(&login, &csrf).scope(api::report(0)).await.is_err());
+    assert!(context(&login, &csrf)
+        .scope(api::report(0, None))
+        .await
+        .is_err());
     context(&login, &csrf)
         .scope(crate::wms::api::overview(String::new()))
         .await

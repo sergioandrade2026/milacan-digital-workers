@@ -510,7 +510,7 @@ Ative **Financeiro** em **Módulos**. Ele precisa estar incluído no plano da co
 - **Preços e descontos:** encontre o produto ou serviço e clique em **Editar preço**. Informe preço e desconto. Marque **Mostrar preço no portfólio** para exibi-lo e **Compartilhar preço com o Atendente Comercial** para autorizar o atendente. O atendente também precisa estar autorizado nas próprias configurações.
 - **Vendas:** confira as compras concluídas e exporte a lista em CSV.
 
-Com Financeiro ativo, o botão do produto ou serviço vira **Comprar**. O visitante informa nome e CPF, avança e recebe um QR code e código de teste. Ao clicar em **Copiar**, aparece **Pagamento efetuado** e ele volta ao item. Esta etapa é uma simulação: não movimenta dinheiro nem cobra pelo Inter. As vendas ficam identificadas como simuladas.
+Com Financeiro ativo, o botão do produto ou serviço vira **Comprar**. O visitante informa nome e CPF, avança e recebe um QR code e código de teste. Ao clicar em **Copiar**, aparece **Pagamento efetuado** e ele volta ao item. Esse comportamento corresponde ao modo Teste. No modo Produção, o QR code vem do Inter e somente o banco confirma o pagamento. As vendas reais e simuladas são identificadas separadamente.
 
 Com Financeiro desativado, o botão volta a **Entrar em contato** pelo WhatsApp e os preços deixam de aparecer.
 
@@ -553,3 +553,17 @@ Para manter um segredo ou certificado já salvo, deixe seu campo vazio. Cada cli
 O endereço antigo com slug continua funcionando. Para usar endereço com e sem www, cadastre os dois. Para desvincular, clique em **Remover domínio**.
 
 O administrador define o **Número máximo de domínios próprios** ao criar ou editar cada plano. Use zero para planos sem esse recurso.
+
+
+### Escolher Teste ou Produção no Financeiro
+
+O administrador abre **Módulos → Financeiro → Configurar** e seleciona o cliente.
+
+- **Modo Produção desligado:** mantém a compra de teste. O código não cobra dinheiro; ao copiar, aparece a confirmação simulada.
+- **Modo Produção ligado:** utiliza Pix real do Inter. Preencha as credenciais e os arquivos da conta recebedora, escolha o ambiente Produção e clique em **Salvar configuração**. A plataforma confere a autenticação antes de ativar.
+
+Defina também a validade do Pix e o intervalo de verificação. Não é necessário configurar webhook ou fluxo no n8n para os pagamentos.
+
+Na compra real, o visitante informa nome e CPF e aguarda o QR code. Depois de pagar no aplicativo do banco, a página confirma automaticamente. **Copiar o código não confirma um pagamento real.** Se recarregar a mesma aba, a compra pendente será retomada.
+
+Em **Financeiro**, o filtro **Vendas exibidas** separa vendas reais e de teste. A aba **Pagamentos Pix** mostra cobranças pendentes, confirmadas ou que precisam de conferência. Trocar para Teste não apaga vendas nem interrompe a verificação de Pix reais já emitidos.

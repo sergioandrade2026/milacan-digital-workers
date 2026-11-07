@@ -10,9 +10,15 @@ pub fn Finance() -> Element {
     let mut tab = use_signal(|| "insights".to_owned());
     let mut days = use_signal(|| 30u32);
     let mut search = use_signal(String::new);
-    let mut data = use_server_future(move || super::api::report(days()))?;
+    let mut dataset = use_signal(|| None::<bool>);
+    let mut data = use_server_future(move || super::api::report(days(), dataset()))?;
     let mut prices = use_server_future(super::api::prices)?;
     let mut editing = use_signal(|| None::<PricedItem>);
+    use_effect(move || {
+        spawn(async move {
+            while let Ok(value)=document::eval("await new Promise(resolve=>setTimeout(resolve,15000)); return document.visibilityState==='visible';").await{if value.as_bool()==Some(true){data.restart();}}
+        });
+    });
     let report = data
         .read()
         .as_ref()
@@ -27,12 +33,12 @@ pub fn Finance() -> Element {
         .unwrap_or_default();
     rsx! {div {
         div {class:"page-heading",p {class:"eyebrow","FINANCEIRO"}h1 {"Seu negócio em números"}
-            div {class:"actions mt-4",span {class:"badge","Vendas de teste"}label {"Período" select {value:days().to_string(),onchange:move|e|{if let Ok(v)=e.value().parse(){days.set(v)}},option {value:"7","Últimos 7 dias"}option {value:"30","Últimos 30 dias"}option {value:"90","Últimos 90 dias"}option {value:"365","Último ano"}}}}
+            div {class:"actions mt-4",label{r#for:"finance-dataset","Vendas exibidas" select{id:"finance-dataset",aria_label:"Vendas exibidas",value:match dataset(){None=>"current",Some(true)=>"real",Some(false)=>"test"},onchange:move|e|dataset.set(match e.value().as_str(){"real"=>Some(true),"test"=>Some(false),_=>None}),option{value:"current",selected:dataset().is_none(),"Modo atual"}option{value:"real",selected:dataset()==Some(true),"Reais"}option{value:"test",selected:dataset()==Some(false),"De teste"}}}span {class:"badge",if report.production{"Vendas reais"}else{"Vendas de teste"}}label {"Período" select {value:days().to_string(),onchange:move|e|{if let Ok(v)=e.value().parse(){days.set(v)}},option {value:"7",selected:days()==7,"Últimos 7 dias"}option {value:"30",selected:days()==30,"Últimos 30 dias"}option {value:"90",selected:days()==90,"Últimos 90 dias"}option {value:"365",selected:days()==365,"Último ano"}}}}
         }
         if let Some(Err(e))=&*data.read(){numamatsu_ui::Notice{message:e.to_string()}}
         if let Some(Err(e))=&*prices.read(){numamatsu_ui::Notice{message:e.to_string()}}
-        nav {class:"dashboard-tabs",aria_label:"Financeiro",for (key,label) in [("insights","Agente financeiro"),("kpis","KPIs e relatórios"),("prices","Preços e descontos"),("sales","Vendas")] {button {r#type:"button",class:if tab()==key{"dashboard-tab dashboard-tab-active !shadow-none"}else{"dashboard-tab !shadow-none"},onclick:move |_|tab.set(key.into()),"{label}"}}}
-        if tab()=="insights" {section {class:"space-y-4",h2 {class:"mb-5 text-xl font-semibold","Insights do período"}for (index,insight) in report.insights.iter().enumerate(){article {class:"card flex items-start gap-4",key:"{index}",span {class:"flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600",numamatsu_ui::Icon{name:"modules",class:"size-5"}}p {class:"!m-0 leading-7","{insight}"}}}}}
+        nav {class:"dashboard-tabs",aria_label:"Financeiro",for (key,label) in [("insights","Agente financeiro"),("kpis","KPIs e relatórios"),("prices","Preços e descontos"),("sales","Vendas"),("payments","Pagamentos Pix")] {button {r#type:"button",class:if tab()==key{"dashboard-tab dashboard-tab-active !shadow-none"}else{"dashboard-tab !shadow-none"},onclick:move |_|tab.set(key.into()),"{label}"}}}
+        if tab()=="payments"{PaymentTransactions{}}else if tab()=="insights" {section {class:"space-y-4",h2 {class:"mb-5 text-xl font-semibold","Insights do período"}for (index,insight) in report.insights.iter().enumerate(){article {class:"card flex items-start gap-4",key:"{index}",span {class:"flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600",numamatsu_ui::Icon{name:"modules",class:"size-5"}}p {class:"!m-0 leading-7","{insight}"}}}}}
         else if tab()=="kpis" {Indicators {report:report.clone()}}
         else if tab()=="prices" {
             label {class:"mb-5 block","Pesquisar produto ou serviço" input {value:search(),maxlength:200,oninput:move |e|search.set(e.value())}}
@@ -151,60 +157,204 @@ fn Sales(report: Report) -> Element {
                     )
                 };
                 format!(
-                    "{};{};{};{};{};{};Simulada",
+                    "{};{};{};{};{};{};{}",
                     cell(&s.name),
                     cell(&s.kind),
                     cell(&s.buyer),
                     s.amount,
                     s.discount,
-                    s.created
+                    s.created,
+                    if report.production {
+                        "Real"
+                    } else {
+                        "Simulada"
+                    }
                 )
             })
             .collect::<Vec<_>>()
             .join("\n")
     );
-    rsx! {section {div {class:"row-heading",h2 {"Últimas 100 vendas do período"}a {class:"button secondary",download:"vendas-simuladas.csv",href:format!("data:text/csv;charset=utf-8,{}",encode(&csv)),"Exportar CSV"}}
+    rsx! {section {div {class:"row-heading",h2 {"Últimas 100 vendas do período"}a {class:"button secondary",download:if report.production{"vendas-reais.csv"}else{"vendas-simuladas.csv"},href:format!("data:text/csv;charset=utf-8,{}",encode(&csv)),"Exportar CSV"}}
         if report.sales.is_empty(){numamatsu_ui::Empty {title:"Nenhuma venda",description:"As compras concluídas aparecerão aqui."}}
-        div {class:"grid gap-4 sm:grid-cols-2",for sale in &report.sales {article {class:"card",key:"{sale.id}",div {class:"row-heading",h3 {class:"break-words","{sale.name}"}span {class:"badge","Simulada"}}p {"{sale.buyer}"}p {class:"!font-semibold !text-slate-900","{money(sale.amount)}"}p {class:"!text-xs break-all","Pedido: {sale.id}"}}}}
+        div {class:"grid gap-4 sm:grid-cols-2",for sale in &report.sales {article {class:"card",key:"{sale.id}",div {class:"row-heading",h3 {class:"break-words","{sale.name}"}span {class:"badge",if report.production{"Real"}else{"Simulada"}}}p {"{sale.buyer}"}p {class:"!font-semibold !text-slate-900","{money(sale.amount)}"}p {class:"!text-xs break-all","Pedido: {sale.id}"}}}}
     }}
 }
 #[component]
 pub fn Checkout(slug: String, item: String) -> Element {
+    use numamatsu_finance::inter::PaymentMode;
     let query_slug = slug.clone();
     let query_item = item.clone();
-    let quote =
+    let mut quote =
         use_server_future(move || super::api::quote(query_slug.clone(), query_item.clone()))?;
     let mut name = use_signal(String::new);
     let mut cpf = use_signal(String::new);
     let mut payment = use_signal(|| None::<Payment>);
+    let mut token = use_signal(String::new);
     let mut busy = use_signal(|| false);
+    let mut restoring = use_signal(|| true);
     let mut error = use_signal(String::new);
     let nav = use_navigator();
-    let q = quote.read().as_ref().and_then(|r| r.as_ref().ok()).cloned();
-    rsx! {main {class:"min-h-screen bg-slate-50 px-4 py-8 sm:py-14",
-        div {class:"mx-auto max-w-lg",Link {class:"mb-6 inline-flex min-h-11 items-center text-sm text-indigo-700",to:crate::portfolio::domains::route(Route::PublicPortfolio{slug:slug.clone()}),"← Voltar ao portfólio"}
-            section {class:"card !p-6 sm:!p-8",span {class:"badge mb-5","Teste · sem cobrança real"}
-                if let Some(q)=q {
-                    h1 {class:"mb-2 text-2xl font-semibold text-slate-900","{q.name}"}p {class:"!mb-6 !text-xl !font-semibold !text-slate-900","{money(payment().as_ref().map(|p|p.amount).unwrap_or(q.amount))}"}
-                    if let Some(p)=payment() {
-                        h2 {class:"!text-lg","Pagamento Pix"}
-                        img {src:p.qr.clone(),alt:"QR code demonstrativo, sem valor de pagamento",class:"mx-auto my-5 aspect-square w-full max-w-64 rounded-xl border border-slate-200 bg-white p-3"}
-                        label {"Código de teste" textarea {readonly:true,rows:3,class:"font-mono text-xs",value:p.code.clone()}}
-                        button {class:"button primary full",disabled:busy(),onclick:{let slug=slug.clone();let item=item.clone();let kind=q.kind.clone();move |_|{let slug=slug.clone();let item=item.clone();let kind=kind.clone();let p=p.clone();async move{busy.set(true);error.set(String::new());let result=async {
-                            document::eval(&format!("await navigator.clipboard.writeText(decodeURIComponent('{}')); return null;",encode(&p.code))).await.map_err(|_|ServerFnError::new("Não foi possível copiar. Permita o acesso à área de transferência."))?;
-                            let csrf=crate::identity::api::csrf().await?;super::api::confirm(slug.clone(),item.clone(),p.token,csrf).await?;document::eval("window.alert('Pagamento efetuado'); return null;").await.map_err(|_|ServerFnError::new("Pagamento simulado concluído. Volte ao produto."))?;Ok::<_,ServerFnError>(())}.await;
-                            match result{Ok(())=>{nav.push(crate::portfolio::domains::route(if kind=="service"{Route::PublicService{slug,item}}else{Route::PublicProduct{slug,item}}));},Err(e)=>error.set(e.to_string())}busy.set(false);
-                        }}},if busy(){"Processando…"}else{"Copiar"}}
+    let storage_key = encode(&format!("numamatsu-checkout:{slug}:{item}"));
+    use_effect({
+        let slug = slug.clone();
+        let item = item.clone();
+        let key = storage_key.clone();
+        move || {
+            let slug = slug.clone();
+            let item = item.clone();
+            let key = key.clone();
+            spawn(async move {
+                let saved = document::eval(&format!(
+                    "return sessionStorage.getItem(decodeURIComponent('{key}')) || ''; "
+                ))
+                .await;
+                if let Ok(value) = saved {
+                    if let Some(saved) = value
+                        .as_str()
+                        .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                    {
+                        token.set(saved.into());
+                        if let Ok(csrf) = crate::identity::api::csrf().await {
+                            if let Ok(p) =
+                                super::api::payment_status(slug, item, saved.into(), csrf).await
+                            {
+                                payment.set(Some(p));
+                            }
+                        }
+                    }
+                }
+                restoring.set(false);
+            });
+        }
+    });
+    use_effect({
+        let slug = slug.clone();
+        let item = item.clone();
+        let key = storage_key.clone();
+        move || {
+            let slug = slug.clone();
+            let item = item.clone();
+            let key = key.clone();
+            spawn(async move {
+                loop {
+                    if document::eval(
+                        "await new Promise(resolve => setTimeout(resolve, 5000)); return null;",
+                    )
+                    .await
+                    .is_err()
+                    {
+                        break;
+                    }
+                    let Some(p) = payment() else { continue };
+                    if p.mode != PaymentMode::Production {
+                        continue;
+                    }
+                    if p.paid {
+                        let _=document::eval(&format!("sessionStorage.removeItem(decodeURIComponent('{key}')); window.alert('Pagamento confirmado'); return null;")).await;
+                        let kind = quote
+                            .read()
+                            .as_ref()
+                            .and_then(|r| r.as_ref().ok())
+                            .map(|q| q.kind.clone())
+                            .unwrap_or_default();
+                        nav.push(crate::portfolio::domains::route(if kind == "service" {
+                            Route::PublicService {
+                                slug: slug.clone(),
+                                item: item.clone(),
+                            }
+                        } else {
+                            Route::PublicProduct {
+                                slug: slug.clone(),
+                                item: item.clone(),
+                            }
+                        }));
+                        break;
+                    }
+                    if matches!(p.state.as_str(), "removed") {
+                        continue;
+                    }
+                    let response = async {
+                        let csrf = crate::identity::api::csrf().await?;
+                        super::api::payment_status(slug.clone(), item.clone(), p.token, csrf).await
+                    }
+                    .await;
+                    if let Ok(updated) = response {
+                        payment.set(Some(updated));
+                    }
+                }
+            });
+        }
+    });
+    let q = quote
+        .read()
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .cloned()
+        .or_else(|| {
+            payment().map(|p| super::api::Quote {
+                name: p.name,
+                amount: p.amount,
+                token: p.token,
+                kind: p.kind,
+                mode: p.mode,
+            })
+        });
+    rsx! {main{class:"min-h-screen bg-slate-50 px-4 py-8 sm:py-14",
+        div{class:"mx-auto max-w-lg",
+            Link{class:"mb-6 inline-flex min-h-11 items-center text-sm text-indigo-700",to:crate::portfolio::domains::route(Route::PublicPortfolio{slug:slug.clone()}),"← Voltar ao portfólio"}
+            section{class:"card !p-6 sm:!p-8",
+                if let Some(q)=q{
+                    span{class:"badge mb-5",if payment().as_ref().map(|p|p.mode).unwrap_or(q.mode)==PaymentMode::Production{"Produção · pagamento Pix"}else{"Teste · sem cobrança real"}}
+                    h1{class:"mb-2 text-2xl font-semibold text-slate-900",{payment().map(|p|p.name).unwrap_or_else(||q.name.clone())}}
+                    p{class:"!mb-6 !text-xl !font-semibold !text-slate-900","{money(payment().as_ref().map(|p|p.amount).unwrap_or(q.amount))}"}
+                    if let Some(p)=payment(){
+                        if p.paid{h2{class:"!text-lg","Pagamento confirmado"}}
+                        else if matches!(p.state.as_str(),"expired"|"removed"){h2{class:"!text-lg","Este pagamento expirou ou foi encerrado"}
+                            button{class:"button secondary full mt-4",onclick:{let key=storage_key.clone();move|_|{let key=key.clone();async move{let _=document::eval(&format!("sessionStorage.removeItem(decodeURIComponent('{key}')); return null;")).await;payment.set(None);token.set(String::new());quote.restart();}}},"Iniciar nova compra"}
+                        }
+                        else if p.state=="review"{h2{class:"!text-lg","Conferindo pagamento"}p{class:"mt-3 text-sm text-slate-600","Aguarde a confirmação do banco. Não pague novamente."}}
+                        else if p.qr.is_empty(){h2{class:"!text-lg","Preparando seu Pix"}p{class:"mt-3 text-sm text-slate-600","Aguarde a resposta do Inter. Esta página será atualizada automaticamente."}}
+                        else{
+                            h2{class:"!text-lg","Pagamento Pix"}
+                            img{src:p.qr.clone(),alt:if p.mode==PaymentMode::Production{"QR code Pix para pagamento"}else{"QR code demonstrativo, sem valor de pagamento"},class:"mx-auto my-5 aspect-square w-full max-w-64 rounded-xl border border-slate-200 bg-white p-3"}
+                            label{if p.mode==PaymentMode::Production{"Pix copia e cola"}else{"Código de teste"}textarea{readonly:true,rows:3,class:"font-mono text-xs",value:p.code.clone()}}
+                            if p.mode==PaymentMode::Production{p{class:"my-4 text-sm text-slate-600","Aguardando pagamento. A confirmação será automática após o recebimento pelo banco."}}
+                            button{class:"button primary full",disabled:busy(),onclick:{let slug=slug.clone();let item=item.clone();let kind=q.kind.clone();let key=storage_key.clone();move|_|{let slug=slug.clone();let item=item.clone();let kind=kind.clone();let p=p.clone();let key=key.clone();async move{
+                                busy.set(true);error.set(String::new());
+                                let result=async{
+                                    document::eval(&format!("await navigator.clipboard.writeText(decodeURIComponent('{}')); return null;",encode(&p.code))).await.map_err(|_|ServerFnError::new("Não foi possível copiar. Permita o acesso à área de transferência."))?;
+                                    if p.mode==PaymentMode::Test{
+                                        let csrf=crate::identity::api::csrf().await?;
+                                        super::api::confirm(slug.clone(),item.clone(),p.token,csrf).await?;
+                                        document::eval(&format!("sessionStorage.removeItem(decodeURIComponent('{key}')); window.alert('Pagamento efetuado'); return null;")).await.map_err(|_|ServerFnError::new("Pagamento simulado concluído. Volte ao produto."))?;
+                                        nav.push(crate::portfolio::domains::route(if kind=="service"{Route::PublicService{slug,item}}else{Route::PublicProduct{slug,item}}));
+                                    }
+                                    Ok::<_,ServerFnError>(())
+                                }.await;
+                                if let Err(e)=result{error.set(e.to_string())}busy.set(false);
+                            }}},if busy(){"Processando…"}else{"Copiar"}}
+                        }
                     }else{
-                        h2 {class:"!text-lg","Seus dados"}
-                        form {onsubmit:{let slug=slug.clone();let item=item.clone();move |e|{e.prevent_default();let slug=slug.clone();let item=item.clone();let token=q.token.clone();async move {busy.set(true);error.set(String::new());let result=async{let csrf=crate::identity::api::csrf().await?;super::api::begin(slug,item,token,name(),cpf(),csrf).await}.await;match result{Ok(p)=>payment.set(Some(p)),Err(e)=>error.set(e.to_string())}busy.set(false);}}},
-                            fieldset {disabled:busy(),label {"Nome completo" input {required:true,maxlength:120,autocomplete:"name",value:name(),oninput:move |e|name.set(e.value())}}label {"CPF" input {required:true,maxlength:14,inputmode:"numeric",value:cpf(),oninput:move |e|cpf.set(e.value())}}}
-                            button {class:"button primary full",r#type:"submit",disabled:busy(),if busy(){"Avançando…"}else{"Avançar"}}
+                        h2{class:"!text-lg","Seus dados"}
+                        form{onsubmit:{let slug=slug.clone();let item=item.clone();let key=storage_key.clone();move|e|{e.prevent_default();let slug=slug.clone();let item=item.clone();let key=key.clone();let selected=if token().is_empty(){q.token.clone()}else{token()};let mode=q.mode;async move{
+                            busy.set(true);error.set(String::new());token.set(selected.clone());
+                            let result=async{document::eval(&format!("sessionStorage.setItem(decodeURIComponent('{key}'),'{selected}'); return null;")).await.map_err(|_|ServerFnError::new("Permita o armazenamento da compra nesta aba para continuar."))?;let csrf=crate::identity::api::csrf().await?;super::api::begin(slug,item,selected,name(),cpf(),csrf,mode).await}.await;
+                            match result{Ok(p)=>payment.set(Some(p)),Err(e)=>error.set(e.to_string())}busy.set(false);
+                        }}},
+                            fieldset{disabled:busy()||restoring(),label{"Nome completo" input{required:true,maxlength:120,autocomplete:"name",value:name(),oninput:move|e|name.set(e.value())}}label{"CPF" input{required:true,maxlength:14,inputmode:"numeric",value:cpf(),oninput:move|e|cpf.set(e.value())}}}
+                            button{class:"button primary full",r#type:"submit",disabled:busy()||restoring(),if busy(){"Avançando…"}else{"Avançar"}}
                         }
                     }
                 }else if let Some(Err(e))=&*quote.read(){numamatsu_ui::Notice{message:e.to_string()}}
                 numamatsu_ui::Notice{message:error()}
             }
         }
+    }}
+}
+#[component]
+fn PaymentTransactions() -> Element {
+    let mut data = use_server_future(super::api::transactions)?;
+    rsx! {section{div{class:"row-heading",h2{"Pagamentos Pix"}button{class:"button secondary",onclick:move|_|data.restart(),"Atualizar"}}
+        match &*data.read(){Some(Ok(rows))=>rsx!{div{class:"grid gap-4",for row in rows{article{class:"card",h3{class:"break-words font-semibold","{row.name}"}p{"{money(row.amount)}"}p{class:"text-sm text-slate-600",match row.state.as_str(){"paid"=>"Pagamento confirmado","active"=>"Aguardando pagamento","expired"=>"Expirado","removed"=>"Encerrado","review"=>"Precisa de conferência",_=>"Preparando cobrança"}}if !row.error.is_empty(){p{class:"mt-2 text-sm text-rose-700","O banco ainda não confirmou esta consulta. A plataforma continuará verificando."}}p{class:"mt-2 break-all font-mono text-xs text-slate-500","Pedido: {row.id}"}}}}},Some(Err(e))=>rsx!{numamatsu_ui::Notice{message:e.to_string()}},None=>rsx!{p{"Carregando…"}}}
     }}
 }

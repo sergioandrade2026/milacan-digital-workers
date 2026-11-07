@@ -143,5 +143,10 @@ fn main() {
     });
     #[cfg(feature = "server")]
     portfolio::domains::start_worker();
+    #[cfg(feature = "server")]
+    numamatsu_finance::inter::service::start_worker().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     dioxus::launch(application::App);
 }

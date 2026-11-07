@@ -1,5 +1,7 @@
 # Revisão da integração Inter PJ Pix — 06/11/2026
 
+**Registro histórico:** os bloqueadores de implementação descritos abaixo foram tratados na entrega dos modos Teste/Produção. Consulte o [funcionamento atual](inter-pix-backend.md). A validação na conta real depende das credenciais e dos pagamentos do cliente; os testes da implementação usam banco simulado com mTLS.
+
 ## Resultado
 
 A integração está implementada para a etapa solicitada: configurar credenciais, autenticar, criar e consultar cobranças no backend, mantendo o checkout público simulado. **Ela ainda não representa um fluxo completo de recebimento real em produção.**
