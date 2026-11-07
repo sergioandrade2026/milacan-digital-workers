@@ -1,6 +1,8 @@
 """Explicit operator recovery of the existing default platform administrator."""
 import os
 import sys
+import secrets
+from pathlib import Path
 
 import psycopg
 from psycopg import sql
@@ -10,7 +12,15 @@ from argon2 import PasswordHasher
 def reset():
     schema = os.environ.get("NUMAMATSU_DATABASE_SCHEMA", "numamatsu")
     # Match the application's Argon2id parameters; the password is temporary.
-    password_hash = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1).hash("admin")
+    temporary = "Aa1!" + secrets.token_urlsafe(24)
+    password_hash = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1).hash(temporary)
+    output = Path(os.environ.get("NUMAMATSU_RECOVERY_OUTPUT", "/recovery-output/admin-recovery.txt"))
+    fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as file:
+        os.fchmod(file.fileno(), 0o600)
+        file.write(temporary + "\n")
+        file.flush()
+        os.fsync(file.fileno())
     with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
@@ -35,7 +45,7 @@ def reset():
                 "INSERT INTO core_audit(actor_id,action,entity_id) VALUES(%s,%s,%s)",
                 (user_id, "administrator.recovered", user_id),
             )
-    print("Default administrator recovered; password change required at next login.")
+    print("Administrator recovered with a random temporary password in the protected server recovery file. Retrieve through SSH, change at next login and delete the file. MFA was not removed.")
 
 
 if __name__ == "__main__":

@@ -9,9 +9,11 @@ pub struct Compiled {
 }
 fn safe_css(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
-    !["@import", "url(", "expression(", "-moz-binding", "</style"]
-        .iter()
-        .any(|s| lower.contains(s))
+    !value.contains('\\')
+        && !value.contains("/*")
+        && !["@import", "url(", "expression(", "-moz-binding", "</style"]
+            .iter()
+            .any(|s| lower.contains(s))
 }
 pub fn compile(html: &str) -> Result<Compiled, String> {
     if html.is_empty() || html.len() > 1024 * 1024 {

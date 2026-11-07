@@ -48,13 +48,14 @@ impl Repository {
                 |r| r.get(0),
             )
             .map_err(error)?;
-        if latest > 3 {
+        if latest > 4 {
             return Err("Banco mais recente que esta aplicação. Atualize o servidor.".into());
         }
         for (version, sql) in [
             (1i64, include_str!("001.sql")),
             (2, include_str!("002.sql")),
             (3, include_str!("003.sql")),
+            (4, include_str!("004.sql")),
         ] {
             let checksum = numamatsu_storage::checksum(sql);
             let stored: Option<String> = tx

@@ -295,7 +295,7 @@ fn Credentials() -> Element {
                     input {
                         r#type: "password",
                         minlength: 8,
-                        maxlength: 16,
+                        maxlength: 128,
                         pattern: crate::application::forms::PASSWORD_PATTERN,
                         autocomplete: "new-password",
                         value: password(),
@@ -306,7 +306,7 @@ fn Credentials() -> Element {
                     "Confirmar nova senha"
                     input {
                         r#type: "password",
-                        maxlength: 16,
+                        maxlength: 128,
                         autocomplete: "new-password",
                         value: confirmation(),
                         oninput: move |e| confirmation.set(e.value()),

@@ -224,7 +224,7 @@ impl Repository {
             data.verify_token = previous.verify_token;
         }
         if data.n8n_key.trim().is_empty() {
-            data.n8n_key = previous.n8n_key;
+            data.n8n_key = previous.n8n_key; // gitleaks:allow -- variable assignment, no literal secret
         }
         let data = validate(data)?;
         if previous.app_id != data.app_id {

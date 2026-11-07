@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 use numamatsu_finance::inter::{Configuration, ConnectionStatus, Environment, PaymentMode};
 
 #[cfg(feature = "server")]
-fn access(account: &str, csrf: Option<&str>) -> Result<(), ServerFnError> {
+fn access(account: &str, csrf: Option<&str>) -> Result<String, ServerFnError> {
     let (db, s) = if let Some(csrf) = csrf {
         crate::transport::security::write(csrf)?
     } else {
@@ -11,7 +11,22 @@ fn access(account: &str, csrf: Option<&str>) -> Result<(), ServerFnError> {
     numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
     numamatsu_core::administration::infrastructure::use_cases::client(&db, &s, account)
         .map_err(ServerFnError::new)?;
-    Ok(())
+    Ok(s.user.id)
+}
+#[cfg(feature = "server")]
+fn step_up(account: &str, csrf: &str, password: &str) -> Result<String, ServerFnError> {
+    let actor = access(account, Some(csrf))?;
+    let c = crate::transport::security::context()?;
+    let token =
+        crate::transport::security::cookie(&c, &crate::transport::security::name("session"));
+    let mut db =
+        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
+    let s = numamatsu_core::identity::infrastructure::use_cases::reauthenticate(
+        &mut db, &token, password,
+    )
+    .map_err(ServerFnError::new)?;
+    numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
+    Ok(actor)
 }
 #[server]
 pub async fn configuration(
@@ -34,10 +49,21 @@ pub async fn save(
     account: String,
     config: Configuration,
     csrf: String,
+    password: String,
+    otp: String,
 ) -> Result<ConnectionStatus, ServerFnError> {
-    access(&account, Some(&csrf))?;
+    let actor = step_up(&account, &csrf, &password)?;
     let mut repository = numamatsu_finance::inter::repository::Repository::configured()
         .map_err(ServerFnError::new)?;
+    let current_production = repository
+        .checkout_mode(&account)
+        .map_err(ServerFnError::new)?
+        == PaymentMode::Production;
+    if current_production || config.mode == PaymentMode::Production {
+        numamatsu_finance::inter::mfa::Repository::configured()
+            .and_then(|mut r|r.authorize(&actor,&otp))
+            .map_err(|_|ServerFnError::new("Ative seu autenticador e informe um código válido ainda não utilizado ou um código de recuperação."))?;
+    }
     let config = repository
         .effective_configuration(&account, config)
         .map_err(ServerFnError::new)?;
@@ -49,14 +75,16 @@ pub async fn save(
             .await
             .map_err(ServerFnError::new)?;
     }
+    // External validation can take seconds: revocation during OAuth must still take effect.
+    access(&account, Some(&csrf))?;
     repository
-        .save_configuration(&account, config)
+        .save_configuration_audited(&account, config, &actor)
         .map_err(ServerFnError::new)?;
     numamatsu_finance::inter::service::status(&account).map_err(ServerFnError::new)
 }
 #[server]
-pub async fn check(account: String, csrf: String) -> Result<bool, ServerFnError> {
-    access(&account, Some(&csrf))?;
+pub async fn check(account: String, csrf: String, password: String) -> Result<bool, ServerFnError> {
+    step_up(&account, &csrf, &password)?;
     numamatsu_finance::inter::service::check_connection(&account)
         .await
         .map_err(ServerFnError::new)?;
@@ -71,6 +99,7 @@ pub fn AdminFinance() -> Element {
      Link{to:crate::application::Route::AdminModules{},class:"mb-5 inline-flex min-h-11 items-center text-sm font-medium text-indigo-700","← Módulos da plataforma"}
      div{class:"page-heading",p{class:"eyebrow","CONFIGURAÇÕES · FINANCEIRO"}h1{"Inter PJ · Pix"}}
      div{class:"dashboard-tabs",role:"tablist",aria_label:"Configurações do Financeiro",button{class:"dashboard-tab dashboard-tab-active !shadow-none",role:"tab",aria_selected:"true","Credenciais do Inter"}}
+     super::mfa::MfaSettings{}
      div{class:"card mt-6",
       label{r#for:"inter-client","Cliente"}
       select{id:"inter-client",value:selected(),onchange:move|e|selected.set(e.value()),
@@ -105,6 +134,8 @@ fn CredentialsForm(
     onrefresh: EventHandler<()>,
 ) -> Element {
     let mut config = use_signal(|| initial);
+    let mut password = use_signal(String::new);
+    let mut otp = use_signal(String::new);
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
     let mut success = use_signal(|| false);
@@ -116,7 +147,8 @@ fn CredentialsForm(
        event.prevent_default();
        let account=account.clone();async move{
         busy.set(true);message.set(String::new());success.set(false);
-        let result=async{let csrf=crate::identity::api::csrf().await?;save(account,config(),csrf).await}.await;
+        let result=async{let csrf=crate::identity::api::csrf().await?;save(account,config(),csrf,password(),otp()).await}.await;
+        password.set(String::new());otp.set(String::new());
         match result{Ok(_)=>{config.write().client_secret.clear();config.write().certificate_pem.clear();config.write().private_key_pem.clear();success.set(true);message.set("Configuração salva.".into());onrefresh.call(());},Err(e)=>message.set(e.to_string())}
         busy.set(false);
        }
@@ -136,13 +168,16 @@ fn CredentialsForm(
        label{class:"grid min-w-0 gap-2 sm:col-span-2",span{"Certificado (.crt ou .pem)"}textarea{class:"min-h-32 font-mono text-xs",spellcheck:"false",autocomplete:"off",value:config().certificate_pem,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{"Cole o conteúdo do arquivo PEM"},oninput:move|e|config.write().certificate_pem=e.value()}}
        label{class:"grid min-w-0 gap-2 sm:col-span-2",span{"Chave privada (.key ou .pem)"}textarea{class:"min-h-32 font-mono text-xs",spellcheck:"false",autocomplete:"off",value:config().private_key_pem,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{"Cole o conteúdo do arquivo PEM"},oninput:move|e|config.write().private_key_pem=e.value()}}
       }
+      label{class:"mt-5 grid gap-2",span{"Sua senha de administrador"}input{r#type:"password",autocomplete:"current-password",required:true,value:password(),oninput:move|e|password.set(e.value())}}
+      if config().mode==PaymentMode::Production || status.mode==PaymentMode::Production {label{class:"mt-4 grid gap-2",span{"Código do autenticador ou de recuperação"}input{r#type:"text",autocomplete:"one-time-code",maxlength:32,required:true,value:otp(),oninput:move|e|otp.set(e.value())}}}
       numamatsu_ui::Notice{message:message(),success:success()}
       div{class:"mt-6 flex flex-col gap-3 sm:flex-row",
        button{r#type:"submit",class:"button primary",disabled:busy(),if busy(){"Aguarde…"}else{"Salvar configuração"}}
        button{r#type:"button",class:"button secondary",disabled:busy()||!configured,onclick:move|_|{
         let account=account.clone();async move{
          busy.set(true);message.set(String::new());success.set(false);
-         let result=async{let csrf=crate::identity::api::csrf().await?;check(account,csrf).await}.await;
+         let result=async{let csrf=crate::identity::api::csrf().await?;check(account,csrf,password()).await}.await;
+         password.set(String::new());
          match result{Ok(_)=>{success.set(true);message.set("Conexão com o Inter verificada.".into());},Err(e)=>message.set(e.to_string())}
          busy.set(false);
         }

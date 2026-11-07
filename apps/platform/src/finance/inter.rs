@@ -1,4 +1,4 @@
-//! Private bank integration. Public checkout continues to use finance::api::begin/confirm.
+//! Private bank integration. Public checkout uses begin/status; only Test uses confirm.
 use dioxus::prelude::*;
 use numamatsu_finance::inter::{Charge, Configuration, ConnectionStatus, CreateInput};
 #[cfg(feature = "server")]
@@ -25,11 +25,13 @@ pub async fn inter_status() -> Result<ConnectionStatus, ServerFnError> {
 pub async fn inter_save_configuration(
     configuration: Configuration,
     csrf: String,
+    password: String,
+    otp: String,
 ) -> Result<ConnectionStatus, ServerFnError> {
     let (_, s) = crate::transport::security::write(&csrf)?;
     numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
     let account = access(Some(&csrf))?;
-    super::admin::save(account, configuration, csrf).await
+    super::admin::save(account, configuration, csrf, password, otp).await
 }
 #[server]
 pub async fn inter_check_connection(csrf: String) -> Result<bool, ServerFnError> {
@@ -66,8 +68,8 @@ pub async fn inter_create_charge(
     .map_err(ServerFnError::new)
 }
 #[server]
-pub async fn inter_refresh_charge(id: String) -> Result<Charge, ServerFnError> {
-    numamatsu_finance::inter::service::refresh(&access(None)?, &id)
+pub async fn inter_refresh_charge(id: String, csrf: String) -> Result<Charge, ServerFnError> {
+    numamatsu_finance::inter::service::refresh(&access(Some(&csrf))?, &id)
         .await
         .map_err(ServerFnError::new)
 }

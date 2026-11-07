@@ -46,7 +46,15 @@ impl Repository {
         })
         .transpose()
     }
-    pub fn save_configuration(&mut self, account: &str, mut c: Configuration) -> Result<(), Error> {
+    pub fn save_configuration(&mut self, account: &str, c: Configuration) -> Result<(), Error> {
+        self.save_configuration_audited(account, c, "system")
+    }
+    pub fn save_configuration_audited(
+        &mut self,
+        account: &str,
+        mut c: Configuration,
+        actor: &str,
+    ) -> Result<(), Error> {
         let tx = self.connection.transaction().map_err(|_| Error::Storage)?;
         tx.lock_scope(&format!("inter:{account}"))
             .map_err(|_| Error::Storage)?;
@@ -81,7 +89,7 @@ impl Repository {
         }
         let count: i64 = tx
             .query_row(
-                "SELECT (SELECT count(*) FROM finance_inter_connections)+(SELECT count(*) FROM finance_inter_connection_versions)",
+                "SELECT (SELECT count(*) FROM finance_inter_connections)+(SELECT count(*) FROM finance_inter_connection_versions)+(SELECT count(*) FROM finance_admin_mfa)",
                 params![],
                 |r| r.get(0),
             )
@@ -94,6 +102,16 @@ impl Repository {
         .map_err(|_| Error::Storage)?;
         tx.execute("INSERT INTO finance_inter_connections(account,ciphertext,updated,checkout_mode) VALUES($1,$2,$3,$4) ON CONFLICT(account) DO UPDATE SET ciphertext=EXCLUDED.ciphertext,updated=EXCLUDED.updated,checkout_mode=EXCLUDED.checkout_mode",params![account,encrypted,crate::infrastructure::now(),c.mode.key()]).map_err(|_|Error::Storage)?;
         Self::archive(&tx, account, &c)?;
+        tx.execute(
+            "INSERT INTO finance_audit(account,actor,action,entity) VALUES($1,$2,$3,$4)",
+            params![
+                account,
+                actor,
+                format!("inter.configuration.{}", c.mode.key()),
+                identity(&c)
+            ],
+        )
+        .map_err(|_| Error::Storage)?;
         tx.commit().map_err(|_| Error::Storage)
     }
     fn archive(
@@ -265,6 +283,9 @@ mod tests {
         connection
             .execute_batch(include_str!("../003.sql"))
             .unwrap();
+        connection
+            .execute_batch(include_str!("../004.sql"))
+            .unwrap();
         let mut repo = Repository { connection };
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["localhost".into()])
@@ -401,17 +422,36 @@ impl Repository {
         interval: u32,
     ) -> Result<(), Error> {
         let tx = self.connection.transaction().map_err(|_| Error::Storage)?;
-        let saved:(String,String,i64)=tx.query_row("SELECT state,lease_token,amount FROM finance_inter_charges WHERE account=$1 AND id=$2 FOR UPDATE",params![a,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|_|Error::Storage)?;
+        let saved:(String,String,i64,String,String,String)=tx.query_row("SELECT state,lease_token,amount,txid,item_id,environment FROM finance_inter_charges WHERE account=$1 AND id=$2 FOR UPDATE",params![a,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).map_err(|_|Error::Storage)?;
         if saved.1 != lease || saved.2 != charge.amount_cents {
             return Err(Error::Conflict);
+        }
+        if charge.id != id
+            || charge.item_id != saved.4
+            || charge.txid != saved.3
+            || (saved.5 != "legacy" && charge.environment.key() != saved.5)
+            || charge.paid != (charge.state == "paid")
+            || (charge.paid
+                && (charge.bank_status != "CONCLUIDA"
+                    || charge.receipts.is_empty()
+                    || charge.received_cents != charge.amount_cents
+                    || charge.receipts.iter().try_fold(0i64, |sum, r| {
+                        if r.amount > 0 {
+                            sum.checked_add(r.amount)
+                        } else {
+                            None
+                        }
+                    }) != Some(charge.amount_cents)))
+        {
+            return Err(Error::InvalidResponse);
         }
         if saved.0 == "paid" && !charge.paid {
             return Err(Error::InvalidResponse);
         }
         for receipt in &charge.receipts {
             tx.execute("INSERT INTO finance_inter_receipts(environment,account,charge_id,e2e_id,amount,received_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(environment,e2e_id) DO NOTHING",params![charge.environment.key(),a,id,receipt.id,receipt.amount,receipt.received_at]).map_err(|_|Error::Storage)?;
-            let original:(String,String,i64)=tx.query_row("SELECT account,charge_id,amount FROM finance_inter_receipts WHERE environment=$1 AND e2e_id=$2",params![charge.environment.key(),receipt.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|_|Error::Storage)?;
-            if original != (a.into(), id.into(), receipt.amount) {
+            let original:(String,String,i64,i64)=tx.query_row("SELECT account,charge_id,amount,received_at FROM finance_inter_receipts WHERE environment=$1 AND e2e_id=$2",params![charge.environment.key(),receipt.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(|_|Error::Storage)?;
+            if original != (a.into(), id.into(), receipt.amount, receipt.received_at) {
                 return Err(Error::InvalidResponse);
             }
         }
@@ -512,6 +552,9 @@ impl Repository {
         connection
             .execute_batch(include_str!("../003.sql"))
             .unwrap();
+        connection
+            .execute_batch(include_str!("../004.sql"))
+            .unwrap();
         Self { connection }
     }
     pub(crate) fn test_connection(&self) -> &Connection {
@@ -582,7 +625,7 @@ mod settlement_tests {
             receipts: vec![super::super::Receipt {
                 id: "E0000000000000000000000000000009".into(),
                 amount: 1200,
-                received_at: crate::infrastructure::now(),
+                received_at: r.expires - 1800,
             }],
             ..Default::default()
         }
@@ -644,6 +687,61 @@ mod settlement_tests {
                 .unwrap()
                 .paid
         );
+    }
+    #[test]
+    fn database_rejects_fake_settlement_changed_order_terms_and_erased_evidence() {
+        let (mut repo, c) = configured();
+        let id = "5".repeat(32);
+        let r = reserve(&mut repo, &c, &id);
+        assert!(repo
+            .connection
+            .execute(
+                "UPDATE finance_orders SET amount=1 WHERE account='merchant' AND id=$1",
+                params![id]
+            )
+            .is_err());
+        assert!(repo.connection.execute("UPDATE finance_orders SET status='paid',paid_at=1 WHERE account='merchant' AND id=$1",params![id]).is_err());
+        assert!(repo.connection.execute("UPDATE finance_orders SET status='simulated_paid',paid_at=1 WHERE account='merchant' AND id=$1",params![id]).is_err());
+        assert!(repo
+            .connection
+            .execute(
+                "UPDATE finance_inter_charges SET txid='forged' WHERE account='merchant' AND id=$1",
+                params![id]
+            )
+            .is_err());
+        let lease = repo.lease("merchant", &id).unwrap();
+        let mut forged = paid(&id, &r);
+        forged.txid = "other-txid".into();
+        assert_eq!(
+            repo.apply("merchant", &id, &lease, &forged, 20).err(),
+            Some(Error::InvalidResponse)
+        );
+        repo.apply("merchant", &id, &lease, &paid(&id, &r), 20)
+            .unwrap();
+        for sql in [
+            "DELETE FROM finance_inter_receipts",
+            "UPDATE finance_inter_receipts SET amount=1",
+            "DELETE FROM finance_audit",
+            "UPDATE finance_audit SET actor='forged'",
+            "DELETE FROM finance_orders WHERE status='paid'",
+            "UPDATE finance_orders SET status='pending' WHERE status='paid'",
+        ] {
+            assert!(repo.connection.execute(sql, params![]).is_err(), "{sql}");
+        }
+        assert!(
+            repo.public_payment("merchant", &id, &r.item_id)
+                .unwrap()
+                .paid
+        );
+        let events: i64 = repo
+            .connection
+            .query_row(
+                "SELECT count(*) FROM finance_audit WHERE account='merchant'",
+                params![],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(events >= 3);
     }
     #[test]
     fn mismatching_retry_rolls_back_and_test_mode_blocks_new_real_reservations() {

@@ -1,13 +1,7 @@
-name: Recover default platform administrator
+name: Recover platform administrator securely
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/reset-admin.yml
-      - deploy/reset-admin-access.sh
-      - deploy/reset-admin-access.py
 
 permissions:
   contents: read
@@ -18,13 +12,13 @@ concurrency:
 
 jobs:
   reset:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[reset-admin]'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production
     steps:
-      - uses: actions/checkout@v4
-      - name: Restore temporary default administrator password
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Generate random temporary administrator password
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}

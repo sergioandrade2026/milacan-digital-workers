@@ -81,7 +81,7 @@ fn main() {
                 std::process::exit(1)
             });
             let password = rpassword::prompt_password(
-                "Senha (8–16 caracteres, maiúscula, número e símbolo): ",
+                "Senha (8–128 caracteres, maiúscula, número e símbolo): ",
             )
             .unwrap_or_else(|_| std::process::exit(1));
             let confirm = rpassword::prompt_password("Confirme a senha: ")
@@ -144,9 +144,18 @@ fn main() {
     #[cfg(feature = "server")]
     portfolio::domains::start_worker();
     #[cfg(feature = "server")]
-    numamatsu_finance::inter::service::start_worker().unwrap_or_else(|e| {
-        eprintln!("{e}");
-        std::process::exit(1)
+    numamatsu_finance::inter::service::start_worker(finance::publication::enabled).unwrap_or_else(
+        |e| {
+            eprintln!("{e}");
+            std::process::exit(1)
+        },
+    );
+    #[cfg(feature = "server")]
+    dioxus::server::serve(|| async {
+        Ok(transport::gateway::protect(dioxus::server::router(
+            application::App,
+        )))
     });
+    #[cfg(not(feature = "server"))]
     dioxus::launch(application::App);
 }

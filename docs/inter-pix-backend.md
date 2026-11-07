@@ -10,7 +10,7 @@ Abra **Módulos → Financeiro → Configurar**, selecione o cliente e configure
 - **Intervalo de verificação**: de 15 a 300 segundos.
 - **Ambiente Inter**, Client ID, Client Secret, certificado PEM, chave privada PEM sem senha, chave Pix e conta corrente opcional.
 
-Produção exige o ambiente de produção do Inter. Ao salvar nesse modo, a plataforma valida os campos e autentica com OAuth2 e mTLS antes de persistir a ativação. O modo Teste pode ser salvo sem credenciais; campos secretos vazios preservam os anteriores. Configuração e troca de modo são exclusivas do administrador. Contas existentes continuam em Teste após a migração.
+Produção exige o ambiente de produção do Inter. Ao salvar nesse modo, a plataforma valida os campos e autentica com OAuth2 e mTLS antes de persistir a ativação. O modo Teste pode ser salvo sem credenciais; campos secretos vazios preservam os anteriores. Configuração e troca de modo são exclusivas do administrador e exigem a senha atual. Mudanças de/para Produção exigem também o autenticador TOTP ou um código de recuperação de uso único, configurados em Segurança bancária. Contas existentes continuam em Teste após a migração.
 
 O ambiente Sandbox do banco é uma opção técnica de autenticação/homologação; o modo público Teste sempre mantém o simulador local, sem emitir cobranças bancárias. O botão **Testar conexão salva** verifica a autenticação, sem criar Pix.
 
@@ -55,3 +55,5 @@ Os hosts são oficiais e fixos; TLS é validado e redirecionamentos são recusad
 Os campos devem pertencer à conta Inter PJ recebedora e a chave Pix precisa estar cadastrada nela. A autenticação não comprova um pagamento de ponta a ponta: o recebimento efetivo depende da conta habilitada no banco e do pagamento feito pelo comprador.
 
 Referência: [SDK oficial Inter](https://github.com/inter-co/pj-sdk-python/tree/594744c905ca402d9771f943753420ce334eb594), comparando OAuth, mTLS, cobrança imediata e consulta. Os testes usam PostgreSQL e servidor bancário local exigindo certificado de cliente. Nenhuma cobrança ou transferência real foi feita durante a implementação.
+
+A revisão de segurança e seus limites estão em [seguranca-financeiro-2026-11-07.md](seguranca-financeiro-2026-11-07.md). O banco também impõe invariantes de liquidação/imutabilidade e a trilha financeira append-only.

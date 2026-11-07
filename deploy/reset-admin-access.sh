@@ -9,5 +9,5 @@ script=$(realpath "${1:?Recovery Python script required}")
 test -f "$script"
 # Credentials remain on the server and are never printed or sent to GitHub.
 docker run --rm --network host --env-file "$root/app.env" \
-  -v "$script:/recovery.py:ro" python:3.12-slim \
+  -v "$root/data/core:/recovery-output:rw" -v "$script:/recovery.py:ro" python:3.12-slim \
   sh -ec 'pip install --quiet --disable-pip-version-check "psycopg[binary]==3.2.13" "argon2-cffi==25.1.0" && python /recovery.py'

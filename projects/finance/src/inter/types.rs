@@ -83,6 +83,16 @@ impl Configuration {
             && !self.pix_key.is_empty()
     }
     pub fn validate_settings(&self) -> Result<(), String> {
+        if self.client_id.len() > 256
+            || self.client_secret.len() > 4096
+            || self.pix_key.len() > 77
+            || self.bank_account.len() > 20
+            || self.certificate_pem.len() > 65536
+            || self.private_key_pem.len() > 65536
+        {
+            return Err("Revise os dados e arquivos da conexão bancária.".into());
+        }
+
         if !(60..=86400).contains(&self.expiration_seconds)
             || !(15..=300).contains(&self.poll_seconds)
         {

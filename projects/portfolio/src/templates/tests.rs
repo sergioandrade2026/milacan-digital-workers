@@ -63,6 +63,15 @@ fn html_compilation_rejects_duplicate_ids_and_removes_executable_content() {
     assert!(!serde_json::to_string(&badcss.nodes)
         .unwrap()
         .contains("javascript"));
+    for escaped in [
+        r"<style>@\69mport 'https://evil.example';</style><p>x</p>",
+        r"<p style='background:u\72l(https://evil.example)'>x</p>",
+    ] {
+        let result = super::compiler::compile(escaped).unwrap();
+        assert!(!serde_json::to_string(&result.nodes)
+            .unwrap()
+            .contains("evil.example"));
+    }
 }
 #[test]
 fn templates_isolate_values_bind_ids_rewrite_links_and_fall_back_when_unavailable() {

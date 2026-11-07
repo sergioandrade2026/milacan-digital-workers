@@ -22,6 +22,7 @@ default = []
 web = ["dioxus/web"]
 server = ["dep:tokio","dioxus/server", "numamatsu-core/server", "numamatsu-wms/server", "numamatsu-finance/server", "numamatsu-portfolio/server", "numamatsu-commercial-attendant/server", "dep:rpassword", "dep:http", "dep:serde_json", "dep:reqwest"]
 [dev-dependencies]
+lru = "0.16.4"
 numamatsu-storage.workspace = true
 tokio.workspace = true
 dioxus-ssr = "=0.7.10"

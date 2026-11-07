@@ -49,6 +49,15 @@ async fn private_api_without_session_or_csrf_is_denied() {
     let c = request(Some(&origin()), "");
     c.scope(async {
         assert!(crate::accounts::api::profile().await.is_err());
+        assert!(crate::finance::mfa::mfa_status().await.is_err());
+        assert!(crate::finance::mfa::mfa_begin(String::new(), String::new())
+            .await
+            .is_err());
+        assert!(
+            crate::finance::mfa::mfa_enable("000000".into(), String::new(), String::new())
+                .await
+                .is_err()
+        );
         assert!(crate::portfolio::domains::list().await.is_err());
         assert!(
             crate::portfolio::domains::add("www.customer.com".into(), String::new())
@@ -69,22 +78,33 @@ async fn private_api_without_session_or_csrf_is_denied() {
         assert!(crate::finance::admin::configuration("0".repeat(32))
             .await
             .is_err());
+        assert!(crate::finance::admin::save(
+            "0".repeat(32),
+            Default::default(),
+            String::new(),
+            String::new(),
+            String::new()
+        )
+        .await
+        .is_err());
         assert!(
-            crate::finance::admin::save("0".repeat(32), Default::default(), String::new())
+            crate::finance::admin::check("0".repeat(32), String::new(), String::new())
                 .await
                 .is_err()
         );
-        assert!(crate::finance::admin::check("0".repeat(32), String::new())
-            .await
-            .is_err());
-        assert!(crate::finance::inter::inter_refresh_charge("0".repeat(32))
-            .await
-            .is_err());
         assert!(
-            crate::finance::inter::inter_save_configuration(Default::default(), String::new())
+            crate::finance::inter::inter_refresh_charge("0".repeat(32), String::new())
                 .await
                 .is_err()
         );
+        assert!(crate::finance::inter::inter_save_configuration(
+            Default::default(),
+            String::new(),
+            String::new(),
+            String::new()
+        )
+        .await
+        .is_err());
         assert!(crate::finance::inter::inter_check_connection(String::new())
             .await
             .is_err());

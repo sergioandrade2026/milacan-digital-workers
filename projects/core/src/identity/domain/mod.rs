@@ -63,13 +63,13 @@ pub fn email(raw: &str) -> Result<String, String> {
     Ok(value)
 }
 pub fn password(value: &str) -> Result<(), String> {
-    if !(8..=16).contains(&value.chars().count())
+    if !(8..=128).contains(&value.chars().count())
         || !value.chars().any(|c| c.is_ascii_uppercase())
         || !value.chars().any(|c| c.is_ascii_digit())
         || !value.chars().any(|c| c.is_ascii_punctuation())
         || value.chars().any(|c| c.is_whitespace() || c.is_control())
     {
-        return Err("Use de 8 a 16 caracteres, com uma letra maiúscula, um número e um símbolo, sem espaços.".into());
+        return Err("Use de 8 a 128 caracteres, com uma letra maiúscula, um número e um símbolo, sem espaços.".into());
     }
     Ok(())
 }

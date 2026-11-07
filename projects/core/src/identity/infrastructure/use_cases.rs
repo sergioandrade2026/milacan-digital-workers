@@ -120,6 +120,18 @@ pub fn bootstrap_initial_admin(db: &mut Database) -> Result<(), String> {
     if exists {
         return tx.commit().map_err(error);
     }
+    let origin =
+        std::env::var("NUMAMATSU_ORIGIN").unwrap_or_else(|_| "http://localhost:8080".into());
+    let local = ["http://localhost:", "http://127.0.0.1:"]
+        .iter()
+        .any(|prefix| {
+            origin
+                .strip_prefix(prefix)
+                .is_some_and(|port| port.parse::<u16>().is_ok())
+        });
+    if !local {
+        return Err("Instalação pública sem administrador. Provisione uma senha forte pelo comando admin antes de iniciar o site.".into());
+    }
     let id = secrets::id();
     let hash = ArgonSecrets.hash("admin")?;
     let inserted = tx.execute(
@@ -186,6 +198,11 @@ fn persist_admin(
             numamatsu_storage::params![&id],
         )
         .map_err(error)?;
+        tx.execute(
+            "DELETE FROM core_tokens WHERE user_id=$1",
+            numamatsu_storage::params![&id],
+        )
+        .map_err(error)?;
         id
     } else {
         let id = secrets::id();
@@ -244,8 +261,8 @@ fn create_session(
 ) -> Result<String, String> {
     let token = ArgonSecrets.token();
     let tx = db.connection.transaction().map_err(error)?;
-    let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM core_users WHERE id=$1 AND password_hash=$2 AND active=1 AND verified=1 AND ($3=0 OR platform_admin=1))",params![id,verified_hash,admin_alias],|r|r.get(0)).map_err(error)?;
-    if !valid {
+    let valid: Option<String> = tx.query_row("SELECT id FROM core_users WHERE id=$1 AND password_hash=$2 AND active=1 AND verified=1 AND ($3=0 OR platform_admin=1) FOR UPDATE",params![id,verified_hash,admin_alias],|r|r.get(0)).optional().map_err(error)?;
+    if valid.is_none() {
         return Err("E-mail ou senha inválidos ou conta ainda não confirmada.".into());
     }
     let account:Option<String>=tx.query_row("SELECT m.account_id FROM core_members m JOIN core_accounts a ON a.id=m.account_id WHERE m.user_id=$1 AND a.active=1 ORDER BY a.created_at,m.account_id LIMIT 1",params![id],|r|r.get(0)).optional().map_err(error)?;
@@ -479,6 +496,27 @@ pub fn update_identity(
     tx.commit().map_err(error)?;
     Ok(token)
 }
+/// A stolen session alone must not change the receiving bank account.
+pub fn reauthenticate(db: &mut Database, token: &str, password: &str) -> Result<Session, String> {
+    let s = session(db, token)?;
+    throttle(db, &format!("step-up:{}", s.user.id), 5)?;
+    let hash: String = db
+        .connection
+        .query_row(
+            "SELECT password_hash FROM core_users WHERE id=$1 AND active=1 AND verified=1",
+            params![s.user.id],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    if password.len() > 1024 || !ArgonSecrets.verify(password, &hash) {
+        return Err("Confirme sua senha atual para alterar a configuração bancária.".into());
+    }
+    let fresh = session(db, token)?;
+    if fresh.user.id != s.user.id {
+        return Err("Entre novamente para continuar.".into());
+    }
+    Ok(fresh)
+}
 pub fn reset(db: &mut Database, token: &str, password: &str) -> Result<(), String> {
     domain::password(password)?;
     let hash = ArgonSecrets.hash(password)?;
@@ -496,7 +534,7 @@ fn consume(
     let tx = db.connection.transaction().map_err(error)?;
     let id: Option<String> = tx
         .query_row(
-            "SELECT user_id FROM core_tokens WHERE token_hash=$1 AND purpose=$2 AND expires_at>$3",
+            "DELETE FROM core_tokens WHERE token_hash=$1 AND purpose=$2 AND expires_at>$3 RETURNING user_id",
             params![secrets::digest(token), purpose, now()],
             |r| r.get(0),
         )

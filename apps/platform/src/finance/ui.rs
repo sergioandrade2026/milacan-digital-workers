@@ -140,6 +140,33 @@ fn Indicators(report: Report) -> Element {
         }
     }}
 }
+fn csv_cell(value: &str) -> String {
+    let cleaned = value.replace(['\n', '\r', '\t'], " ");
+    let formula = cleaned
+        .trim_start_matches(char::is_whitespace)
+        .starts_with(['=', '+', '-', '@']);
+    format!(
+        "\"{}{}\"",
+        if formula { "'" } else { "" },
+        cleaned.replace('"', "\"\"")
+    )
+}
+#[cfg(test)]
+mod csv_tests {
+    #[test]
+    fn spreadsheet_formulas_after_whitespace_are_inert() {
+        for formula in [
+            "=cmd()",
+            "  =HYPERLINK(\"bad\")",
+            "\t+1",
+            " -1+2",
+            "@SUM(A1)",
+        ] {
+            assert!(super::csv_cell(formula).starts_with("\"'"));
+        }
+        assert_eq!(super::csv_cell("Produto"), "\"Produto\"");
+    }
+}
 #[component]
 fn Sales(report: Report) -> Element {
     let csv = format!(
@@ -148,14 +175,7 @@ fn Sales(report: Report) -> Element {
             .sales
             .iter()
             .map(|s| {
-                let cell = |v: &str| {
-                    format!(
-                        "\"{}\"",
-                        v.replace('"', "\"\"")
-                            .replace(['\n', '\r'], " ")
-                            .trim_start_matches(['=', '+', '-', '@', '\t'])
-                    )
-                };
+                let cell = |v: &str| csv_cell(v);
                 format!(
                     "{};{};{};{};{};{};{}",
                     cell(&s.name),

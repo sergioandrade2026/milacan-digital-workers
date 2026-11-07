@@ -310,7 +310,7 @@ pub fn Register() -> Element {
                         r#type: "password",
                         autocomplete: "new-password",
                         minlength: 8,
-                        maxlength: 16,
+                        maxlength: 128,
                         pattern: crate::application::forms::PASSWORD_PATTERN,
                         value: input().password,
                         oninput: move |e| input.write().password = e.value(),
@@ -465,7 +465,7 @@ pub fn Reset(token: String) -> Element {
                         r#type: "password",
                         required: true,
                         minlength: 8,
-                        maxlength: 16,
+                        maxlength: 128,
                         pattern: crate::application::forms::PASSWORD_PATTERN,
                         autocomplete: "new-password",
                         value: password(),
@@ -511,7 +511,7 @@ pub fn InitialAdmin() -> Element {
     rsx! {
         Frame {
             title: "Defina sua senha de administrador",
-            description: "Informe a senha usada para entrar e escolha uma nova senha para liberar o painel. Use de 8 a 16 caracteres, com maiúscula, número e símbolo.",
+            description: "Informe a senha usada para entrar e escolha uma nova senha para liberar o painel. Use de 8 a 128 caracteres, com maiúscula, número e símbolo.",
             form {
                 onsubmit: move |e| {
                     e.prevent_default();
@@ -556,7 +556,7 @@ pub fn InitialAdmin() -> Element {
                         autocomplete: "new-password",
                         required: true,
                         minlength: 8,
-                        maxlength: 16,
+                        maxlength: 128,
                         pattern: crate::application::forms::PASSWORD_PATTERN,
                         value: password(),
                         oninput: move |e| password.set(e.value()),
@@ -569,7 +569,7 @@ pub fn InitialAdmin() -> Element {
                         autocomplete: "new-password",
                         required: true,
                         minlength: 8,
-                        maxlength: 16,
+                        maxlength: 128,
                         value: confirmation(),
                         oninput: move |e| confirmation.set(e.value()),
                     }

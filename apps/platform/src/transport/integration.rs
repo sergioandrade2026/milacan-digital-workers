@@ -1235,14 +1235,18 @@ async fn verify_attendant(
         .scope(crate::finance::admin::save(
             a.into(),
             Default::default(),
-            csrf.clone()
+            csrf.clone(),
+            String::new(),
+            String::new()
         ))
         .await
         .is_err());
     assert!(context(&login, &csrf)
         .scope(crate::finance::inter::inter_save_configuration(
             Default::default(),
-            csrf.clone()
+            csrf.clone(),
+            String::new(),
+            String::new()
         ))
         .await
         .is_err());

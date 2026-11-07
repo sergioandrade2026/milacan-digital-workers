@@ -28,3 +28,7 @@ numamatsu-wms = { path = "projects/wms" }
 numamatsu-commercial-attendant = { path = "projects/commercial-attendant" }
 
 numamatsu-finance = { path = "projects/finance" }
+
+# Framework-compatible backport of RUSTSEC-2026-0253; see vendor/lru/SECURITY-PATCH.md.
+[patch.crates-io]
+lru = { path = "vendor/lru" }

@@ -4,6 +4,7 @@ use super::{
     *,
 };
 use serde_json::{json, Value};
+static ISSUE_POLICY: std::sync::OnceLock<fn(&str) -> bool> = std::sync::OnceLock::new();
 fn valid_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
@@ -133,7 +134,15 @@ pub async fn synchronize(a: &str, id: &str) -> Result<Charge, Error> {
             return Err(error);
         }
     };
-    synchronize_with(&mut repo, a, id, &c, &client).await
+    synchronize_with(
+        &mut repo,
+        a,
+        id,
+        &c,
+        &client,
+        ISSUE_POLICY.get().copied().unwrap_or(|_| false),
+    )
+    .await
 }
 async fn synchronize_with(
     repo: &mut Repository,
@@ -141,6 +150,7 @@ async fn synchronize_with(
     id: &str,
     c: &Configuration,
     client: &InterClient,
+    may_issue: fn(&str) -> bool,
 ) -> Result<Charge, Error> {
     let r = repo.reservation(a, id)?;
     let lease = repo.lease(a, id)?;
@@ -149,11 +159,12 @@ async fn synchronize_with(
             Ok(bank) => bank,
             Err(Error::NotFound) => {
                 let current = repo.configuration(a)?.map(|(c, _)| c);
-                let may_create = current.as_ref().is_some_and(|current| {
-                    repository::identity(current) == r.identity_hash
-                        && (current.environment == Environment::Sandbox
-                            || current.mode == PaymentMode::Production)
-                });
+                let may_create = may_issue(a)
+                    && current.as_ref().is_some_and(|current| {
+                        repository::identity(current) == r.identity_hash
+                            && (current.environment == Environment::Sandbox
+                                || current.mode == PaymentMode::Production)
+                    });
                 if may_create && !repo.can_issue(a, id)? {
                     return Err(Error::Unavailable);
                 }
@@ -180,7 +191,7 @@ async fn synchronize_with(
                             .get("chave")
                             .is_some_and(|v| !v.is_null() && v.as_str() != Some(c.pix_key.as_str()))
                         || created["valor"].get("original").is_some_and(|v| {
-                            v.as_str().and_then(|s| crate::domain::decimal(s).ok())
+                            v.as_str().and_then(|s| super::protocol::cents(s).ok())
                                 != Some(r.amount)
                         })
                     {
@@ -217,7 +228,10 @@ async fn synchronize_with(
     result
 }
 /// Continuous reconciliation also finishes previously created charges after Test mode is selected.
-pub fn start_worker() -> Result<(), String> {
+pub fn start_worker(may_issue: fn(&str) -> bool) -> Result<(), String> {
+    ISSUE_POLICY
+        .set(may_issue)
+        .map_err(|_| "A política Pix já foi configurada.".to_string())?;
     std::thread::Builder::new()
         .name("inter-pix-reconciliation".into())
         .spawn(|| {
@@ -252,7 +266,7 @@ fn validate(id: &str, r: &Reservation, c: &Configuration, v: &Value) -> Result<C
         || v["chave"].as_str() != Some(&c.pix_key)
         || v["valor"]["original"]
             .as_str()
-            .and_then(|s| crate::domain::decimal(s).ok())
+            .and_then(|s| super::protocol::cents(s).ok())
             != Some(r.amount)
     {
         return Err(Error::InvalidResponse);
@@ -305,7 +319,7 @@ fn validate(id: &str, r: &Reservation, c: &Configuration, v: &Value) -> Result<C
                 id: e2e.into(),
                 amount: pix["valor"]
                     .as_str()
-                    .and_then(|s| crate::domain::decimal(s).ok())
+                    .and_then(|s| super::protocol::cents(s).ok())
                     .filter(|v| *v > 0)
                     .ok_or(Error::InvalidResponse)?,
             });
@@ -313,19 +327,34 @@ fn validate(id: &str, r: &Reservation, c: &Configuration, v: &Value) -> Result<C
                 .checked_add(
                     pix["valor"]
                         .as_str()
-                        .and_then(|s| crate::domain::decimal(s).ok())
+                        .and_then(|s| super::protocol::cents(s).ok())
                         .filter(|amount| *amount > 0)
                         .ok_or(Error::InvalidResponse)?,
                 )
                 .ok_or(Error::InvalidResponse)?;
         }
     }
-    if state == "paid" && received != r.amount {
+    if (state == "paid" && received != r.amount) || (state != "paid" && received != 0) {
         return Err(Error::InvalidResponse);
     }
+    let created = parse_timestamp(
+        v["calendario"]["criacao"]
+            .as_str()
+            .ok_or(Error::InvalidResponse)?,
+    )?;
+    if verified_receipts.iter().any(|receipt| {
+        receipt.received_at < created.saturating_sub(300)
+            || receipt.received_at > crate::infrastructure::now() + 300
+    }) {
+        return Err(Error::InvalidResponse);
+    }
+
     let code = v["pixCopiaECola"].as_str().unwrap_or("");
     if code.len() > 2048 || (state == "active" && code.is_empty()) {
         return Err(Error::InvalidResponse);
+    }
+    if !code.is_empty() {
+        super::protocol::br_code(code, r.amount, &r.txid)?;
     }
     let qr = if code.is_empty() {
         String::new()
@@ -383,7 +412,7 @@ fn bank_expiration(bank: &Value, request: &str) -> Result<i64, Error> {
             .and_then(|v| v["calendario"]["expiracao"].as_i64())
             .ok_or(Error::InvalidResponse)?,
     };
-    if seconds <= 0 {
+    if !(1..=86400).contains(&seconds) || created > crate::infrastructure::now() + 300 {
         return Err(Error::InvalidResponse);
     }
     created.checked_add(seconds).ok_or(Error::InvalidResponse)
@@ -452,7 +481,7 @@ mod tests {
         ));
         bank["status"] = json!("ATIVA");
         bank["pix"] = json!([]);
-        bank["pixCopiaECola"] = json!("bank-pix-test-code");
+        bank["pixCopiaECola"] = json!(super::super::protocol::fixture_code(1000));
         r.expires = 0;
         let charge = validate("id", &r, &c, &bank).unwrap();
         assert_eq!(charge.state, "active");
@@ -515,7 +544,7 @@ mod tests {
         let id = "a".repeat(32);
         let item = "b".repeat(32);
         let txid = "NM12345678901234567890123456789012";
-        let active = json!({"txid":txid,"chave":"key-test","valor":{"original":"10.00"},"calendario":{"criacao":"2026-11-07T12:00:00Z","expiracao":86400},"status":"ATIVA","pixCopiaECola":"LOCAL-BANK-MOCK-CODE","pix":[]});
+        let active = json!({"txid":txid,"chave":"key-test","valor":{"original":"10.00"},"calendario":{"criacao":rfc_now(),"expiracao":86400},"status":"ATIVA","pixCopiaECola":super::super::protocol::fixture_code(1000),"pix":[]});
         let mut queried = active.clone();
         queried.as_object_mut().unwrap().remove("pixCopiaECola");
         let mut paid = active.clone();
@@ -530,7 +559,7 @@ mod tests {
             (404, "{}".into()),
             (
                 201,
-                json!({"pixCopiaECola":"LOCAL-BANK-MOCK-CODE"}).to_string(),
+                json!({"pixCopiaECola":super::super::protocol::fixture_code(1000)}).to_string(),
             ),
             (503, "{}".into()),
             (200, queried.to_string()),
@@ -566,7 +595,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            synchronize_with(&mut repo, "merchant-a", &id, &c, &client)
+            synchronize_with(&mut repo, "merchant-a", &id, &c, &client, |_| true)
                 .await
                 .unwrap_err(),
             Error::Unavailable
@@ -580,7 +609,7 @@ mod tests {
             .confirm_simulation("merchant-a", &id, &item)
             .is_err());
         assert_eq!(finance.report("merchant-a", 30).unwrap().count, 0);
-        synchronize_with(&mut repo, "merchant-a", &id, &c, &client)
+        synchronize_with(&mut repo, "merchant-a", &id, &c, &client, |_| true)
             .await
             .unwrap();
         assert!(!repo
@@ -596,14 +625,14 @@ mod tests {
         let mut test = c.clone();
         test.mode = PaymentMode::Test;
         repo.save_configuration("merchant-a", test).unwrap();
-        synchronize_with(&mut repo, "merchant-a", &id, &c, &client)
+        synchronize_with(&mut repo, "merchant-a", &id, &c, &client, |_| true)
             .await
             .unwrap();
         assert!(repo.public_payment("merchant-a", &id, &item).unwrap().paid);
         assert!(repo.public_payment("merchant-b", &id, &item).is_err());
         assert_eq!(finance.report("merchant-a", 30).unwrap().count, 0);
         repo.save_configuration("merchant-a", c.clone()).unwrap();
-        synchronize_with(&mut repo, "merchant-a", &id, &c, &client)
+        synchronize_with(&mut repo, "merchant-a", &id, &c, &client, |_| true)
             .await
             .unwrap();
         task.await.unwrap();
@@ -639,6 +668,62 @@ mod tests {
                 .unwrap(),
             "paid"
         );
+    }
+    #[tokio::test]
+    async fn paused_module_does_not_issue_a_reserved_but_uncreated_charge() {
+        let (client, requests, task) = super::super::client::tests::fixture(vec![
+            (
+                200,
+                r#"{"access_token":"TOKEN","token_type":"Bearer","expires_in":3600}"#,
+            ),
+            (404, "{}"),
+        ])
+        .await;
+        let mut c = client.test_configuration();
+        c.mode = PaymentMode::Production;
+        c.environment = Environment::Production;
+        let mut repo = Repository::test_repository();
+        repo.save_configuration("merchant", c.clone()).unwrap();
+        let id = "d".repeat(32);
+        let r = Reservation {
+            item_id: "e".repeat(32),
+            txid: "NM00000000000000000000000000000000".into(),
+            identity_hash: repository::identity(&c),
+            request_hash: "buyer".into(),
+            payload: json!({"calendario":{"expiracao":1800}}).to_string(),
+            amount: 1000,
+            expires: crate::infrastructure::now() + 1800,
+        };
+        repo.reserve_order(
+            "merchant",
+            &id,
+            &r,
+            Some(&OrderDetails {
+                name: "Produto".into(),
+                kind: "product".into(),
+                buyer: "Maria Silva".into(),
+                discount: 0,
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            synchronize_with(&mut repo, "merchant", &id, &c, &client, |_| false)
+                .await
+                .err(),
+            Some(Error::NotFound)
+        );
+        assert_eq!(
+            repo.public_payment("merchant", &id, &r.item_id)
+                .unwrap()
+                .state,
+            "removed"
+        );
+        assert!(!requests
+            .lock()
+            .await
+            .iter()
+            .any(|request| request.starts_with("PUT ")));
+        task.abort();
     }
     #[test]
     fn ids_do_not_accept_paths_or_query_parameters() {

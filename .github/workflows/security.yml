@@ -1,0 +1,33 @@
+name: Security checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+      - name: Repository security policy
+        run: python3 scripts/security/policy.py
+      - name: Check source for exposed secrets
+        run: bash scripts/security/scan-secrets.sh
+      - name: Install pinned RustSec scanner
+        run: cargo install cargo-audit --version 0.22.2 --locked
+      - name: Block vulnerable, unsound and withdrawn dependencies
+        run: cargo audit --deny warnings
+      - name: Check npm tooling dependencies
+        working-directory: apps/platform
+        run: npm audit --audit-level=moderate

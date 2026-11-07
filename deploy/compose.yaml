@@ -7,6 +7,14 @@ services:
       - "127.0.0.1:8080:8080"
     env_file:
       - app.env
+    environment:
+      NUMAMATSU_TRUST_PROXY: "1"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 256
+    mem_limit: 1536m
+    cpus: 2
     volumes:
       - ./data:/data
     security_opt:

@@ -18,7 +18,7 @@ Acesse **https://numamatsu.site**.
 1. Clique em **Começar**.
 2. Informe seu nome, e-mail e o tipo de conta: individual ou organização.
 3. Preencha CPF ou CNPJ, telefone e endereço. Para organizações, informe também razão social e responsável.
-4. Crie uma senha de 8 a 16 caracteres, com uma letra maiúscula, um número e um símbolo, sem espaços.
+4. Crie uma senha de 8 a 128 caracteres, com uma letra maiúscula, um número e um símbolo, sem espaços.
 5. Clique em **Criar conta**.
 
 Preencha todos os campos obrigatórios. Nome fantasia e complemento são opcionais. Não é possível repetir e-mail ou CPF/CNPJ já cadastrado.
@@ -567,3 +567,9 @@ Defina também a validade do Pix e o intervalo de verificação. Não é necess�
 Na compra real, o visitante informa nome e CPF e aguarda o QR code. Depois de pagar no aplicativo do banco, a página confirma automaticamente. **Copiar o código não confirma um pagamento real.** Se recarregar a mesma aba, a compra pendente será retomada.
 
 Em **Financeiro**, o filtro **Vendas exibidas** separa vendas reais e de teste. A aba **Pagamentos Pix** mostra cobranças pendentes, confirmadas ou que precisam de conferência. Trocar para Teste não apaga vendas nem interrompe a verificação de Pix reais já emitidos.
+
+### Proteção das configurações bancárias
+
+Na configuração do Financeiro, abra **Segurança bancária**. Informe sua senha de administrador, clique em **Configurar autenticador** e leia o QR no seu aplicativo autenticador. Digite o código mostrado no aplicativo e clique em **Ativar autenticador**. Guarde os códigos de recuperação em local seguro; eles aparecem uma única vez.
+
+Para alterar dados bancários em Produção ou desligar esse modo, informe sua senha e um novo código do autenticador. Cada código funciona uma única vez. Se já o utilizou, aguarde o próximo código do aplicativo. Um código de recuperação guardado também pode ser usado uma única vez.

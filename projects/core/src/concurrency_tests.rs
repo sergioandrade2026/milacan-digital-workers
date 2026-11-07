@@ -181,3 +181,62 @@ fn delegated_team_access_cannot_grant_unowned_permissions() {
     .unwrap_err()
     .contains("delegar"));
 }
+
+#[test]
+fn concurrent_password_reset_link_consumption_succeeds_only_once() {
+    let fixture = numamatsu_storage::test_connection("reset_once").unwrap();
+    let schema: String = fixture
+        .query_row(
+            "SELECT current_schema()::text",
+            numamatsu_storage::params![],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let mut db = Database::open(&schema).unwrap();
+    identity::provision_admin(&mut db, "secure-admin@example.com", PASSWORD, false).unwrap();
+    let (_, token) = identity::recovery(&mut db, "secure-admin@example.com")
+        .unwrap()
+        .unwrap();
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = ["NewPassword123!", "OtherPassword123!"]
+        .into_iter()
+        .map(|password| {
+            let schema = schema.clone();
+            let token = token.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let mut db = Database::open(&schema).unwrap();
+                barrier.wait();
+                identity::reset(&mut db, &token, password)
+            })
+        })
+        .collect();
+    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+    assert!(identity::reset(&mut db, &token, "ThirdPassword123!").is_err());
+}
+
+#[test]
+fn administrative_reset_revokes_recovery_links_and_step_up_requires_the_current_password() {
+    let mut db = Database::memory();
+    identity::provision_admin(&mut db, "secure-admin@example.com", PASSWORD, false).unwrap();
+    let session = identity::login(&mut db, "secure-admin@example.com", PASSWORD).unwrap();
+    let (_, recovery) = identity::recovery(&mut db, "secure-admin@example.com")
+        .unwrap()
+        .unwrap();
+    assert!(
+        crate::identity::infrastructure::use_cases::reauthenticate(&mut db, &session, "wrong")
+            .is_err()
+    );
+    assert!(crate::identity::infrastructure::use_cases::reauthenticate(
+        &mut db, &session, PASSWORD
+    )
+    .is_ok());
+    identity::provision_admin(&mut db, "secure-admin@example.com", "NewPassword123!", true)
+        .unwrap();
+    assert!(identity::reset(&mut db, &recovery, "HijackPassword123!").is_err());
+    assert!(crate::identity::infrastructure::use_cases::reauthenticate(
+        &mut db, &session, PASSWORD
+    )
+    .is_err());
+}

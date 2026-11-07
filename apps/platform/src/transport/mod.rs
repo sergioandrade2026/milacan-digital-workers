@@ -1,3 +1,5 @@
+#[cfg(feature = "server")]
+pub mod gateway;
 #[cfg(all(test, feature = "server"))]
 mod integration;
 #[cfg(feature = "server")]

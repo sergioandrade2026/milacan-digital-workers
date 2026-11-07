@@ -27,15 +27,9 @@ impl std::fmt::Display for Error {
             Self::Database(e) => {
                 if let Some(db) = e.as_db_error() {
                     // Do not log SQL details: they can contain email addresses or tokens.
-                    write!(f, "PostgreSQL {}: {}", db.code().code(), db.message())
+                    write!(f, "PostgreSQL error {}", db.code().code())
                 } else {
-                    write!(f, "PostgreSQL: {e}")?;
-                    let mut source = std::error::Error::source(e);
-                    while let Some(cause) = source {
-                        write!(f, ": {cause}")?;
-                        source = cause.source();
-                    }
-                    Ok(())
+                    f.write_str("PostgreSQL connection or protocol failure")
                 }
             }
             Self::Configuration(e) => f.write_str(e),
@@ -214,6 +208,24 @@ fn blocking<T: Send>(operation: impl FnOnce() -> T + Send) -> T {
         Err(_) => operation(),
     }
 }
+/// A remote PostgreSQL server must never silently fall back to cleartext transport.
+fn enforce_tls(config: &mut postgres::Config) {
+    use postgres::config::{Host, SslMode};
+    let local = !config.get_hosts().is_empty()
+        && config.get_hosts().iter().all(|host| match host {
+            Host::Tcp(host) => {
+                host.eq_ignore_ascii_case("localhost")
+                    || host
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+            }
+            #[cfg(unix)]
+            Host::Unix(_) => true,
+        });
+    if !local {
+        config.ssl_mode(SslMode::Require);
+    }
+}
 fn pool() -> Result<&'static r2d2::Pool<Manager>> {
     if let Some(pool) = POOL.get() {
         return Ok(pool);
@@ -224,6 +236,7 @@ fn pool() -> Result<&'static r2d2::Pool<Manager>> {
     let mut config: postgres::Config = url
         .parse()
         .map_err(|_| Error::Configuration("Invalid DATABASE_URL".into()))?;
+    enforce_tls(&mut config);
     config.connect_timeout(Duration::from_secs(15));
     // Native TLS validates the certificate and hostname. Never disable verification.
     let supabase_ca =
@@ -503,6 +516,20 @@ pub fn test_connection(label: &str) -> Result<Connection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remote_database_always_requires_verified_tls() {
+        use postgres::config::SslMode;
+        let mut remote: postgres::Config = "postgresql://user@example.com/db?sslmode=disable"
+            .parse()
+            .unwrap();
+        super::enforce_tls(&mut remote);
+        assert_eq!(remote.get_ssl_mode(), SslMode::Require);
+        let mut local: postgres::Config = "postgresql://user@127.0.0.1/db?sslmode=disable"
+            .parse()
+            .unwrap();
+        super::enforce_tls(&mut local);
+        assert_eq!(local.get_ssl_mode(), SslMode::Disable);
+    }
 
     #[test]
     fn idle_repositories_do_not_exhaust_pool_and_reused_connections_keep_schema_isolation() {

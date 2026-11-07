@@ -13,19 +13,13 @@ const PASSWORD: &str = "TestSecure123!";
 #[test]
 fn password_policy_and_registration_validation() {
     use crate::identity::domain::password;
-    for valid in ["Abc123!x", "A12345678901234!"] {
+    for valid in ["Abc123!x", "A12345678901234!", "A1234567890123456!"] {
         assert!(password(valid).is_ok());
     }
-    for invalid in [
-        "Ab1!",
-        "A1234567890123456!",
-        "abcdef1!",
-        "ABCdefgh!",
-        "Abc12345",
-        "Abc12 !x",
-    ] {
+    for invalid in ["Ab1!", "abcdef1!", "ABCdefgh!", "Abc12345", "Abc12 !x"] {
         assert!(password(invalid).is_err(), "{invalid}");
     }
+    assert!(password(&format!("A1!{}", "x".repeat(126))).is_err());
     let valid = Registration {
         name: "Alice Silva".into(),
         email: "alice@example.com".into(),
