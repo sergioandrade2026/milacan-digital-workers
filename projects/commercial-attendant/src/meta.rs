@@ -17,10 +17,27 @@ pub struct Signup {
 #[derive(Deserialize)]
 pub struct SignupResult {
     #[serde(default)]
+    pub progress: bool,
+    #[serde(default)]
+    pub diagnostic: Option<SignupDiagnostic>,
+    #[serde(default)]
     pub error: String,
     pub code: String,
     pub phone_id: String,
     pub waba_id: String,
+}
+
+/// Presence flags only: never include OAuth codes, tokens, IDs or provider payloads.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SignupDiagnostic {
+    pub sdk_callback: bool,
+    pub authorization: bool,
+    pub signup_event: bool,
+    pub completion: bool,
+    pub facebook_message: bool,
+    pub other_facebook_origin: bool,
+    pub browser_blocked: bool,
 }
 
 /// Write-only secrets. Never return this DTO from a server function.

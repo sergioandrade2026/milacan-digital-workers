@@ -5,15 +5,15 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../assets/meta-signup.js'),'utf8');
 async function launch({loadSdk=false}={}){
- const handlers=new Map(), timers=new Map(), sent=[];let next=0,callback,options,loadedScript,closed=false;
+ const handlers=new Map(), timers=new Map(), sent=[], progress=[];let next=0,callback,options,loadedScript,closed=false;
  const sdk={init(config){assert.equal(config.appId,'123');},login(cb,opts){callback=cb;options=opts;}};
  const window={FB:loadSdk?undefined:sdk,addEventListener(type,fn){handlers.set(type,fn)},removeEventListener(type,fn){if(handlers.get(type)===fn)handlers.delete(type)}};
  const document={getElementById(){return null},createElement(){return {}},head:{appendChild(script){loadedScript=script}}};
- const dioxus={async recv(){return {app_id:'123',config_id:'456',version:'v23.0'}},send(data){assert.equal(closed,false,'Dioxus channel already closed');sent.push(data)},close(){closed=true}};
- const running=vm.runInNewContext(`(async function(){${source}\ndioxus.close();})()`,{window,document,dioxus,setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}});
+ const dioxus={async recv(){return {app_id:'123',config_id:'456',version:'v23.0'}},send(data){assert.equal(closed,false,'Dioxus channel already closed');(data.progress?progress:sent).push(data)},close(){closed=true}};
+ const running=vm.runInNewContext(`(async function(){${source}\ndioxus.close();})()`,{window,document,dioxus,URL,setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}});
  await Promise.resolve();await Promise.resolve();
 
- return {sent,handlers,timers,window,sdk,running,get closed(){return closed},get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
+ return {sent,progress,handlers,timers,window,sdk,running,get closed(){return closed},get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
   handlers.get('message')?.({origin,data:JSON.stringify({type:'WA_EMBEDDED_SIGNUP',event,data})});
  }};
 }
@@ -135,4 +135,45 @@ test('empty SDK callback still expires at the interactive deadline',async()=>{
  [...f.timers.values()].find(t=>t.ms===300000).fn();await f.running;
  assert.equal(f.sent[0].error,'authorization_missing');assert.equal(f.sent[0].code,'');
  assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+});
+
+test('progress reports contain presence flags and never authorization material',async()=>{
+ const f=await launch();f.callback({});
+ assert.equal(f.progress.at(-1).diagnostic.sdk_callback,true);
+ assert.equal(f.progress.at(-1).diagnostic.authorization,false);
+ f.callback({authResponse:{code:'PRIVATE-CODE'}});
+ assert.equal(f.progress.at(-1).diagnostic.authorization,true);
+ f.event();await f.running;
+ assert.equal(f.sent[0].diagnostic.completion,true);
+ const updates=JSON.stringify(f.progress);
+ assert.equal(updates.includes('PRIVATE-CODE'),false);
+ assert.equal(updates.includes('111'),false);assert.equal(updates.includes('222'),false);
+ for(const update of f.progress)assert.equal(update.code,'');
+});
+test('alternate official origins are diagnosed without accepting their payloads',async()=>{
+ const f=await launch();f.event(undefined,undefined,'https://m.facebook.com');
+ assert.equal(f.progress.at(-1).diagnostic.other_facebook_origin,true);
+ assert.equal(f.progress.at(-1).diagnostic.completion,false);
+ assert.equal(f.sent.length,0);
+ const count=f.progress.length;
+ f.event(undefined,undefined,'https://m.facebook.com.attacker.invalid');
+ assert.equal(f.progress.length,count);
+ f.event('CANCEL');await f.running;
+});
+test('only enforced Meta resource blocks affect browser diagnostics',async()=>{
+ const f=await launch();const policy=f.handlers.get('securitypolicyviolation');
+ policy({disposition:'report',blockedURI:'https://staticxx.facebook.com/relay?private=value'});
+ policy({disposition:'enforce',blockedURI:'https://unrelated.invalid'});
+ assert.equal(f.progress.at(-1).diagnostic.browser_blocked,false);
+ policy({disposition:'enforce',blockedURI:'https://staticxx.facebook.com/relay?private=value'});
+ assert.equal(f.progress.at(-1).diagnostic.browser_blocked,true);
+ assert.equal(JSON.stringify(f.progress).includes('private=value'),false);
+ [...f.timers.values()].find(t=>t.ms===300000).fn();await f.running;
+ assert.equal(f.sent[0].error,'browser_blocked');
+ assert.equal(f.handlers.size,0);
+});
+test('repeated messages do not flood the progress channel',async()=>{
+ const f=await launch();f.callback({});const count=f.progress.length;
+ for(let i=0;i<100;i++)f.callback({});
+ assert.equal(f.progress.length,count);f.event('CANCEL');await f.running;
 });

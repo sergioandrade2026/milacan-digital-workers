@@ -54,3 +54,11 @@ O ambiente recusou acesso direto à documentação web da Meta; não foi alegada
 O código enviado a `document::eval` precisa aguardar a conclusão de toda a autorização. O wrapper do Dioxus fecha o canal ao terminar o script. Uma função assíncrona iniciada sem `await` encerrava essa espera antes dos callbacks da Meta. Agora o script aguarda uma promessa terminal, resolvida somente após sucesso, cancelamento, erro ou prazo excedido. Receber apenas o código OAuth ainda não conclui: também é necessário o evento com os dados da conta.
 
 O teste JavaScript usa o wrapper do Dioxus, incluindo `dioxus.close()`, e falha se o canal fechar antes do retorno. Foram aprovados 13 testes JavaScript, 18 testes Rust da aplicação e Clippy/WASM. No Chromium, com a Meta simulada, a versão anterior fechou o canal enquanto a janela permanecia aberta; a versão corrigida aguardou código e evento antes de fechar. Isso valida a comunicação local, não uma autorização real da Meta ou o estado do deploy publicado.
+
+## Diagnóstico do retorno no navegador
+
+Durante a conexão, a tela mostra a etapa aguardada e oferece **Diagnóstico da conexão**. O painel informa apenas se chegaram callback do SDK, código de autorização, evento/conclusão do cadastro e mensagem das origens aceitas do Facebook. Também indica mensagens de outras origens oficiais conhecidas (sem aceitá-las como autorização) e bloqueios CSP efetivos de recursos da Meta.
+
+Atualizações de progresso nunca contêm códigos OAuth, tokens, IDs de telefone/WABA, URLs bloqueadas ou payloads do provedor. Só o resultado terminal de sucesso encaminha as credenciais necessárias ao backend, que mantém a verificação da Meta. A recepção de progresso não dispara a conclusão no servidor nem libera o botão. O diagnóstico permanece visível após cancelamento ou erro para permitir investigação no celular.
+
+Esses indicadores não corrigem por si só um retorno ausente. Se a Meta chega à tela de fechar a aba, mas a Numamatsu continua esperando, o painel permite distinguir autorização ausente, evento de cadastro ausente, origem diferente e bloqueio de recurso. Não se deve atribuir o problema a uma dessas causas sem observar os indicadores da tentativa real.

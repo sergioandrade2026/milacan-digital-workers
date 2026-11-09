@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use numamatsu_commercial_attendant::meta::SignupResult;
+use numamatsu_commercial_attendant::meta::{SignupDiagnostic, SignupResult};
 
 #[component]
 pub fn WhatsAppConnection() -> Element {
@@ -7,6 +7,7 @@ pub fn WhatsAppConnection() -> Element {
     let loaded = data.suspend()?;
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
+    let mut diagnostic = use_signal(|| None::<SignupDiagnostic>);
     let status = loaded().unwrap_or(numamatsu_commercial_attendant::meta::ConnectionStatus {
         available: false,
         display_phone: None,
@@ -48,6 +49,7 @@ pub fn WhatsAppConnection() -> Element {
                     onclick: move |_| async move {
                         busy.set(true);
                         message.set(String::new());
+                        diagnostic.set(None);
                         let result = async {
                             let csrf = crate::identity::api::csrf().await?;
                             let signup = super::meta::begin(csrf.clone()).await?;
@@ -57,10 +59,16 @@ pub fn WhatsAppConnection() -> Element {
                                 .map_err(|_| ServerFnError::new(
                                     "Não foi possível abrir a conexão com a Meta.",
                                 ))?;
-                            let result: SignupResult = script
-                                .recv()
-                                .await
-                                .map_err(|_| ServerFnError::new("A comunicação com a janela da Meta foi interrompida. Feche a janela e tente novamente."))?;
+                            let result: SignupResult = loop {
+                                let update: SignupResult = script
+                                    .recv()
+                                    .await
+                                    .map_err(|_| ServerFnError::new("A comunicação com a janela da Meta foi interrompida. Feche a janela e tente novamente."))?;
+                                diagnostic.set(update.diagnostic.clone());
+                                if !update.progress {
+                                    break update;
+                                }
+                            };
                             if !result.error.is_empty() {
                                 return Err(ServerFnError::new(signup_failure(&result.error)));
                             }
@@ -127,6 +135,21 @@ pub fn WhatsAppConnection() -> Element {
                     "Desconectar"
                 }
             }
+            if let Some(observed) = diagnostic() {
+                if busy() {
+                    p { class: "mt-3 text-sm text-slate-600", "{signup_progress(&observed)}" }
+                }
+                details { class: "mt-3 text-sm text-slate-500",
+                    summary { "Diagnóstico da conexão" }
+                    p { "Retorno do SDK: {received(observed.sdk_callback)}" }
+                    p { "Autorização: {received(observed.authorization)}" }
+                    p { "Evento de cadastro: {received(observed.signup_event)}" }
+                    p { "Conclusão do cadastro: {received(observed.completion)}" }
+                    p { "Mensagem do Facebook: {received(observed.facebook_message)}" }
+                    p { "Retorno por outra origem do Facebook: {yes_no(observed.other_facebook_origin)}" }
+                    p { "Recurso bloqueado pelo navegador: {yes_no(observed.browser_blocked)}" }
+                }
+            }
             numamatsu_ui::Notice {
                 message: message(),
                 success: message() == "WhatsApp conectado." || message() == "WhatsApp desconectado.",
@@ -135,11 +158,42 @@ pub fn WhatsAppConnection() -> Element {
     }
 }
 
+fn received(value: bool) -> &'static str {
+    if value {
+        "recebido"
+    } else {
+        "não recebido"
+    }
+}
+
+fn yes_no(value: bool) -> &'static str {
+    if value {
+        "sim"
+    } else {
+        "não"
+    }
+}
+
+fn signup_progress(observed: &SignupDiagnostic) -> &'static str {
+    if observed.browser_blocked {
+        "O navegador bloqueou um recurso da conexão com a Meta."
+    } else if observed.authorization && observed.completion {
+        "Confirmando o WhatsApp com a Meta…"
+    } else if observed.completion {
+        "Cadastro concluído. Aguardando a autorização da Meta…"
+    } else if observed.authorization {
+        "Autorização recebida. Aguardando a conclusão do cadastro…"
+    } else {
+        "Aguardando o retorno da janela da Meta…"
+    }
+}
+
 fn signup_failure(code: &str) -> &'static str {
     match code {
         "jssdk_disabled" => "A administração precisa ativar Login com o SDK do JavaScript no aplicativo da Meta.",
         "domain_not_allowed" => "A administração precisa autorizar o domínio da Numamatsu nas configurações do aplicativo da Meta.",
         "sdk_load" => "Não foi possível carregar a conexão da Meta. Confira sua internet e se o navegador bloqueou o SDK do Facebook.",
+        "browser_blocked" => "O navegador bloqueou um recurso necessário da Meta. Consulte o diagnóstico da conexão para a administração verificar a política de segurança do site.",
         "cancelled" => "O cadastro foi cancelado na janela da Meta. Tente conectar novamente.",
         "authorization_missing" => "A Meta não devolveu a autorização necessária para conectar. Feche as janelas da Meta e tente novamente no navegador, permitindo pop-ups. Se continuar, peça à administração para conferir a configuração do cadastro incorporado.",
         "signup_result_missing" => "A autorização chegou, mas a Meta não informou qual WhatsApp foi conectado. Feche as janelas da Meta e refaça o cadastro.",
