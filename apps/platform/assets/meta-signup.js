@@ -5,6 +5,7 @@ await (async () => {
   let timer;
   let code;
   let finish;
+  let missingAuthorization = false;
   // Keep Dioxus eval alive until a terminal callback; otherwise its wrapper closes the channel.
   let release;
   const completion = new Promise(resolve => { release = resolve; });
@@ -48,7 +49,11 @@ await (async () => {
     }
     const sdk = window.FB;
     sdk.init({ appId: config.app_id, version: config.version, xfbml: false, autoLogAppEvents: false });
-    timer = setTimeout(() => end('timeout'), 300000);
+    timer = setTimeout(() => {
+      if (finish || missingAuthorization) end('authorization_missing');
+      else if (code) end('signup_result_missing');
+      else end('timeout');
+    }, 300000);
     listener = event => {
       if (!['https://www.facebook.com', 'https://web.facebook.com'].includes(event.origin)) return;
       let data;
@@ -74,10 +79,14 @@ await (async () => {
     sdk.login(response => {
       if (response?.error) { end(failure(response.error)); return; }
       const authorization = response?.authResponse?.code;
-      if (typeof authorization !== 'string' || !authorization || authorization.length > 8192) {
-        end('cancelled');
+      if (typeof authorization !== 'string' || !authorization) {
+        // An empty SDK callback is not a CANCEL event. In mobile browsers it may
+        // precede the signup completion message or a later authorization callback.
+        // Keep the channel open; never authorize from the FINISH event alone.
+        missingAuthorization = true;
         return;
       }
+      if (authorization.length > 8192) { end('invalid_result'); return; }
       code = authorization;
       send();
     }, {

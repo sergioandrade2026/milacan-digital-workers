@@ -71,3 +71,27 @@ test('real Dioxus wrapper stays open while popup and authorization are pending',
  assert.equal(f.closed,false);assert.equal(f.sent.length,0);
  f.event();await f.running;assert.equal(f.sent.length,1);assert.equal(f.sent[0].error,'');assert.equal(f.closed,true);
 });
+
+
+test('empty SDK callback does not cancel a successful signup and later authorization',async()=>{
+ const f=await launch();f.callback({});assert.equal(f.sent.length,0);
+ f.event();assert.equal(f.sent.length,0);assert.equal(f.closed,false);
+ f.callback({authResponse:{code:'EXAMPLE'}});await f.running;
+ assert.equal(f.sent.length,1);assert.equal(f.sent[0].error,'');
+});
+test('completed signup without an OAuth code is diagnosed without granting access',async()=>{
+ const f=await launch();f.event();f.callback({status:'unknown'});
+ assert.equal(f.sent.length,0);
+ [...f.timers.values()].find(t=>t.ms===300000).fn();await f.running;
+ assert.equal(f.sent[0].error,'authorization_missing');assert.equal(f.sent[0].code,'');
+ assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+});
+test('OAuth authorization without a signup event identifies the missing phone result',async()=>{
+ const f=await launch();f.callback({authResponse:{code:'EXAMPLE'}});
+ [...f.timers.values()].find(t=>t.ms===300000).fn();await f.running;
+ assert.equal(f.sent[0].error,'signup_result_missing');assert.equal(f.sent[0].code,'');
+});
+test('empty callback still permits an explicit cancellation to terminate immediately',async()=>{
+ const f=await launch();f.callback({});f.event('CANCEL');await f.running;
+ assert.equal(f.sent[0].error,'cancelled');assert.equal(f.sent[0].code,'');
+});
