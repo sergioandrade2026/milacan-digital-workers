@@ -96,6 +96,15 @@ pub fn WhatsAppConnection() -> Element {
                         "Conectar WhatsApp"
                     }
                 }
+                if busy() {
+                    button {
+                        class: "button secondary",
+                        onclick: move |_| {
+                            let _ = document::eval("window.dispatchEvent(new Event('numamatsu-meta-cancel'));");
+                        },
+                        "Cancelar conexão"
+                    }
+                }
                 button {
                     class: "button danger",
                     disabled: busy() || !connected,

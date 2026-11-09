@@ -3,6 +3,8 @@ await (async () => {
   let done = false;
   let listener;
   let timer;
+  let returnTimer;
+  let cancelListener;
   let code;
   let finish;
   let missingAuthorization = false;
@@ -11,6 +13,8 @@ await (async () => {
   const completion = new Promise(resolve => { release = resolve; });
   const clean = () => {
     if (timer) clearTimeout(timer);
+    if (returnTimer) clearTimeout(returnTimer);
+    if (cancelListener) window.removeEventListener('numamatsu-meta-cancel', cancelListener);
     if (listener) window.removeEventListener('message', listener);
   };
   const end = (error, result = {}) => {
@@ -19,6 +23,16 @@ await (async () => {
     clean();
     try { dioxus.send({ code: '', phone_id: '', waba_id: '', error, ...result }); }
     finally { release(); }
+  };
+  const missingResult = () => {
+    if (code && !finish) return 'signup_result_missing';
+    if (finish || missingAuthorization) return 'authorization_missing';
+    return 'timeout';
+  };
+  const awaitCounterpart = () => {
+    // The user has returned from the dialog. Leave time for the other callback,
+    // but do not keep the button blocked for the full interactive signup deadline.
+    if (!returnTimer && !done) returnTimer = setTimeout(() => end(missingResult()), 15000);
   };
   const failure = error => {
     const text = String(error?.error_message || error?.message || error || '');
@@ -49,11 +63,9 @@ await (async () => {
     }
     const sdk = window.FB;
     sdk.init({ appId: config.app_id, version: config.version, xfbml: false, autoLogAppEvents: false });
-    timer = setTimeout(() => {
-      if (finish || missingAuthorization) end('authorization_missing');
-      else if (code) end('signup_result_missing');
-      else end('timeout');
-    }, 300000);
+    timer = setTimeout(() => end(missingResult()), 300000);
+    cancelListener = () => end('cancelled');
+    window.addEventListener('numamatsu-meta-cancel', cancelListener);
     listener = event => {
       if (!['https://www.facebook.com', 'https://web.facebook.com'].includes(event.origin)) return;
       let data;
@@ -71,6 +83,7 @@ await (async () => {
         // verifies the app-linked phone using the authenticated Graph API before saving.
         finish = data.data;
         send();
+        awaitCounterpart();
       } else if (typeof data.event === 'string' && data.event.startsWith('FINISH')) end('unsupported_flow');
       else if (data.event === 'CANCEL') end('cancelled');
       else if (data.event === 'ERROR') end(failure(data.data));
@@ -84,11 +97,13 @@ await (async () => {
         // precede the signup completion message or a later authorization callback.
         // Keep the channel open; never authorize from the FINISH event alone.
         missingAuthorization = true;
+        awaitCounterpart();
         return;
       }
       if (authorization.length > 8192) { end('invalid_result'); return; }
       code = authorization;
       send();
+      awaitCounterpart();
     }, {
       config_id: config.config_id,
       response_type: 'code',

@@ -36,6 +36,8 @@ Essas opções são administradas pela Meta e precisam ser salvas lá por quem c
 - Um evento vindo do navegador não comprova a titularidade nem a coexistência: a autorização é trocada no backend, os escopos/app/WABA são verificados e o telefone precisa estar verificado e marcado `is_on_biz_app: true` pela Graph API.
 - Quando a Meta omite o ID do telefone no evento de coexistência, só se resolve um único número elegível na WABA. Múltiplos candidatos ou paginação não resolvida são recusados, sem escolher um número arbitrariamente.
 - O backend não chama `/{phone_number_id}/register`, não define PIN e não migra automaticamente o número para Cloud API exclusiva. Faz somente a assinatura necessária de eventos após verificar o vínculo.
+- O gateway permite o iframe de retorno do SDK em `https://staticxx.facebook.com` como origem exata, sem liberar subdomínios arbitrários. A lista de origens dos eventos de cadastro permanece restrita a `www.facebook.com` e `web.facebook.com`.
+- Após o primeiro retorno do SDK/cadastro, o site aguarda até 15 segundos pelo retorno complementar; a janela pode permanecer aberta por até cinco minutos durante o cadastro interativo. O botão Cancelar conexão libera a tentativa e remove os listeners. Nenhum timeout concede acesso.
 - Cancelamento, timeout, SDK não carregado, bloqueio de domínio e configuração incompleta têm mensagens distintas. O corpo de resposta da Graph API é limitado durante a leitura.
 - Os clientes existentes não são desconectados, e suas credenciais/fluxo n8n permanecem válidos. Novas conexões seguem a coexistência; não foi feita nenhuma chamada real de registro, exclusão ou envio durante os testes.
 

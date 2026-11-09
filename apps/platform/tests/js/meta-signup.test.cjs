@@ -95,3 +95,26 @@ test('empty callback still permits an explicit cancellation to terminate immedia
  const f=await launch();f.callback({});f.event('CANCEL');await f.running;
  assert.equal(f.sent[0].error,'cancelled');assert.equal(f.sent[0].code,'');
 });
+
+
+test('empty authorization callback releases the UI after the short return deadline',async()=>{
+ const f=await launch();f.callback({});f.event();
+ const deadline=[...f.timers.values()].find(t=>t.ms===15000);assert.ok(deadline);
+ deadline.fn();await f.running;
+ assert.equal(f.sent[0].error,'authorization_missing');assert.equal(f.closed,true);
+ assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+});
+test('late callbacks cannot change a timed-out result',async()=>{
+ const f=await launch();f.callback({});
+ [...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;
+ f.callback({authResponse:{code:'EXAMPLE'}});f.event();
+ assert.equal(f.sent.length,1);assert.equal(f.sent[0].error,'authorization_missing');
+ assert.equal(f.timers.size,0);
+});
+test('user may cancel while waiting and retry without residual listeners',async()=>{
+ const f=await launch();f.handlers.get('numamatsu-meta-cancel')();await f.running;
+ assert.equal(f.sent[0].error,'cancelled');assert.equal(f.handlers.size,0);
+ assert.equal(f.timers.size,0);
+ const retry=await launch();retry.event();retry.callback({authResponse:{code:'EXAMPLE'}});await retry.running;
+ assert.equal(retry.sent[0].error,'');assert.equal(retry.handlers.size,0);
+});
