@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY bundle/ /app/
-RUN chmod +x /app/server && mkdir -p /data/core /data/portfolio && chown -R app:app /data
+RUN chmod -R a+rX /app && chmod 755 /app/server && mkdir -p /data/core /data/portfolio && chown -R app:app /data
 USER app
 ENV IP=0.0.0.0 PORT=8080 NUMAMATSU_DATA_DIR=/data/core NUMAMATSU_PORTFOLIO_DATA_DIR=/data/portfolio
 EXPOSE 8080

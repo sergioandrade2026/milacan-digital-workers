@@ -88,27 +88,7 @@ jobs:
       - name: Smoke test runtime image
         shell: bash
         run: |
-          set -euo pipefail
-          cleanup() {
-            docker rm -f numamatsu-smoke-app numamatsu-smoke-db >/dev/null 2>&1 || true
-            docker network rm numamatsu-smoke >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          docker network create numamatsu-smoke
-          docker run -d --name numamatsu-smoke-db --network numamatsu-smoke -e POSTGRES_PASSWORD=postgres postgres:17
-          for attempt in $(seq 1 30); do
-            if docker exec numamatsu-smoke-db pg_isready -U postgres; then break; fi
-            sleep 2
-          done
-          docker run -d --name numamatsu-smoke-app --network numamatsu-smoke --read-only --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 256 --memory 1536m --cpus 2 --tmpfs /tmp:rw,noexec,nosuid,size=64m --tmpfs /data:rw,noexec,nosuid,uid=10001,gid=10001,mode=0700,size=64m -p 127.0.0.1:18080:8080 -e 'DATABASE_URL=postgresql://postgres:postgres@numamatsu-smoke-db:5432/postgres?sslmode=disable' -e NUMAMATSU_ORIGIN=http://localhost:18080 "numamatsu-platform:$GITHUB_SHA"
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:18080/ >/dev/null; then break; fi
-            sleep 2
-          done
-          curl --fail --silent --show-error -H 'Host: numamatsu.site' 'http://127.0.0.1:18080/' >/dev/null || { docker logs numamatsu-smoke-app; exit 1; }
-          for page in / /entrar /cadastro; do
-            curl --fail --silent --show-error "http://127.0.0.1:18080$page" >/dev/null || { docker logs numamatsu-smoke-app; exit 1; }
-          done
+          bash deploy/smoke-runtime.sh "numamatsu-platform:$GITHUB_SHA"
       - name: Deploy to EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
