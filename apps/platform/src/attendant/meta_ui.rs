@@ -20,7 +20,7 @@ pub fn WhatsAppConnection() -> Element {
                     p { class: "eyebrow", "WHATSAPP OFICIAL" }
                     h2 { "WhatsApp da empresa" }
                     p { class: "mt-2 text-sm text-slate-500",
-                        "Conecte o WhatsApp da sua empresa."
+                        "Conecte o WhatsApp Business que você usa no celular."
                     }
                 }
                 span { class: "badge shrink-0",
@@ -51,43 +51,7 @@ pub fn WhatsAppConnection() -> Element {
                         let result = async {
                             let csrf = crate::identity::api::csrf().await?;
                             let signup = super::meta::begin(csrf.clone()).await?;
-                            let mut script = document::eval(
-                                r#"
-                                                (async () => { // connect.facebook.net/pt_BR/sdk.js';
-                                                  let listener;
-                                                  try {
-                                                    const config=await dioxus.recv();
-                                                    if (!window.FB) {
-                                                      await new Promise((resolve,reject)=>{
-                                                        const old=document.getElementById('numamatsu-meta-sdk');
-                                                        if(old) old.remove();
-                                                        const script=document.createElement('script');
-                                                        script.id='numamatsu-meta-sdk'; script.src='https://connect.facebook.net/pt_BR/sdk.js';
-                                                        script.onload=resolve; script.onerror=()=>reject(new Error('sdk'));
-                                                        document.head.appendChild(script);
-                                                      });
-                                                    }
-                                                    FB.init({appId:config.app_id,version:config.version,xfbml:false,autoLogAppEvents:false});
-                                                    let finish, credentials;
-                                                    let done=false;
-                                                    const timer=setTimeout(()=>fail(),300000);
-                                                    function clean(){clearTimeout(timer);if(listener)window.removeEventListener('message',listener);}
-                                                    function fail(){if(done)return;done=true;clean();dioxus.send({code:'',phone_id:'',waba_id:''});}
-                                                    function send(){if(done||!finish||!credentials)return;done=true;clean();dioxus.send({code:credentials,phone_id:finish.phone_number_id,waba_id:finish.waba_id});}
-                                                    listener=(event)=>{
-                                                      if(!['https://www.facebook.com','https://web.facebook.com'].includes(event.origin))return;
-                                                      let data;try{data=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}
-                                                      if(data?.type!=='WA_EMBEDDED_SIGNUP')return;
-                                                      if(data.event==='FINISH'){finish=data.data;send();}
-                                                      else if(data.event==='CANCEL'||data.event==='ERROR')fail();
-                                                    };
-                                                    window.addEventListener('message',listener);
-                                                    FB.login(response=>{credentials=response.authResponse?.code;if(!credentials){fail();return;}send();},
-                                                      {config_id:config.config_id,response_type:'code',override_default_response_type:true,extras:{sessionInfoVersion:'3'}});
-                                                  } catch { if(listener)window.removeEventListener('message',listener);dioxus.send({code:'',phone_id:'',waba_id:''}); }
-                                                })();
-                                            "#,
-                            );
+                            let mut script = document::eval(include_str!("../../assets/meta-signup.js"));
                             script
                                 .send(signup.clone())
                                 .map_err(|_| ServerFnError::new(
@@ -97,10 +61,13 @@ pub fn WhatsAppConnection() -> Element {
                                 .recv()
                                 .await
                                 .map_err(|_| ServerFnError::new("Conexão cancelada."))?;
+                            if !result.error.is_empty() {
+                                return Err(ServerFnError::new(signup_failure(&result.error)));
+                            }
                             if result.code.is_empty() {
                                 return Err(
                                     ServerFnError::new(
-                                        "Conexão cancelada. Permita a janela da Meta e tente novamente.",
+                                        "A autorização da Meta não foi concluída. Tente conectar novamente.",
                                     ),
                                 );
                             }
@@ -156,5 +123,18 @@ pub fn WhatsAppConnection() -> Element {
                 success: message() == "WhatsApp conectado." || message() == "WhatsApp desconectado.",
             }
         }
+    }
+}
+
+fn signup_failure(code: &str) -> &'static str {
+    match code {
+        "jssdk_disabled" => "A administração precisa ativar Login com o SDK do JavaScript no aplicativo da Meta.",
+        "domain_not_allowed" => "A administração precisa autorizar o domínio da Numamatsu nas configurações do aplicativo da Meta.",
+        "sdk_load" => "Não foi possível carregar a conexão da Meta. Confira sua internet e se o navegador bloqueou o SDK do Facebook.",
+        "cancelled" => "A autorização da Meta foi cancelada ou não foi concedida. Tente conectar novamente.",
+        "timeout" => "A conexão expirou. Feche a janela da Meta e tente novamente.",
+        "unsupported_flow" => "A configuração da Meta não concluiu o cadastro de um WhatsApp Business existente. Peça à administração para conferir o cadastro incorporado e a disponibilidade da coexistência.",
+        "invalid_result" => "A Meta não informou o WhatsApp conectado. Refaça a conexão pelo cadastro de WhatsApp Business existente.",
+        _ => "A Meta não concluiu a conexão. A administração deve conferir o SDK JavaScript, os domínios permitidos e a configuração de cadastro do WhatsApp Business existente.",
     }
 }

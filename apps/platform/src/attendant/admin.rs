@@ -45,6 +45,7 @@ pub fn AdminAttendant() -> Element {
         }
         match loaded() {
             Ok((overview, callback)) => rsx! {
+                MetaSetupChecklist {app_id:overview.app_id.clone(),origin:callback.trim_end_matches("/api/v1/attendant/meta/webhook").to_string()}
                 ConfigurationForm { overview, callback: callback.clone(), onrefresh: move |_| config.restart() }
                 details {class:"card mt-6",summary {class:"cursor-pointer font-semibold","Acesso alternativo à API"}ContextAccess { endpoint: callback.replace("/meta/webhook", "/solicitar-contexto-service") }}
             },
@@ -54,6 +55,29 @@ pub fn AdminAttendant() -> Element {
                     description: "Entre como administrador da plataforma para gerenciar esta integração.",
                 }
             },
+        }
+    }
+}
+#[component]
+fn MetaSetupChecklist(app_id: String, origin: String) -> Element {
+    let domain = origin
+        .split_once("://")
+        .map(|(_, host)| host)
+        .unwrap_or(&origin)
+        .trim_end_matches('/')
+        .to_string();
+    rsx! {
+        details {class:"card mb-5 min-w-0",
+            summary {class:"cursor-pointer font-semibold","Preparar a conexão do WhatsApp Business na Meta"}
+            ol {class:"mt-4 list-decimal space-y-3 pl-5 text-sm text-slate-600",
+                li {"Em Configurações do app → Básico, adicione em Domínios do app: " code{class:"break-all","{domain}"} ". No endereço do site, use " code{class:"break-all","{origin}/"} "."}
+                li {"Em Login do Facebook para Empresas → Configurações de OAuth, ative Login com o SDK do JavaScript. Em Domínios permitidos para o SDK JavaScript, inclua " code{class:"break-all","{origin}"} "."}
+                li {"Confira se o ID da configuração abaixo pertence ao cadastro incorporado do WhatsApp, com token de usuário do sistema e permissões de gerenciamento e mensagens do WhatsApp."}
+                li {"A conexão solicita o WhatsApp Business existente com coexistência. A Meta pede login para autorizar a empresa e apresenta as etapas de confirmação no aplicativo quando disponíveis. Não exclua a conta do celular nem migre o número para uso exclusivo na API."}
+            }
+            if !app_id.is_empty() {
+                a {class:"button secondary mt-4",href:format!("https://developers.facebook.com/apps/{app_id}/settings/basic/"),target:"_blank",rel:"noopener noreferrer","Abrir aplicativo na Meta"}
+            }
         }
     }
 }

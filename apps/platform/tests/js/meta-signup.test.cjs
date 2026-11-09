@@ -1,0 +1,65 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../../assets/meta-signup.js'),'utf8');
+async function launch({loadSdk=false}={}){
+ const handlers=new Map(), timers=new Map(), sent=[];let next=0,callback,options,loadedScript;
+ const sdk={init(config){assert.equal(config.appId,'123');},login(cb,opts){callback=cb;options=opts;}};
+ const window={FB:loadSdk?undefined:sdk,addEventListener(type,fn){handlers.set(type,fn)},removeEventListener(type,fn){if(handlers.get(type)===fn)handlers.delete(type)}};
+ const document={getElementById(){return null},createElement(){return {}},head:{appendChild(script){loadedScript=script}}};
+ const dioxus={async recv(){return {app_id:'123',config_id:'456',version:'v23.0'}},send(data){sent.push(data)}};
+ const running=vm.runInNewContext(source,{window,document,dioxus,setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}});
+ await Promise.resolve();await Promise.resolve();
+ if(!loadSdk)await running;
+ return {sent,handlers,timers,window,sdk,running,get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
+  handlers.get('message')?.({origin,data:JSON.stringify({type:'WA_EMBEDDED_SIGNUP',event,data})});
+ }};
+}
+for(const event of ['FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING','FINISH']){
+ for(const first of ['event','code'])test(`coexistence options, ${event}, ${first} first`,async()=>{
+  const f=await launch();assert.equal(f.options.extras.featureType,'whatsapp_business_app_onboarding');assert.equal(f.options.extras.sessionInfoVersion,'3');assert.equal(f.options.response_type,'code');assert.equal(f.options.override_default_response_type,true);
+  if(first==='event'){f.event(event);assert.equal(f.sent.length,0);f.callback({authResponse:{code:'EXAMPLE-AUTH-CODE'}})}else{f.callback({authResponse:{code:'EXAMPLE-AUTH-CODE'}});assert.equal(f.sent.length,0);f.event(event)}
+  assert.equal(f.sent.length,1);assert.equal(f.sent[0].phone_id,'111');assert.equal(f.sent[0].error,'');assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+  f.callback({authResponse:{code:'EXAMPLE-AUTH-CODE'}});assert.equal(f.sent.length,1);
+ });
+}
+test('untrusted origins and unrelated messages do not authorize a phone',async()=>{
+ const f=await launch();f.callback({authResponse:{code:'EXAMPLE'}});
+ f.event(undefined,undefined,'https://www.facebook.com.attacker.invalid');assert.equal(f.sent.length,0);
+ f.handlers.get('message')({origin:'https://www.facebook.com',data:'not-json'});assert.equal(f.sent.length,0);
+ f.event();assert.equal(f.sent.length,1);
+});
+test('invalid phone identifiers never go to the backend',async()=>{
+ const f=await launch();f.event(undefined,{phone_number_id:'../other-tenant',waba_id:'222'});assert.equal(f.sent[0].error,'invalid_result');assert.equal(f.sent[0].code,'');
+});
+test('SDK configuration errors retain their cause without exposing provider details',async()=>{
+ for(const [message,expected]of [['A opção JSSDK não está ativada','jssdk_disabled'],['domain not included','domain_not_allowed'],['other detail','meta_configuration']]){
+  const f=await launch();f.callback({error:{message}});assert.equal(f.sent[0].error,expected);assert.equal(f.sent[0].code,'');assert.equal(f.handlers.size,0);
+ }
+});
+test('cancellation and expiry clean up the listener and do not send credentials',async()=>{
+ for(const cause of ['cancelled','timeout']){
+  const f=await launch();if(cause==='cancelled')f.event('CANCEL');else [...f.timers.values()].find(t=>t.ms===300000).fn();
+  assert.equal(f.sent[0].error,cause);assert.equal(f.sent[0].code,'');assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+ }
+});
+test('missing SDK has a finite load timeout',async()=>{
+ const f=await launch({loadSdk:true});assert.equal(f.script.src,'https://connect.facebook.net/pt_BR/sdk.js');
+ [...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;assert.equal(f.sent[0].error,'sdk_load');
+});
+test('SDK can load before the coexistence dialog is requested',async()=>{
+ const f=await launch({loadSdk:true});f.window.FB=f.sdk;f.script.onload();await f.running;
+ assert.equal(f.options.extras.featureType,'whatsapp_business_app_onboarding');f.event('CANCEL');assert.equal(f.sent.length,1);
+});
+
+test('coexistence event may omit the phone; backend must resolve it without guessing',async()=>{
+ const f=await launch();f.event('FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',{waba_id:'222'});
+ f.event('FINISH',{phone_number_id:'999',waba_id:'333'});
+ f.callback({authResponse:{code:'EXAMPLE'}});assert.equal(f.sent[0].waba_id,'222');assert.equal(f.sent[0].phone_id,'');assert.equal(f.sent.length,1);
+});
+
+test('other onboarding variations are rejected immediately instead of timing out',async()=>{
+ const f=await launch();f.event('FINISH_ONLY_WABA',{waba_id:'222'});assert.equal(f.sent[0].error,'unsupported_flow');assert.equal(f.sent[0].code,'');assert.equal(f.handlers.size,0);
+});

@@ -573,3 +573,9 @@ Em **Financeiro**, o filtro **Vendas exibidas** separa vendas reais e de teste. 
 Na configuração do Financeiro, abra **Segurança bancária**. Informe sua senha de administrador, clique em **Configurar autenticador** e leia o QR no seu aplicativo autenticador. Digite o código mostrado no aplicativo e clique em **Ativar autenticador**. Guarde os códigos de recuperação em local seguro; eles aparecem uma única vez.
 
 Para alterar dados bancários em Produção ou desligar esse modo, informe sua senha e um novo código do autenticador. Cada código funciona uma única vez. Se já o utilizou, aguarde o próximo código do aplicativo. Um código de recuperação guardado também pode ser usado uma única vez.
+
+### Conectar mantendo o WhatsApp Business no celular
+
+Use **Atendente Comercial → Conectar WhatsApp** e siga o cadastro do aplicativo WhatsApp Business existente. A Meta pode pedir login no Facebook antes da confirmação pelo celular. O QR, quando disponível para sua conta, é apresentado pela Meta. Não exclua sua conta nem aceite migrar o número para uso exclusivo na API.
+
+Se aparecer aviso de SDK JavaScript desativado ou domínio não permitido, peça ao administrador para abrir **Módulos → Atendente Comercial → Configurar → Preparar a conexão do WhatsApp Business na Meta** e concluir as opções no painel da Meta. A disponibilidade depende da aprovação e da elegibilidade da conta.

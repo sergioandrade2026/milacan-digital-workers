@@ -16,6 +16,8 @@ pub struct Signup {
 }
 #[derive(Deserialize)]
 pub struct SignupResult {
+    #[serde(default)]
+    pub error: String,
     pub code: String,
     pub phone_id: String,
     pub waba_id: String,

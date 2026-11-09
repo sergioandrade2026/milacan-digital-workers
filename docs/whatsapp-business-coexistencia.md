@@ -1,0 +1,48 @@
+# Conectar o aplicativo WhatsApp Business existente
+
+A Numamatsu usa autorização oficial da Meta. A janela do Facebook é esperada: ela autoriza a empresa a usar a integração. O QR de conexão do aplicativo, quando a Meta o oferece para uma conta elegível, aparece nas etapas seguintes do cadastro de WhatsApp Business existente. Não é um QR de WhatsApp Web gerado pelo n8n.
+
+## Preparação única pelo administrador
+
+No aplicativo correto em Meta for Developers:
+
+1. **Configurações do app → Básico → Domínios do app:** `numamatsu.site`, sem `https://` nem caminho. No endereço do site, use `https://numamatsu.site/`.
+2. **Login do Facebook para Empresas → Configurações de OAuth:** ative **Login com o SDK do JavaScript**.
+3. Em **Domínios permitidos para o SDK JavaScript**, autorize a origem `https://numamatsu.site`.
+4. O ID salvo na Numamatsu deve ser da configuração de Cadastro incorporado do WhatsApp, com token de usuário do sistema e as permissões `whatsapp_business_management` e `whatsapp_business_messaging`. Confira a variação e as permissões na Meta; somente salvar as chaves no app não altera a configuração da Meta.
+5. Confira a disponibilidade da coexistência e as exigências de aprovação/verificação do aplicativo e da empresa na Meta. O recurso depende da elegibilidade da conta/número e da configuração do provedor.
+
+Não use o webhook de mensagens como URI de login OAuth. O callback `/api/v1/attendant/meta/webhook` continua sendo exclusivo dos eventos do WhatsApp. O n8n não precisa ser autorizado como origem do login que acontece na Numamatsu.
+
+Erros das imagens:
+
+- **“A opção JSSDK não está ativada”**: falta o item 2.
+- **“O domínio dessa URL não está incluído nos domínios do app”**: conferir os itens 1 e 3 no mesmo aplicativo cujo ID foi salvo na Numamatsu.
+
+Essas opções são administradas pela Meta e precisam ser salvas lá por quem controla o aplicativo; o servidor da Numamatsu não pode habilitá-las por uma alteração de código local.
+
+## Cliente
+
+1. Mantenha o WhatsApp Business instalado, conectado e atualizado no celular.
+2. No cliente da Numamatsu, abra **Atendente Comercial → Conectar WhatsApp**.
+3. Entre na Meta para autorizar a empresa e siga a conexão do **WhatsApp Business existente**.
+4. Quando solicitado pela Meta, use o aplicativo do celular para confirmar a vinculação/ler o QR.
+5. Se a Meta não oferecer o uso do aplicativo existente ou informar que a conta não é elegível, interrompa e confira a preparação administrativa. Não exclua a conta do celular nem aceite uma migração para API exclusiva para contornar essa etapa.
+
+## Comportamento implementado
+
+- `FB.login` solicita explicitamente `featureType: 'whatsapp_business_app_onboarding'`, `setup: {}` e `sessionInfoVersion: '3'`.
+- A autorização e o evento `WA_EMBEDDED_SIGNUP` podem chegar em qualquer ordem. O cliente aguarda ambos e aceita `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`; eventos genéricos `FINISH` precisam passar pelas mesmas verificações no servidor.
+- Um evento vindo do navegador não comprova a titularidade nem a coexistência: a autorização é trocada no backend, os escopos/app/WABA são verificados e o telefone precisa estar verificado e marcado `is_on_biz_app: true` pela Graph API.
+- Quando a Meta omite o ID do telefone no evento de coexistência, só se resolve um único número elegível na WABA. Múltiplos candidatos ou paginação não resolvida são recusados, sem escolher um número arbitrariamente.
+- O backend não chama `/{phone_number_id}/register`, não define PIN e não migra automaticamente o número para Cloud API exclusiva. Faz somente a assinatura necessária de eventos após verificar o vínculo.
+- Cancelamento, timeout, SDK não carregado, bloqueio de domínio e configuração incompleta têm mensagens distintas. O corpo de resposta da Graph API é limitado durante a leitura.
+- Os clientes existentes não são desconectados, e suas credenciais/fluxo n8n permanecem válidos. Novas conexões seguem a coexistência; não foi feita nenhuma chamada real de registro, exclusão ou envio durante os testes.
+
+## Referências e validação
+
+- [Meta — onboarding de usuários do aplicativo Business](https://developers.facebook.com/docs/whatsapp/embedded-signup/custom-flows/onboarding-business-app-users/).
+- [Meta — implementação do Embedded Signup](https://developers.facebook.com/docs/whatsapp/embedded-signup/implementation/).
+- Referência de interoperabilidade: [Chatwoot, utilitários Embedded Signup](https://github.com/chatwoot/chatwoot/blob/d262508b6b6f7386d05f1470a7e840141c3e561b/app/javascript/dashboard/routes/dashboard/settings/inbox/channels/whatsapp/utils.js) e [resolução de telefone](https://github.com/chatwoot/chatwoot/blob/d262508b6b6f7386d05f1470a7e840141c3e561b/app/services/whatsapp/phone_info_service.rb). Consultados para confirmar tipo do fluxo/evento e possibilidade de ausência do telefone; não são documentação normativa da Meta.
+
+O ambiente recusou acesso direto à documentação web da Meta; não foi alegada uma homologação real do aplicativo/número. Testes locais cobrem eventos e SDK simulados, autorização/isolamento do backend e compilação. A conclusão real depende das opções e da elegibilidade verificadas no painel da Meta.

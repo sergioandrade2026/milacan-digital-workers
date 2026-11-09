@@ -39,6 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
       - run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config caddy
       - run: python3 -m unittest discover -s deploy/tests -v
+      - run: node --test apps/platform/tests/js/*.test.cjs
       - run: python3 scripts/security/policy.py
       - run: bash scripts/security/scan-secrets.sh
       - run: cargo install cargo-audit --version 0.22.2 --locked

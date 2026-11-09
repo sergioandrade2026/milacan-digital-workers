@@ -117,18 +117,25 @@ pub(crate) mod server {
             .map_err(|_| ServerFnError::new("Conexão indisponível."))
     }
     async fn graph(request: reqwest::RequestBuilder) -> Result<Value, ServerFnError> {
-        let response = request.send().await.map_err(|_| {
+        let mut response = request.send().await.map_err(|_| {
             ServerFnError::new("Não foi possível confirmar a conexão com a Meta. Tente novamente.")
         })?;
         if !response.status().is_success() {
             return Err(ServerFnError::new("A Meta não autorizou esta operação. Confirme as permissões e a configuração do WhatsApp."));
         }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|_| ServerFnError::new("Resposta da Meta indisponível."))?;
-        if bytes.len() > 1024 * 1024 {
+        if response.content_length().is_some_and(|n| n > 1024 * 1024) {
             return Err(ServerFnError::new("Resposta da Meta inválida."));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| ServerFnError::new("Resposta da Meta indisponível."))?
+        {
+            if bytes.len() + chunk.len() > 1024 * 1024 {
+                return Err(ServerFnError::new("Resposta da Meta inválida."));
+            }
+            bytes.extend_from_slice(&chunk);
         }
         serde_json::from_slice(&bytes).map_err(|_| ServerFnError::new("Resposta da Meta inválida."))
     }
@@ -175,6 +182,45 @@ pub(crate) mod server {
         }
         Ok(expires)
     }
+    fn verified_business_app_phone<'a>(
+        phones: &'a Value,
+        phone: &str,
+    ) -> Result<&'a Value, ServerFnError> {
+        let rows = phones["data"]
+            .as_array()
+            .ok_or_else(|| ServerFnError::new("Resposta da Meta inválida."))?;
+        let number = if phone.is_empty() {
+            // Some coexistence FINISH events contain only the WABA. Never guess among numbers.
+            let mut candidates = rows.iter().filter(|p| {
+                p["code_verification_status"] == "VERIFIED"
+                    && p["is_on_biz_app"] == true
+                    && p["id"].as_str().is_some_and(numeric_id)
+            });
+            let number = candidates.next().ok_or_else(|| {
+                ServerFnError::new(
+                    "A Meta não confirmou um número do aplicativo WhatsApp Business nesta conta.",
+                )
+            })?;
+            if candidates.next().is_some() || phones["paging"]["next"].is_string() {
+                return Err(ServerFnError::new("A Meta retornou vários números. Refaça a conexão selecionando o número que deseja usar; nenhum número foi escolhido automaticamente."));
+            }
+            number
+        } else {
+            rows.iter()
+                .find(|p| {
+                    p["id"].as_str() == Some(phone) && p["code_verification_status"] == "VERIFIED"
+                })
+                .ok_or_else(|| {
+                    ServerFnError::new(
+                        "Confirme o número no cadastro oficial da Meta antes de conectar.",
+                    )
+                })?
+        };
+        if number["is_on_biz_app"] != true {
+            return Err(ServerFnError::new("A Meta não confirmou a conexão com o aplicativo WhatsApp Business. Use o cadastro de WhatsApp Business existente com coexistência; não migre o número para uso exclusivo na API."));
+        }
+        Ok(number)
+    }
     pub async fn authorize(
         config: &Config,
         account: &str,
@@ -182,7 +228,11 @@ pub(crate) mod server {
         phone: &str,
         waba: &str,
     ) -> Result<VerifiedConnection, ServerFnError> {
-        if code.is_empty() || code.len() > 8192 || !numeric_id(phone) || !numeric_id(waba) {
+        if code.is_empty()
+            || code.len() > 8192
+            || (!phone.is_empty() && !numeric_id(phone))
+            || !numeric_id(waba)
+        {
             return Err(ServerFnError::new(
                 "Autorização inválida. Conecte novamente pela Meta.",
             ));
@@ -212,23 +262,19 @@ pub(crate) mod server {
                 .get(format!("{base}/{waba}/phone_numbers"))
                 .bearer_auth(token)
                 .query(&[
-                    ("fields", "id,display_phone_number,code_verification_status"),
+                    (
+                        "fields",
+                        "id,display_phone_number,code_verification_status,is_on_biz_app",
+                    ),
                     ("limit", "100"),
                 ]),
         )
         .await?;
-        let number = phones["data"]
-            .as_array()
-            .and_then(|rows| {
-                rows.iter().find(|p| {
-                    p["id"].as_str() == Some(phone) && p["code_verification_status"] == "VERIFIED"
-                })
-            })
-            .ok_or_else(|| {
-                ServerFnError::new(
-                    "Confirme o número no cadastro oficial da Meta antes de conectar.",
-                )
-            })?;
+        let number = verified_business_app_phone(&phones, phone)?;
+        let phone = number["id"]
+            .as_str()
+            .filter(|id| numeric_id(id))
+            .ok_or_else(|| ServerFnError::new("Número da Meta inválido."))?;
         // The access grant and verified phone membership both come from Meta, never the form.
         let existing = Repository::configured()
             .map_err(ServerFnError::new)?
@@ -239,22 +285,8 @@ pub(crate) mod server {
                 "Este WhatsApp já está vinculado a outra conta.",
             ));
         }
-        let pin = format!(
-            "{:06}",
-            u32::from_str_radix(&random()[..8], 16).unwrap_or(0) % 1_000_000
-        );
-        let registered = graph(
-            client
-                .post(format!("{base}/{phone}/register"))
-                .bearer_auth(token)
-                .json(&json!({"messaging_product":"whatsapp","pin":pin})),
-        )
-        .await?;
-        if registered["success"] != true {
-            return Err(ServerFnError::new(
-                "O WhatsApp ainda não foi registrado na Meta.",
-            ));
-        }
+        // Existing Business-app onboarding registers through Meta's coexistence flow.
+        // Calling /register here would attempt the Cloud-only migration and risk the app login.
         let subscribed = graph(
             client
                 .post(format!("{base}/{waba}/subscribed_apps"))
@@ -266,7 +298,7 @@ pub(crate) mod server {
                 "Não foi possível ativar o recebimento de mensagens.",
             ));
         }
-        let credentials = json!({"access_token":token,"pin":pin}).to_string();
+        let credentials = json!({"access_token":token}).to_string();
         Ok(VerifiedConnection {
             account: account.into(),
             phone_id: phone.into(),
@@ -417,6 +449,34 @@ pub(crate) mod server {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn existing_business_app_is_verified_by_meta_not_by_browser_finish_event() {
+            let mut phones = json!({"data":[{"id":"123","display_phone_number":"5511999999999","code_verification_status":"VERIFIED","is_on_biz_app":true}]});
+            assert!(verified_business_app_phone(&phones, "123").is_ok());
+            assert!(verified_business_app_phone(&phones, "").is_ok());
+            let mut ambiguous = phones.clone();
+            ambiguous["data"].as_array_mut().unwrap().push(
+                json!({"id":"456","code_verification_status":"VERIFIED","is_on_biz_app":true}),
+            );
+            assert!(verified_business_app_phone(&ambiguous, "").is_err());
+            let mut paged = phones.clone();
+            paged["paging"] = json!({"next":"https://graph.facebook.com/next"});
+            assert!(verified_business_app_phone(&paged, "").is_err());
+
+            assert!(verified_business_app_phone(&phones, "456").is_err());
+            phones["data"][0]["is_on_biz_app"] = json!(false);
+            assert!(verified_business_app_phone(&phones, "123").is_err());
+            phones["data"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("is_on_biz_app");
+            assert!(verified_business_app_phone(&phones, "123").is_err());
+            phones["data"][0]["is_on_biz_app"] = json!("true");
+            assert!(verified_business_app_phone(&phones, "123").is_err());
+            phones["data"][0]["is_on_biz_app"] = json!(true);
+            phones["data"][0]["code_verification_status"] = json!("NOT_VERIFIED");
+            assert!(verified_business_app_phone(&phones, "123").is_err());
+        }
         #[test]
         fn provider_authorization_requires_our_app_exact_waba_both_permissions_and_unexpired_access(
         ) {
