@@ -60,7 +60,7 @@ pub fn WhatsAppConnection() -> Element {
                             let result: SignupResult = script
                                 .recv()
                                 .await
-                                .map_err(|_| ServerFnError::new("Conexão cancelada."))?;
+                                .map_err(|_| ServerFnError::new("A comunicação com a janela da Meta foi interrompida. Feche a janela e tente novamente."))?;
                             if !result.error.is_empty() {
                                 return Err(ServerFnError::new(signup_failure(&result.error)));
                             }

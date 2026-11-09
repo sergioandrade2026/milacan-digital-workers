@@ -1,10 +1,13 @@
 // Official Embedded Signup for an existing WhatsApp Business app (coexistence).
-(async () => {
+await (async () => {
   let done = false;
   let listener;
   let timer;
   let code;
   let finish;
+  // Keep Dioxus eval alive until a terminal callback; otherwise its wrapper closes the channel.
+  let release;
+  const completion = new Promise(resolve => { release = resolve; });
   const clean = () => {
     if (timer) clearTimeout(timer);
     if (listener) window.removeEventListener('message', listener);
@@ -13,7 +16,8 @@
     if (done) return;
     done = true;
     clean();
-    dioxus.send({ code: '', phone_id: '', waba_id: '', error, ...result });
+    try { dioxus.send({ code: '', phone_id: '', waba_id: '', error, ...result }); }
+    finally { release(); }
   };
   const failure = error => {
     const text = String(error?.error_message || error?.message || error || '');
@@ -89,4 +93,5 @@
   } catch (error) {
     end(error?.message === 'sdk_load' ? 'sdk_load' : failure(error));
   }
+  await completion;
 })();

@@ -46,3 +46,9 @@ Essas opções são administradas pela Meta e precisam ser salvas lá por quem c
 - Referência de interoperabilidade: [Chatwoot, utilitários Embedded Signup](https://github.com/chatwoot/chatwoot/blob/d262508b6b6f7386d05f1470a7e840141c3e561b/app/javascript/dashboard/routes/dashboard/settings/inbox/channels/whatsapp/utils.js) e [resolução de telefone](https://github.com/chatwoot/chatwoot/blob/d262508b6b6f7386d05f1470a7e840141c3e561b/app/services/whatsapp/phone_info_service.rb). Consultados para confirmar tipo do fluxo/evento e possibilidade de ausência do telefone; não são documentação normativa da Meta.
 
 O ambiente recusou acesso direto à documentação web da Meta; não foi alegada uma homologação real do aplicativo/número. Testes locais cobrem eventos e SDK simulados, autorização/isolamento do backend e compilação. A conclusão real depende das opções e da elegibilidade verificadas no painel da Meta.
+
+## Espera pela janela da Meta
+
+O código enviado a `document::eval` precisa aguardar a conclusão de toda a autorização. O wrapper do Dioxus fecha o canal ao terminar o script. Uma função assíncrona iniciada sem `await` encerrava essa espera antes dos callbacks da Meta. Agora o script aguarda uma promessa terminal, resolvida somente após sucesso, cancelamento, erro ou prazo excedido. Receber apenas o código OAuth ainda não conclui: também é necessário o evento com os dados da conta.
+
+O teste JavaScript usa o wrapper do Dioxus, incluindo `dioxus.close()`, e falha se o canal fechar antes do retorno. Foram aprovados 13 testes JavaScript, 18 testes Rust da aplicação e Clippy/WASM. No Chromium, com a Meta simulada, a versão anterior fechou o canal enquanto a janela permanecia aberta; a versão corrigida aguardou código e evento antes de fechar. Isso valida a comunicação local, não uma autorização real da Meta ou o estado do deploy publicado.

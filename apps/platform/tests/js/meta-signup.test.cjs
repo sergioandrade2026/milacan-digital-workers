@@ -5,15 +5,15 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../assets/meta-signup.js'),'utf8');
 async function launch({loadSdk=false}={}){
- const handlers=new Map(), timers=new Map(), sent=[];let next=0,callback,options,loadedScript;
+ const handlers=new Map(), timers=new Map(), sent=[];let next=0,callback,options,loadedScript,closed=false;
  const sdk={init(config){assert.equal(config.appId,'123');},login(cb,opts){callback=cb;options=opts;}};
  const window={FB:loadSdk?undefined:sdk,addEventListener(type,fn){handlers.set(type,fn)},removeEventListener(type,fn){if(handlers.get(type)===fn)handlers.delete(type)}};
  const document={getElementById(){return null},createElement(){return {}},head:{appendChild(script){loadedScript=script}}};
- const dioxus={async recv(){return {app_id:'123',config_id:'456',version:'v23.0'}},send(data){sent.push(data)}};
- const running=vm.runInNewContext(source,{window,document,dioxus,setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}});
+ const dioxus={async recv(){return {app_id:'123',config_id:'456',version:'v23.0'}},send(data){assert.equal(closed,false,'Dioxus channel already closed');sent.push(data)},close(){closed=true}};
+ const running=vm.runInNewContext(`(async function(){${source}\ndioxus.close();})()`,{window,document,dioxus,setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}});
  await Promise.resolve();await Promise.resolve();
- if(!loadSdk)await running;
- return {sent,handlers,timers,window,sdk,running,get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
+
+ return {sent,handlers,timers,window,sdk,running,get closed(){return closed},get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
   handlers.get('message')?.({origin,data:JSON.stringify({type:'WA_EMBEDDED_SIGNUP',event,data})});
  }};
 }
@@ -50,8 +50,8 @@ test('missing SDK has a finite load timeout',async()=>{
  [...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;assert.equal(f.sent[0].error,'sdk_load');
 });
 test('SDK can load before the coexistence dialog is requested',async()=>{
- const f=await launch({loadSdk:true});f.window.FB=f.sdk;f.script.onload();await f.running;
- assert.equal(f.options.extras.featureType,'whatsapp_business_app_onboarding');f.event('CANCEL');assert.equal(f.sent.length,1);
+ const f=await launch({loadSdk:true});f.window.FB=f.sdk;f.script.onload();await Promise.resolve();await Promise.resolve();
+ assert.equal(f.options.extras.featureType,'whatsapp_business_app_onboarding');f.event('CANCEL');await f.running;assert.equal(f.sent.length,1);
 });
 
 test('coexistence event may omit the phone; backend must resolve it without guessing',async()=>{
@@ -62,4 +62,12 @@ test('coexistence event may omit the phone; backend must resolve it without gues
 
 test('other onboarding variations are rejected immediately instead of timing out',async()=>{
  const f=await launch();f.event('FINISH_ONLY_WABA',{waba_id:'222'});assert.equal(f.sent[0].error,'unsupported_flow');assert.equal(f.sent[0].code,'');assert.equal(f.handlers.size,0);
+});
+
+test('real Dioxus wrapper stays open while popup and authorization are pending',async()=>{
+ const f=await launch();assert.equal(f.closed,false);assert.equal(f.sent.length,0);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(f.closed,false);
+ f.callback({authResponse:{code:'EXAMPLE-AUTH-CODE'}});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.closed,false);assert.equal(f.sent.length,0);
+ f.event();await f.running;assert.equal(f.sent.length,1);assert.equal(f.sent[0].error,'');assert.equal(f.closed,true);
 });
