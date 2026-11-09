@@ -105,7 +105,7 @@ test('empty authorization callback releases the UI after the short return deadli
  assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
 });
 test('late callbacks cannot change a timed-out result',async()=>{
- const f=await launch();f.callback({});
+ const f=await launch();f.event();f.callback({});
  [...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;
  f.callback({authResponse:{code:'EXAMPLE'}});f.event();
  assert.equal(f.sent.length,1);assert.equal(f.sent[0].error,'authorization_missing');
@@ -117,4 +117,22 @@ test('user may cancel while waiting and retry without residual listeners',async(
  assert.equal(f.timers.size,0);
  const retry=await launch();retry.event();retry.callback({authResponse:{code:'EXAMPLE'}});await retry.running;
  assert.equal(retry.sent[0].error,'');assert.equal(retry.handlers.size,0);
+});
+
+// Mobile SDK callbacks can be empty before the user finishes the Meta dialog.
+test('empty SDK callback alone keeps the interactive signup deadline',async()=>{
+ const f=await launch();f.callback({});
+ assert.equal([...f.timers.values()].some(t=>t.ms===15000),false,
+  'an empty callback must not start the post-completion deadline');
+ assert.equal([...f.timers.values()].some(t=>t.ms===300000),true);
+ assert.equal(f.closed,false);assert.equal(f.sent.length,0);
+ f.event();f.callback({authResponse:{code:'EXAMPLE'}});await f.running;
+ assert.equal(f.sent.length,1);assert.equal(f.sent[0].error,'');
+ assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+});
+test('empty SDK callback still expires at the interactive deadline',async()=>{
+ const f=await launch();f.callback({});
+ [...f.timers.values()].find(t=>t.ms===300000).fn();await f.running;
+ assert.equal(f.sent[0].error,'authorization_missing');assert.equal(f.sent[0].code,'');
+ assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
 });

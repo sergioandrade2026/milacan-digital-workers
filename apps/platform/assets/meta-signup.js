@@ -95,9 +95,10 @@ await (async () => {
       if (typeof authorization !== 'string' || !authorization) {
         // An empty SDK callback is not a CANCEL event. In mobile browsers it may
         // precede the signup completion message or a later authorization callback.
-        // Keep the channel open; never authorize from the FINISH event alone.
+        // This does not mean the user has returned: the dialog may still be open.
+        // Keep the interactive deadline; only code/FINISH starts the shorter wait.
+        // Never authorize from the FINISH event alone.
         missingAuthorization = true;
-        awaitCounterpart();
         return;
       }
       if (authorization.length > 8192) { end('invalid_result'); return; }
