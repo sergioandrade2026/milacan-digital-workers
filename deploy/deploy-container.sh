@@ -56,9 +56,16 @@ test "$ready" = 1
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/ >/dev/null
 # Optional proxy setup must never trigger an application/schema downgrade.
 trap - ERR
-if ! NUMAMATSU_DEPLOY_LOCK_HELD=1 bash "$(dirname "$0")/activate-custom-domains.sh"; then
-    echo 'Custom-domain activation failed its checks; primary site preserved. Inspect the activation step.' >&2
-    exit 1
+if NUMAMATSU_DEPLOY_LOCK_HELD=1 bash "$(dirname "$0")/activate-custom-domains.sh"; then
+    :
+else
+    activation_result=$?
+    if [ "$activation_result" = 2 ]; then
+        echo "::warning::Application updated; custom-domain HTTPS remains disabled because Caddy is unavailable on EC2."
+    else
+        echo 'Custom-domain activation failed its checks; primary site preserved. Inspect the activation step.' >&2
+        exit 1
+    fi
 fi
 printf '%s\n' "$revision" > deployed-revision
 rm -f -- "$package"

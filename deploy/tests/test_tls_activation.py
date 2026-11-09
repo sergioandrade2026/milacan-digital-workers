@@ -27,7 +27,11 @@ class ActivationTests(unittest.TestCase):
 import subprocess,sys
 args=sys.argv[1:]
 # Unit tests run without root; ownership is delegated to standard install in production.
+if args[0]=='chown':sys.exit(0)
 if args[0]=='install':
+ # Reproduce hosts whose install requires a named owner (container UID is absent).
+ if '-o' in args and args[args.index('-o')+1]=='10001':
+  print("install: invalid user: '10001'",file=sys.stderr);sys.exit(1)
  result=[];i=0
  while i<len(args):
   if args[i] in ['-o','-g']:i+=2

@@ -37,3 +37,5 @@ A verificação do CI inclui emissão TLS real com a autoridade interna do Caddy
 - Links de catálogo, detalhes, contato, templates e checkout usam caminhos sem `/p/slug` no domínio próprio. A compra permanece simulada.
 
 Os testes locais usam domínios e estados DNS de fixtures, sem alterar DNS público ou emitir certificados reais. A conexão efetiva de um domínio depende dos registros DNS do proprietário e da execução bem-sucedida do deploy do Caddy.
+
+Quando o Caddy não está disponível no servidor, a atualização da aplicação termina com um aviso e o estado de HTTPS dos domínios próprios é gravado como desativado. Isso não publica domínios próprios: a ativação dedicada continua exigindo Caddy e todas as verificações do proxy. Falhas de validação em um Caddy existente continuam interrompendo a etapa.
