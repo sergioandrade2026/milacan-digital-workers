@@ -2,7 +2,9 @@
 
 # Manual do usuário — Numamatsu
 
-<p style="color: #008000;"><strong>Última atualização — 20/10/2026:</strong> as configurações ficam dentro de cada módulo. O Portfólio tem uma biblioteca com busca, prévias de todas as páginas e dois modelos prontos. O editor separa apresentação, páginas e campos.</p>
+<p style="color: #008000;"><strong>Última atualização — 10/11/2026:</strong> o Financeiro tem atualização manual dos dados, e a conexão do WhatsApp prepara o acesso antes de abrir a janela da Meta.</p>
+
+<p><strong>Atualização de 20/10/2026:</strong> as configurações ficam dentro de cada módulo. O Portfólio tem uma biblioteca com busca, prévias de todas as páginas e dois modelos prontos. O editor separa apresentação, páginas e campos.</p>
 
 Este manual explica como usar a plataforma. Comece pela seção da tarefa que deseja realizar.
 
@@ -505,6 +507,8 @@ No cadastro, contas individuais informam **Nome completo**; organizações infor
 
 Ative **Financeiro** em **Módulos**. Ele precisa estar incluído no plano da conta.
 
+<p style="color: #008000;">Use <strong>Atualizar dados</strong> para consultar novamente relatórios e preços. A tela não atualiza os relatórios sozinha em intervalos periódicos. Trocar o período ou o filtro de vendas consulta os dados escolhidos; salvar um preço também atualiza as informações. Termine ou feche a edição de preço antes de usar Atualizar dados. A confirmação automática de um Pix em andamento permanece funcionando.</p>
+
 - **Agente financeiro:** mostra os destaques do período, os itens com mais e menos vendas, os que ainda não venderam, a receita e os descontos.
 - **KPIs e relatórios:** acompanhe receita, número de vendas, valor médio por venda e gráficos. Escolha o período no topo.
 - **Preços e descontos:** encontre o produto ou serviço e clique em **Editar preço**. Informe preço e desconto. Marque **Mostrar preço no portfólio** para exibi-lo e **Compartilhar preço com o Atendente Comercial** para autorizar o atendente. O atendente também precisa estar autorizado nas próprias configurações.
@@ -521,9 +525,13 @@ Em **Gestão de estoques**, abra **Configurar estoque** no produto. Use **Mostra
 
 ## Conectar o WhatsApp da sua empresa
 
-Em **Atendente Comercial**, clique em **Conectar WhatsApp**. Na janela da Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.
+<p style="color: #008000;">Em <strong>Atendente Comercial</strong>, clique em <strong>Conectar WhatsApp</strong> e aguarde a preparação. Quando aparecer <strong>Continuar na Meta</strong>, clique nesse botão para abrir o cadastro. Na janela da Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.</p>
+
+<p style="color: #008000;">Use <strong>Cancelar conexão</strong> para interromper uma tentativa, inclusive durante a preparação. Se ficar parado ou aparecer somente login e permissões do Facebook, abra <strong>Diagnóstico da conexão</strong> e informe o resultado ao atendimento. Concluir apenas o login do Facebook não confirma a conexão do WhatsApp.</p>
 
 Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Numamatsu. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
+
+<p style="color: #008000;">Se a Meta devolver a autorização, mas não identificar a conta no retorno da janela, a plataforma tenta confirmar a única conta de WhatsApp autorizada. Havendo mais de uma conta, será necessário refazer o cadastro selecionando a desejada. Se nenhuma conta ou número estiver compartilhado, o aviso explicará a pendência. Aprovar somente as permissões do Facebook não conecta um número.</p>
 
 A conexão fica disponível quando a configuração oficial da Numamatsu está liberada. Essa configuração é única para a plataforma e é feita pelo administrador. Em **Administração → Módulos → Atendente Comercial**, o administrador encontra o botão **Baixar fluxo único** e os dados necessários para configurar a Meta e o n8n uma vez para todos os clientes.
 

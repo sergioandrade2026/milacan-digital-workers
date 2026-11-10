@@ -5,6 +5,8 @@ use super::{
     now, Repository,
 };
 use numamatsu_storage::{params, OptionalExtension};
+// The application has four delivery workers. Reserve capacity for other tenants.
+const MAX_RUNNING_PER_ACCOUNT: i64 = 2;
 #[derive(Clone, Debug)]
 pub struct Job {
     pub message_id: String,
@@ -44,8 +46,25 @@ impl Repository {
             params![now() - 7 * 86400],
         )
         .map_err(error)?;
-        let job=tx.query_row("SELECT j.message_id,j.account,j.phone_id,j.generation,j.recipient,j.payload,j.attempts FROM attendant_meta_jobs j WHERE j.due<=$1 AND j.attempts<6 AND (j.state='queued' OR j.state='running' AND j.lease_until<$1) AND NOT EXISTS(SELECT 1 FROM attendant_meta_jobs older WHERE older.account=j.account AND older.recipient=j.recipient AND older.state IN('queued','running') AND older.seq<j.seq) ORDER BY j.seq LIMIT 1 FOR UPDATE OF j SKIP LOCKED",params![now()],|r|Ok(Job{message_id:r.get(0)?,account:r.get(1)?,phone_id:r.get(2)?,generation:r.get(3)?,recipient:r.get(4)?,payload:r.get(5)?,attempts:r.get::<_,i64>(6)?+1})).optional().map_err(error)?;
+        let job=tx.query_row("SELECT j.message_id,j.account,j.phone_id,j.generation,j.recipient,j.payload,j.attempts FROM attendant_meta_jobs j WHERE j.due<=$1 AND j.attempts<6 AND (j.state='queued' OR j.state='running' AND j.lease_until<$1) AND (SELECT count(*) FROM attendant_meta_jobs active WHERE active.account=j.account AND active.state='running' AND active.lease_until>$1)<$2 AND NOT EXISTS(SELECT 1 FROM attendant_meta_jobs older WHERE older.account=j.account AND older.recipient=j.recipient AND older.state IN('queued','running') AND older.seq<j.seq) ORDER BY j.seq LIMIT 1 FOR UPDATE OF j SKIP LOCKED",params![now(),MAX_RUNNING_PER_ACCOUNT],|r|Ok(Job{message_id:r.get(0)?,account:r.get(1)?,phone_id:r.get(2)?,generation:r.get(3)?,recipient:r.get(4)?,payload:r.get(5)?,attempts:r.get::<_,i64>(6)?+1})).optional().map_err(error)?;
         if let Some(j) = &job {
+            // Row locks alone don't prevent different conversations of the same
+            // account from racing. Serialize the capacity check by account, then
+            // take a fresh READ COMMITTED snapshot before assigning the lease.
+            let locked: bool = tx.query_row(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended(current_schema() || ':attendant_meta:' || $1,0))",
+                params![j.account], |r| r.get(0),
+            ).map_err(error)?;
+            if !locked {
+                return Ok(None);
+            }
+            let running: i64 = tx.query_row(
+                "SELECT count(*) FROM attendant_meta_jobs WHERE account=$1 AND state='running' AND lease_until>$2",
+                params![j.account,now()], |r| r.get(0),
+            ).map_err(error)?;
+            if running >= MAX_RUNNING_PER_ACCOUNT {
+                return Ok(None);
+            }
             tx.execute("UPDATE attendant_meta_jobs SET state='running',attempts=attempts+1,lease_until=$2 WHERE message_id=$1",params![j.message_id,now()+180]).map_err(error)?;
         }
         tx.commit().map_err(error)?;
@@ -152,6 +171,58 @@ mod tests {
             generation: "generation".into(),
             expires: now() + 300,
         }
+    }
+    #[test]
+    fn parallel_workers_bound_each_tenant_and_leave_capacity_for_others() {
+        let mut r =
+            Repository::open(numamatsu_storage::test_connection("delivery_capacity").unwrap())
+                .unwrap();
+        let schema: String = r
+            .connection
+            .query_row("SELECT current_schema()", params![], |row| row.get(0))
+            .unwrap();
+        for n in 0..8 {
+            let mut event = grant("busy", &format!("busy-{n}"));
+            event.recipient = format!("551199999990{n}");
+            r.enqueue_meta(&event, "encrypted").unwrap();
+        }
+        r.enqueue_meta(&grant("other", "other-message"), "encrypted")
+            .unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let mut claimed = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| {
+                    let barrier = barrier.clone();
+                    let schema = schema.clone();
+                    scope.spawn(move || {
+                        let mut worker = Repository::open(
+                            numamatsu_storage::Connection::in_schema(&schema).unwrap(),
+                        )
+                        .unwrap();
+                        barrier.wait();
+                        worker.next_meta_job().unwrap()
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .filter_map(|h| h.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        while let Some(job) = r.next_meta_job().unwrap() {
+            claimed.push(job);
+        }
+        assert_eq!(
+            claimed.iter().filter(|j| j.account == "busy").count(),
+            MAX_RUNNING_PER_ACCOUNT as usize
+        );
+        assert_eq!(claimed.iter().filter(|j| j.account == "other").count(), 1);
+        let ids: std::collections::HashSet<_> = claimed.iter().map(|j| &j.message_id).collect();
+        assert_eq!(ids.len(), claimed.len());
+        let finished = claimed.iter().find(|j| j.account == "busy").unwrap();
+        r.finish_meta_job(finished, "delivered").unwrap();
+        assert_eq!(r.next_meta_job().unwrap().unwrap().account, "busy");
+        assert!(r.next_meta_job().unwrap().is_none());
     }
     #[test]
     fn queues_are_durable_tenant_scoped_ordered_and_replies_are_idempotent() {

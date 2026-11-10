@@ -182,6 +182,46 @@ pub(crate) mod server {
         }
         Ok(expires)
     }
+    /// Browser session messages are useful hints, but the verified token is the
+    /// authority. Only recover a missing WABA when Meta grants exactly one.
+    fn authorized_waba(
+        debug: &Value,
+        app_id: &str,
+        requested: &str,
+        time: i64,
+    ) -> Result<(String, i64), ServerFnError> {
+        let waba = if requested.is_empty() {
+            let mut targets = std::collections::BTreeSet::new();
+            if let Some(scopes) = debug["data"]["granular_scopes"].as_array() {
+                for scope in scopes {
+                    if scope["scope"] != "whatsapp_business_management" {
+                        continue;
+                    }
+                    if let Some(ids) = scope["target_ids"].as_array() {
+                        for id in ids {
+                            let id = id.as_str().filter(|id| numeric_id(id)).ok_or_else(|| {
+                                ServerFnError::new(
+                                    "A Meta retornou uma identificação de conta inválida.",
+                                )
+                            })?;
+                            targets.insert(id.to_owned());
+                        }
+                    }
+                }
+            }
+            if targets.is_empty() {
+                return Err(ServerFnError::new("O login do Facebook foi recebido, mas nenhuma conta de WhatsApp foi compartilhada com este aplicativo. A administração deve conferir a configuração WhatsApp Embedded Signup e o portfólio empresarial correto na Meta."));
+            }
+            if targets.len() != 1 {
+                return Err(ServerFnError::new("A autorização inclui mais de uma conta de WhatsApp. Refaça o cadastro selecionando a empresa e o número desejados; nenhuma conta foi escolhida automaticamente."));
+            }
+            targets.into_iter().next().expect("one authorized target")
+        } else {
+            requested.to_owned()
+        };
+        let expires = validate_authorization(debug, app_id, &waba, time)?;
+        Ok((waba, expires))
+    }
     fn verified_business_app_phone<'a>(
         phones: &'a Value,
         phone: &str,
@@ -198,7 +238,7 @@ pub(crate) mod server {
             });
             let number = candidates.next().ok_or_else(|| {
                 ServerFnError::new(
-                    "A Meta não confirmou um número do aplicativo WhatsApp Business nesta conta.",
+                    "A Meta autorizou a conta, mas não retornou um número verificado do aplicativo WhatsApp Business. Conclua o cadastro WhatsApp Embedded Signup e compartilhe o ativo do portfólio empresarial correto.",
                 )
             })?;
             if candidates.next().is_some() || phones["paging"]["next"].is_string() {
@@ -231,7 +271,7 @@ pub(crate) mod server {
         if code.is_empty()
             || code.len() > 8192
             || (!phone.is_empty() && !numeric_id(phone))
-            || !numeric_id(waba)
+            || (!waba.is_empty() && !numeric_id(waba))
         {
             return Err(ServerFnError::new(
                 "Autorização inválida. Conecte novamente pela Meta.",
@@ -256,7 +296,7 @@ pub(crate) mod server {
                 .query(&[("input_token", token)]),
         )
         .await?;
-        let expires = validate_authorization(&debug, &config.app_id, waba, now())?;
+        let (waba, expires) = authorized_waba(&debug, &config.app_id, waba, now())?;
         let phones = graph(
             client
                 .get(format!("{base}/{waba}/phone_numbers"))
@@ -302,7 +342,7 @@ pub(crate) mod server {
         Ok(VerifiedConnection {
             account: account.into(),
             phone_id: phone.into(),
-            waba_id: waba.into(),
+            waba_id: waba,
             display_phone: number["display_phone_number"].as_str().unwrap_or("").into(),
             token: seal(&config.encryption_key, account, &credentials)
                 .map_err(ServerFnError::new)?,
@@ -449,6 +489,46 @@ pub(crate) mod server {
     #[cfg(test)]
     mod tests {
         use super::*;
+        fn authorized_token() -> Value {
+            json!({"data":{"is_valid":true,"app_id":"123","expires_at":2000,"data_access_expires_at":1800,"scopes":["whatsapp_business_management","whatsapp_business_messaging"],"granular_scopes":[{"scope":"whatsapp_business_management","target_ids":["456"]}]}})
+        }
+        #[test]
+        fn missing_browser_event_can_resolve_one_verified_authorized_waba() {
+            let mut debug = authorized_token();
+            assert_eq!(
+                authorized_waba(&debug, "123", "", 1000).unwrap(),
+                ("456".into(), 1800)
+            );
+            debug["data"]["granular_scopes"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"scope":"whatsapp_business_management","target_ids":["456"]}));
+            assert_eq!(authorized_waba(&debug, "123", "", 1000).unwrap().0, "456");
+            assert!(authorized_waba(&debug, "other", "", 1000).is_err());
+            assert!(authorized_waba(&debug, "123", "", 1800).is_err());
+            debug["data"]["scopes"] = json!(["whatsapp_business_management"]);
+            assert!(authorized_waba(&debug, "123", "", 1000).is_err());
+        }
+        #[test]
+        fn asset_discovery_never_guesses_among_accounts_or_uses_unrelated_scopes() {
+            let mut debug = authorized_token();
+            debug["data"]["granular_scopes"] =
+                json!([{"scope":"business_management","target_ids":["456"]}]);
+            let error = authorized_waba(&debug, "123", "", 1000)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("nenhuma conta de WhatsApp"));
+            debug["data"]["granular_scopes"] =
+                json!([{"scope":"whatsapp_business_management","target_ids":["456","789"]}]);
+            assert!(authorized_waba(&debug, "123", "", 1000).is_err());
+            assert_eq!(
+                authorized_waba(&debug, "123", "789", 1000).unwrap().0,
+                "789"
+            );
+            assert!(authorized_waba(&debug, "123", "999", 1000).is_err());
+            debug["data"]["granular_scopes"] = json!([{"scope":"whatsapp_business_management","target_ids":["../another-tenant"]}]);
+            assert!(authorized_waba(&debug, "123", "", 1000).is_err());
+        }
         #[test]
         fn existing_business_app_is_verified_by_meta_not_by_browser_finish_event() {
             let mut phones = json!({"data":[{"id":"123","display_phone_number":"5511999999999","code_verification_status":"VERIFIED","is_on_biz_app":true}]});

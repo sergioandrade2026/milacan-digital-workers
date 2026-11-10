@@ -8,6 +8,8 @@ pub fn WhatsAppConnection() -> Element {
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
     let mut diagnostic = use_signal(|| None::<SignupDiagnostic>);
+    let ready_to_launch =
+        move || diagnostic().is_some_and(|d| d.ready_to_launch && !d.login_started);
     let status = loaded().unwrap_or(numamatsu_commercial_attendant::meta::ConnectionStatus {
         available: false,
         display_phone: None,
@@ -99,10 +101,25 @@ pub fn WhatsAppConnection() -> Element {
                         busy.set(false);
                     },
                     if busy() {
-                        "Conectando…"
+                        if diagnostic().is_some_and(|d| d.login_started) {
+                            "Conectando…"
+                        } else if ready_to_launch() {
+                            "Conexão preparada"
+                        } else {
+                            "Preparando conexão…"
+                        }
                     } else {
                         "Conectar WhatsApp"
                     }
+                }
+                button {
+                    id: "numamatsu-meta-launch",
+                    r#type: "button",
+                    class: "button primary",
+                    hidden: !busy() || !ready_to_launch(),
+                    style: if !busy() || !ready_to_launch() { "display: none" } else { "display: inline-flex" },
+                    disabled: !busy() || !ready_to_launch(),
+                    "Continuar na Meta"
                 }
                 if busy() {
                     button {
@@ -142,6 +159,11 @@ pub fn WhatsAppConnection() -> Element {
                 details { class: "mt-3 text-sm text-slate-500",
                     summary { "Diagnóstico da conexão" }
                     p { "Retorno do SDK: {received(observed.sdk_callback)}" }
+                    p { "Login iniciado: {yes_no(observed.login_started)}" }
+                    p { "Ativação do clique: {activation(observed.user_activation)}" }
+                    p { "Resposta de autenticação: {received(observed.auth_response)}" }
+                    p { "Token no retorno: {received(observed.access_token)}" }
+                    p { "Estado do SDK: {sdk_status(&observed.sdk_status)}" }
                     p { "Autorização: {received(observed.authorization)}" }
                     p { "Evento de cadastro: {received(observed.signup_event)}" }
                     p { "Conclusão do cadastro: {received(observed.completion)}" }
@@ -174,15 +196,37 @@ fn yes_no(value: bool) -> &'static str {
     }
 }
 
+fn activation(value: Option<bool>) -> &'static str {
+    match value {
+        Some(true) => "ativa",
+        Some(false) => "expirada",
+        None => "não informada",
+    }
+}
+
+fn sdk_status(value: &str) -> &'static str {
+    match value {
+        "connected" => "login reconhecido pelo Facebook",
+        "not_authorized" => "não autorizado",
+        "unknown" => "desconhecido",
+        "other" => "outro retorno",
+        _ => "aguardando retorno",
+    }
+}
+
 fn signup_progress(observed: &SignupDiagnostic) -> &'static str {
     if observed.browser_blocked {
         "O navegador bloqueou um recurso da conexão com a Meta."
+    } else if observed.ready_to_launch && !observed.login_started {
+        "Preparação concluída. Clique em Continuar na Meta para abrir o cadastro."
     } else if observed.authorization && observed.completion {
         "Confirmando o WhatsApp com a Meta…"
     } else if observed.completion {
         "Cadastro concluído. Aguardando a autorização da Meta…"
     } else if observed.authorization {
-        "Autorização recebida. Aguardando a conclusão do cadastro…"
+        "Autorização recebida. Confirmando qual WhatsApp foi autorizado…"
+    } else if observed.access_token {
+        "Login do Facebook recebido. Aguardando a autorização do cadastro de WhatsApp…"
     } else {
         "Aguardando o retorno da janela da Meta…"
     }
@@ -194,8 +238,11 @@ fn signup_failure(code: &str) -> &'static str {
         "domain_not_allowed" => "A administração precisa autorizar o domínio da Numamatsu nas configurações do aplicativo da Meta.",
         "sdk_load" => "Não foi possível carregar a conexão da Meta. Confira sua internet e se o navegador bloqueou o SDK do Facebook.",
         "browser_blocked" => "O navegador bloqueou um recurso necessário da Meta. Consulte o diagnóstico da conexão para a administração verificar a política de segurança do site.",
+        "launch_unavailable" => "Não foi possível preparar o botão da Meta. Atualize a página e tente novamente.",
+        "user_activation_required" => "O navegador não reconheceu o clique para abrir a Meta. Cancele a tentativa e use novamente os botões Conectar WhatsApp e Continuar na Meta.",
         "cancelled" => "O cadastro foi cancelado na janela da Meta. Tente conectar novamente.",
         "authorization_missing" => "A Meta não devolveu a autorização necessária para conectar. Feche as janelas da Meta e tente novamente no navegador, permitindo pop-ups. Se continuar, peça à administração para conferir a configuração do cadastro incorporado.",
+        "unexpected_token_response" => "O Facebook devolveu um token de login, mas não o código necessário para conectar o WhatsApp. A administração deve conferir se o ID salvo corresponde à configuração WhatsApp Embedded Signup do mesmo aplicativo Meta.",
         "signup_result_missing" => "A autorização chegou, mas a Meta não informou qual WhatsApp foi conectado. Feche as janelas da Meta e refaça o cadastro.",
         "timeout" => "A conexão expirou. Feche a janela da Meta e tente novamente.",
         "unsupported_flow" => "A configuração da Meta não concluiu o cadastro de um WhatsApp Business existente. Peça à administração para conferir o cadastro incorporado e a disponibilidade da coexistência.",

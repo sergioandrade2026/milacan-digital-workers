@@ -4,16 +4,19 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../assets/meta-signup.js'),'utf8');
-async function launch({loadSdk=false}={}){
+async function launch({loadSdk=false,start=true,active=true}={}){
  const handlers=new Map(), timers=new Map(), sent=[], progress=[];let next=0,callback,options,loadedScript,closed=false;
+ const button={disabled:true,addEventListener(type,fn){this.listener=fn},removeEventListener(type,fn){if(this.listener===fn)this.listener=undefined}};
  const sdk={init(config){assert.equal(config.appId,'123');},login(cb,opts){callback=cb;options=opts;}};
- const window={FB:loadSdk?undefined:sdk,addEventListener(type,fn){handlers.set(type,fn)},removeEventListener(type,fn){if(handlers.get(type)===fn)handlers.delete(type)}};
- const document={getElementById(){return null},createElement(){return {}},head:{appendChild(script){loadedScript=script}}};
+ const window={navigator:{userActivation:{isActive:active}},FB:loadSdk?undefined:sdk,addEventListener(type,fn){handlers.set(type,fn)},removeEventListener(type,fn){if(handlers.get(type)===fn)handlers.delete(type)}};
+ const document={getElementById(id){return id==='numamatsu-meta-launch'?button:null},createElement(){return {}},head:{appendChild(script){loadedScript=script}}};
  const dioxus={async recv(){return {app_id:'123',config_id:'456',version:'v23.0'}},send(data){assert.equal(closed,false,'Dioxus channel already closed');(data.progress?progress:sent).push(data)},close(){closed=true}};
  const running=vm.runInNewContext(`(async function(){${source}\ndioxus.close();})()`,{window,document,dioxus,URL,setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout(id){timers.delete(id)}});
- await Promise.resolve();await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve));
+ const begin=()=>button.listener?.({isTrusted:true});
+ if(start&&!loadSdk)begin();
 
- return {sent,progress,handlers,timers,window,sdk,running,get closed(){return closed},get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
+ return {sent,progress,handlers,timers,window,sdk,button,start:begin,running,get closed(){return closed},get options(){return options},get callback(){return callback},get script(){return loadedScript},event(event='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',data={phone_number_id:'111',waba_id:'222'},origin='https://www.facebook.com'){
   handlers.get('message')?.({origin,data:JSON.stringify({type:'WA_EMBEDDED_SIGNUP',event,data})});
  }};
 }
@@ -50,7 +53,7 @@ test('missing SDK has a finite load timeout',async()=>{
  [...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;assert.equal(f.sent[0].error,'sdk_load');
 });
 test('SDK can load before the coexistence dialog is requested',async()=>{
- const f=await launch({loadSdk:true});f.window.FB=f.sdk;f.script.onload();await Promise.resolve();await Promise.resolve();
+ const f=await launch({loadSdk:true});f.window.FB=f.sdk;f.script.onload();await new Promise(resolve=>setImmediate(resolve));f.start();
  assert.equal(f.options.extras.featureType,'whatsapp_business_app_onboarding');f.event('CANCEL');await f.running;assert.equal(f.sent.length,1);
 });
 
@@ -86,10 +89,12 @@ test('completed signup without an OAuth code is diagnosed without granting acces
  assert.equal(f.sent[0].error,'authorization_missing');assert.equal(f.sent[0].code,'');
  assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
 });
-test('OAuth authorization without a signup event identifies the missing phone result',async()=>{
+test('OAuth code without a signup event delegates verified asset discovery to the backend',async()=>{
  const f=await launch();f.callback({authResponse:{code:'EXAMPLE'}});
  [...f.timers.values()].find(t=>t.ms===300000).fn();await f.running;
- assert.equal(f.sent[0].error,'signup_result_missing');assert.equal(f.sent[0].code,'');
+ assert.equal(f.sent[0].error,'');assert.equal(f.sent[0].code,'EXAMPLE');
+ assert.equal(f.sent[0].waba_id,'');assert.equal(f.sent[0].phone_id,'');
+ assert.equal(f.sent[0].diagnostic.completion,false);
 });
 test('empty callback still permits an explicit cancellation to terminate immediately',async()=>{
  const f=await launch();f.callback({});f.event('CANCEL');await f.running;
@@ -176,4 +181,62 @@ test('repeated messages do not flood the progress channel',async()=>{
  const f=await launch();f.callback({});const count=f.progress.length;
  for(let i=0;i<100;i++)f.callback({});
  assert.equal(f.progress.length,count);f.event('CANCEL');await f.running;
+});
+
+test('preparation never opens Meta before a trusted click',async()=>{
+ const f=await launch({start:false});assert.equal(f.options,undefined);
+ assert.equal(f.progress.at(-1).diagnostic.ready_to_launch,true);
+ f.button.listener({isTrusted:false});assert.equal(f.options,undefined);
+ f.start();assert.equal(f.options.response_type,'code');
+ assert.equal(f.progress.at(-1).diagnostic.user_activation,true);
+ assert.equal(f.progress.at(-1).diagnostic.login_started,true);
+ assert.equal(f.button.disabled,true);
+ f.event('CANCEL');await f.running;assert.equal(f.button.listener,undefined);
+});
+test('expired activation cannot invoke FB.login',async()=>{
+ const f=await launch({start:false,active:false});f.start();await f.running;
+ assert.equal(f.options,undefined);assert.equal(f.sent[0].error,'user_activation_required');
+ assert.equal(f.sent[0].diagnostic.user_activation,false);assert.equal(f.handlers.size,0);
+});
+test('cancel while SDK is loading closes the channel without waiting for the loader',async()=>{
+ const f=await launch({loadSdk:true});f.handlers.get('numamatsu-meta-cancel')();await f.running;
+ assert.equal(f.sent[0].error,'cancelled');assert.equal(f.timers.size,0);assert.equal(f.handlers.size,0);
+});
+test('prepared connection expires without opening the Meta dialog',async()=>{
+ const f=await launch({start:false});[...f.timers.values()].find(t=>t.ms===120000).fn();await f.running;
+ assert.equal(f.options,undefined);assert.equal(f.sent[0].error,'timeout');assert.equal(f.button.listener,undefined);
+});
+test('completed signup with only a token reports configuration error without forwarding the token',async()=>{
+ const f=await launch();f.callback({status:'connected',authResponse:{accessToken:'PRIVATE-TOKEN'}});
+ assert.equal(f.sent.length,0);f.event();
+ [...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;
+ const result=f.sent[0];assert.equal(result.error,'unexpected_token_response');
+ assert.equal(result.diagnostic.auth_response,true);assert.equal(result.diagnostic.access_token,true);
+ assert.equal(result.diagnostic.authorization,false);assert.equal(result.diagnostic.sdk_status,'connected');
+ assert.equal(result.code,'');assert.equal(JSON.stringify([...f.progress,...f.sent]).includes('PRIVATE-TOKEN'),false);
+ assert.equal(f.timers.size,0);assert.equal(f.handlers.size,0);
+});
+
+test('a completion from an older popup cannot finish a newly prepared attempt',async()=>{
+ const f=await launch({start:false});f.event();
+ assert.equal(f.progress.at(-1).diagnostic.completion,false);
+ assert.equal([...f.timers.values()].some(t=>t.ms===15000),false);
+ f.start();f.event();f.callback({authResponse:{code:'EXAMPLE'}});await f.running;
+ assert.equal(f.sent[0].error,'');
+});
+
+test('missing FINISH releases the valid code after the short counterpart wait',async()=>{
+ const f=await launch();f.callback({authResponse:{code:'VERIFIED-BY-BACKEND'}});
+ assert.equal(f.sent.length,0);[...f.timers.values()].find(t=>t.ms===15000).fn();await f.running;
+ assert.equal(f.sent[0].code,'VERIFIED-BY-BACKEND');assert.equal(f.sent[0].error,'');
+ assert.equal(f.sent[0].waba_id,'');assert.equal(f.sent[0].phone_id,'');
+ assert.equal(f.handlers.size,0);assert.equal(f.timers.size,0);
+});
+
+test('an early token response does not cut off later valid authorization',async()=>{
+ const f=await launch();f.callback({authResponse:{accessToken:'PRIVATE-TOKEN'}});
+ assert.equal([...f.timers.values()].some(t=>t.ms===15000),false);
+ f.callback({authResponse:{code:'LATER-CODE'}});f.event();await f.running;
+ assert.equal(f.sent[0].error,'');assert.equal(f.sent[0].code,'LATER-CODE');
+ assert.equal(JSON.stringify(f.progress).includes('PRIVATE-TOKEN'),false);
 });

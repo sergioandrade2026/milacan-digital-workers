@@ -2055,7 +2055,21 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
     };
     let ga = grant(&first);
     let gb = grant(&second);
+    let quota = numamatsu_storage::Connection::configured().unwrap();
+    let requests =
+        || {
+            quota.query_row(
+        "SELECT COALESCE(sum(requests),0)::bigint FROM attendant_limits WHERE account=$1",
+        numamatsu_storage::params![ga.account], |r| r.get::<_,i64>(0),
+    ).unwrap()
+        };
+    let before_revision = requests();
     let rev = api::current_revision(&ga.account).unwrap();
+    assert_eq!(
+        requests(),
+        before_revision,
+        "internal revision checks must not consume context quota"
+    );
     let old = repo.settings(&ga.account).unwrap();
     let mut changed = old.clone();
     changed.description = !changed.description;

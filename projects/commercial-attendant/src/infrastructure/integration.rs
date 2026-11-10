@@ -31,6 +31,9 @@ pub fn validate(mut data: IntegrationInput) -> Result<IntegrationInput, String> 
     if !numeric_id(&data.config_id) {
         return Err("Informe o ID da configuração de cadastro da Meta.".into());
     }
+    if data.config_id == data.app_id {
+        return Err("O ID da configuração de cadastro é diferente do ID do aplicativo. Copie o Configuration ID de WhatsApp Embedded Signup na Meta.".into());
+    }
     let version = data
         .version
         .strip_prefix('v')
@@ -265,6 +268,12 @@ mod tests {
             verify_token: "v".repeat(64),
             n8n_key: "n".repeat(64),
         }
+    }
+    #[test]
+    fn application_id_cannot_be_used_as_signup_configuration_id() {
+        let mut data = valid();
+        data.config_id = data.app_id.clone();
+        assert!(validate(data).err().unwrap().contains("Configuration ID"));
     }
     #[test]
     fn configuration_is_encrypted_and_public_projection_never_contains_secrets() {
