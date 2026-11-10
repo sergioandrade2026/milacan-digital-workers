@@ -30,3 +30,9 @@ A Meta entrega a mensagem à Numamatsu. A plataforma identifica a empresa pelo n
 A Numamatsu envia pelo número correto, usando a autorização daquela empresa. Tokens da Meta nunca são enviados ao n8n. O fluxo não escolhe empresa, remetente ou destinatário. Se o catálogo mudar durante a resposta, será necessário consultar o contexto novamente.
 
 A implementação atual responde mensagens de texto recebidas. O QR Pix continua sendo simulação e este fluxo não confirma pagamentos. Sem a configuração e aprovação da Meta e sem publicar o fluxo no n8n, a conexão oficial não entra em operação.
+
+## Limites de execução e revisão do contexto
+
+O arquivo exportado recusa execuções com mais de um item: cada mensagem deve manter seu próprio grant e contexto. Não agrupe empresas em um único item ou execução de IA. A plataforma limita a duas execuções simultâneas por empresa nos quatro workers existentes, preserva ordenação por conversa e não cobra da cota de contexto a conferência interna da revisão antes do envio.
+
+Essas mudanças no arquivo não importam, publicam nem substituem o fluxo ativo do n8n automaticamente. A conexão inicial continua dependendo da configuração correta de WhatsApp Embedded Signup na Meta, fora do processamento de mensagens do n8n.

@@ -31,7 +31,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const event=$input.first().json.body;\nif(event?.version!==2 || !event.context_token?.startsWith('nmc_') || !event.message?.text?.body || !event.event_id) throw new Error('Evento inválido.');\nreturn [{json:{context_token:event.context_token,question:event.message.text.body,event_id:event.event_id}}];"
+        "jsCode": "const items=$input.all();\nif(items.length!==1) throw new Error('Cada execução deve receber exatamente uma mensagem.');\nconst event=items[0].json.body;\nif(event?.version!==2 || !event.context_token?.startsWith('nmc_') || !event.message?.text?.body || !event.event_id) throw new Error('Evento inválido.');\nreturn [{json:{context_token:event.context_token,question:event.message.text.body,event_id:event.event_id}}];"
       }
     },
     {

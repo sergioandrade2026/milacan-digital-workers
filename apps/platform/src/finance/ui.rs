@@ -14,11 +14,6 @@ pub fn Finance() -> Element {
     let mut data = use_server_future(move || super::api::report(days(), dataset()))?;
     let mut prices = use_server_future(super::api::prices)?;
     let mut editing = use_signal(|| None::<PricedItem>);
-    use_effect(move || {
-        spawn(async move {
-            while let Ok(value)=document::eval("await new Promise(resolve=>setTimeout(resolve,15000)); return document.visibilityState==='visible';").await{if value.as_bool()==Some(true){data.restart();}}
-        });
-    });
     let report = data
         .read()
         .as_ref()
@@ -34,6 +29,12 @@ pub fn Finance() -> Element {
     rsx! {div {
         div {class:"page-heading",p {class:"eyebrow","FINANCEIRO"}h1 {"Seu negócio em números"}
             div {class:"actions mt-4",label{r#for:"finance-dataset","Vendas exibidas" select{id:"finance-dataset",aria_label:"Vendas exibidas",value:match dataset(){None=>"current",Some(true)=>"real",Some(false)=>"test"},onchange:move|e|dataset.set(match e.value().as_str(){"real"=>Some(true),"test"=>Some(false),_=>None}),option{value:"current",selected:dataset().is_none(),"Modo atual"}option{value:"real",selected:dataset()==Some(true),"Reais"}option{value:"test",selected:dataset()==Some(false),"De teste"}}}span {class:"badge",if report.production{"Vendas reais"}else{"Vendas de teste"}}label {"Período" select {value:days().to_string(),onchange:move|e|{if let Ok(v)=e.value().parse(){days.set(v)}},option {value:"7",selected:days()==7,"Últimos 7 dias"}option {value:"30",selected:days()==30,"Últimos 30 dias"}option {value:"90",selected:days()==90,"Últimos 90 dias"}option {value:"365",selected:days()==365,"Último ano"}}}}
+        }
+        div { class: "actions mb-5",
+            button { r#type: "button", class: "button secondary", disabled: editing().is_some(),
+                onclick: move |_| { data.restart(); prices.restart(); },
+                "Atualizar dados"
+            }
         }
         if let Some(Err(e))=&*data.read(){numamatsu_ui::Notice{message:e.to_string()}}
         if let Some(Err(e))=&*prices.read(){numamatsu_ui::Notice{message:e.to_string()}}

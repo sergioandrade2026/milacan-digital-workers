@@ -31,7 +31,13 @@ pub struct SignupResult {
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SignupDiagnostic {
+    pub ready_to_launch: bool,
+    pub login_started: bool,
     pub sdk_callback: bool,
+    pub auth_response: bool,
+    pub access_token: bool,
+    pub sdk_status: String,
+    pub user_activation: Option<bool>,
     pub authorization: bool,
     pub signup_event: bool,
     pub completion: bool,

@@ -168,3 +168,17 @@ Storage faz leasing curto por consulta: repositórios ociosos não reservam cone
 Condições atuais dos planos são resolvidas pela versão mais recente; módulos de versões anteriores preservam histórico. Login compara o hash verificado novamente dentro da transação de criação da sessão. WhatsApp desconecta e cancela a fila atomicamente. WMS/Financeiro/Atendente recusam versões de banco futuras.
 
 Mídia: máximo de 12 imagens por item, 8 partes incompletas e 48 imagens não vinculadas por conta; partes expiram após uma hora e órfãos são limpos após 24 horas ao enviar. Descarte somente de IDs próprios e não vinculados; preservar imagens de itens salvos. Decodificação tem duas vagas e até oito esperas. Migração Portfólio 007 indexa órfãos. Ver relatório técnico `docs/auditoria-2026-11-06.md` para evidências e alerta transitivo lru ainda pendente no Dioxus.
+
+## Correções de conexão e atualização — 10/11/2026
+
+O Financeiro remove o polling de relatório a cada 15 segundos, pois restart do use_server_future pode suspender a página. Atualizar dados consulta relatórios e preços sob ação do usuário; filtros e salvamento de preço continuam reativos. A verificação automática de Pix no Checkout não foi removida.
+
+O cadastro Meta passa por preparação seguida de clique nativo em Continuar na Meta; FB.login não é executado automaticamente após requisições assíncronas. A preparação expira em 120 segundos e a interação aberta em 300 segundos. O diagnóstico usa somente estados conhecidos e indicadores de presença, nunca credenciais.
+
+Na entrega compartilhada, o claim limita cada conta a duas execuções com lease ativo. Um advisory lock transacional por schema/conta e uma nova leitura impedem ultrapassar esse teto por corrida entre conversas distintas. A consulta inicial continua com SKIP LOCKED e ordenação por conversa. A revisão interna do contexto mantém autorização e projeção, mas não consome outra consulta externa da cota. O workflow exportado recusa lotes de múltiplos itens por execução.
+
+Estas alterações não configuram a Meta, não substituem o workflow em produção e não implementam ainda outbox canônico ou migração do caminho legado de credenciais globais. Publicação autorizada pelo usuário em 10/11/2026 pelo workflow de verificação e deploy da main.
+
+### Recuperação da conexão Meta por ativos autorizados
+
+Código OAuth sem FINISH pode seguir ao servidor após a espera complementar. A resolução usa apenas o target_ids de whatsapp_business_management em debug_token autenticado, com exatamente uma WABA distinta; app/permissões/expiração, telefone verificado/coexistência e unicidade por cliente continuam obrigatórios. Ausência e ambiguidade são erros acionáveis. Retorno accessToken sem code não é convertido em conexão nem persistido. O checklist administrativo mostra os IDs públicos salvos, distingue permissões de ativos e orienta conferir o portfólio correto. Estas correções não criam nem alteram ativos na Meta; a autorização real e o compartilhamento do WhatsApp continuam necessários.

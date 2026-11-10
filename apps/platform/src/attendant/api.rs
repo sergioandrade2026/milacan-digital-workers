@@ -128,6 +128,17 @@ pub(super) fn integration_for(
             "Limite de consultas atingido. Aguarde um minuto.",
         )
     })?;
+    authorized_projection(operation, repo, account)
+}
+
+/// Internal revalidation keeps all access/projection checks without charging a
+/// second external context request to the tenant's quota.
+#[cfg(feature = "server")]
+fn authorized_projection(
+    operation: &str,
+    repo: Repository,
+    account: String,
+) -> Result<Integration, ServerFnError> {
     let mut settings = ensure_access(&repo, &account, operation)?;
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
@@ -539,7 +550,7 @@ fn projected_context(integration: &Integration) -> Result<Context, ServerFnError
 #[cfg(feature = "server")]
 pub(crate) fn current_revision(account: &str) -> Result<String, ServerFnError> {
     let repo = Repository::configured().map_err(ServerFnError::new)?;
-    projected_context(&integration_for("reply", repo, account.into())?).map(|c| c.revision)
+    projected_context(&authorized_projection("reply", repo, account.into())?).map(|c| c.revision)
 }
 
 #[cfg(feature = "server")]
