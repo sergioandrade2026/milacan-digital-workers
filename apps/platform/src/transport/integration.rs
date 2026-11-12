@@ -2339,6 +2339,7 @@ async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {
     assert!(!csp.contains("facebook"));
     assert!(!csp.contains("unsafe-eval"));
     assert_eq!(page.headers()["cache-control"], "no-store");
+    assert_eq!(page.headers()["referrer-policy"], "same-origin");
     assert!(page.text().await.unwrap().contains("Continuar na Meta"));
     let rejected = client
         .post(format!("{base}/oauth/start"))
@@ -2358,6 +2359,7 @@ async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {
         .await
         .unwrap();
     assert_eq!(started.status(), http::StatusCode::OK);
+    assert_eq!(started.headers()["referrer-policy"], "same-origin");
     let html = started.text().await.unwrap();
     let href = html
         .split("id=\"meta-authorize\" href=\"")
@@ -2418,6 +2420,7 @@ async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {
         .await
         .unwrap();
     assert_eq!(returned.status(), http::StatusCode::OK);
+    assert_eq!(returned.headers()["referrer-policy"], "same-origin");
     assert!(returned.headers()["set-cookie"]
         .to_str()
         .unwrap()
@@ -2435,5 +2438,29 @@ async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {
         .send()
         .await;
     assert!(rejected.is_ok());
+    // Optional real-browser regression against these authenticated HTTP routes.
+    // No Meta requests are made: the browser substitutes the provider page and
+    // returns an invalid state, which must be rejected after (not by) CSRF.
+    if let Ok(script) = std::env::var("NUMAMATSU_OAUTH_BROWSER_TEST") {
+        let fixture_origin = origin();
+        let fixture_cookie = cookie(&alice);
+        let output = tokio::task::spawn_blocking(move || {
+            std::process::Command::new("node")
+                .arg(script)
+                .env("OAUTH_FIXTURE_SERVER", url)
+                .env("OAUTH_FIXTURE_ORIGIN", fixture_origin)
+                .env("OAUTH_FIXTURE_COOKIE", fixture_cookie)
+                .output()
+                .expect("start browser regression")
+        })
+        .await
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "browser regression: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        println!("{}", String::from_utf8_lossy(&output.stdout));
+    }
     task.abort();
 }

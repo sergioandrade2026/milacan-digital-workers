@@ -80,8 +80,12 @@ fn page(title: &str, content: &str) -> Response {
 }
 
 fn error(error: ServerFnError) -> Response {
+    let message = match error {
+        ServerFnError::ServerError { message, .. } => message,
+        _ => "Não foi possível concluir a conexão. Tente novamente.".into(),
+    };
     let mut response = page("Não foi possível conectar", &format!(
-        "<p>{}</p><p><a href=\"{BASE}/connect\">Tentar novamente</a> · <a href=\"/entrar\">Entrar na plataforma</a></p>", escape(&error.to_string())
+        "<p>{}</p><p><a href=\"{BASE}/connect\">Tentar novamente</a> · <a href=\"/entrar\">Entrar na plataforma</a></p>", escape(&message)
     ));
     *response.status_mut() = StatusCode::BAD_REQUEST;
     response
@@ -98,7 +102,7 @@ fn finish(context: &FullstackContext, result: Result<Response, ServerFnError>) -
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response.headers_mut().insert(
         header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
+        HeaderValue::from_static("same-origin"),
     );
     response
 }
