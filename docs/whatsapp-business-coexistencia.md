@@ -1,80 +1,48 @@
-# Conectar o aplicativo WhatsApp Business existente
+# Conectar o WhatsApp Business por navegação completa
 
-A Numamatsu usa autorização oficial da Meta. A janela do Facebook é esperada: ela autoriza a empresa a usar a integração. O QR de conexão do aplicativo, quando a Meta o oferece para uma conta elegível, aparece nas etapas seguintes do cadastro de WhatsApp Business existente. Não é um QR de WhatsApp Web gerado pelo n8n.
+A conexão foi reescrita em 11/11/2026. O caminho anterior com SDK do Facebook, popup, iframe, listeners nativos em elementos Dioxus e mensagens `WA_EMBEDDED_SIGNUP` foi removido. O processamento de mensagens continua usando o único n8n e as credenciais verificadas por empresa.
 
-## Preparação única pelo administrador
+## Configuração administrativa obrigatória na Meta
 
-No aplicativo correto em Meta for Developers:
+No aplicativo integrador da Numamatsu:
 
-1. **Configurações do app → Básico → Domínios do app:** `numamatsu.site`, sem `https://` nem caminho. No endereço do site, use `https://numamatsu.site/`.
-2. **Login do Facebook para Empresas → Configurações de OAuth:** ative **Login com o SDK do JavaScript**.
-3. Em **Domínios permitidos para o SDK JavaScript**, autorize a origem `https://numamatsu.site`.
-4. O ID salvo na Numamatsu deve ser da configuração de Cadastro incorporado do WhatsApp, com token de usuário do sistema e as permissões `whatsapp_business_management` e `whatsapp_business_messaging`. Confira a variação e as permissões na Meta; somente salvar as chaves no app não altera a configuração da Meta.
-5. Confira a disponibilidade da coexistência e as exigências de aprovação/verificação do aplicativo e da empresa na Meta. O recurso depende da elegibilidade da conta/número e da configuração do provedor.
+1. Configure Facebook Login for Business com **Login OAuth do cliente**, **Login OAuth da Web**, HTTPS e correspondência estrita do endereço de retorno.
+2. Cadastre exatamente este endereço em **URIs de redirecionamento OAuth válidos**:
 
-Não use o webhook de mensagens como URI de login OAuth. O callback `/api/v1/attendant/meta/webhook` continua sendo exclusivo dos eventos do WhatsApp. O n8n não precisa ser autorizado como origem do login que acontece na Numamatsu.
+   `https://numamatsu.site/api/v1/attendant/meta/oauth/callback`
 
-Erros das imagens:
+3. Use um Configuration ID de **WhatsApp Embedded Signup v4**, com WhatsApp Cloud API, token de usuário do sistema, ativo de contas WhatsApp e permissões `whatsapp_business_management` e `whatsapp_business_messaging`. O Configuration ID não é o App ID. A configuração precisa ser compatível com coexistência para manter o aplicativo Business conectado.
+4. Confira app em produção, acesso avançado/aprovações e elegibilidade para atender empresas externas. Configuração de teste não libera todos os clientes.
+5. Mantenha o webhook de mensagens separado: `https://numamatsu.site/api/v1/attendant/meta/webhook`.
 
-- **“A opção JSSDK não está ativada”**: falta o item 2.
-- **“O domínio dessa URL não está incluído nos domínios do app”**: conferir os itens 1 e 3 no mesmo aplicativo cujo ID foi salvo na Numamatsu.
+A interface administrativa apresenta o endereço de retorno e os IDs públicos salvos. O código da plataforma não consegue cadastrar esse endereço nem aprovar permissões no painel da Meta. Essas alterações externas devem ser feitas por quem administra o aplicativo.
 
-Essas opções são administradas pela Meta e precisam ser salvas lá por quem controla o aplicativo; o servidor da Numamatsu não pode habilitá-las por uma alteração de código local.
+## Experiência do cliente
 
-## Cliente
+1. Abra Atendente Comercial e clique em **Conectar WhatsApp**.
+2. Na página de conexão, clique em **Continuar na Meta**. A autorização abre na mesma aba, sem popup.
+3. Autorize a empresa e o WhatsApp Business existente na Meta. A confirmação do aplicativo/QR depende do que a Meta disponibilizar para a conta elegível.
+4. Ao retornar, a Numamatsu confirma o vínculo no servidor e volta ao atendimento com o estado atualizado.
 
-1. Mantenha o WhatsApp Business instalado, conectado e atualizado no celular.
-2. No cliente da Numamatsu, abra **Atendente Comercial → Conectar WhatsApp**, aguarde a preparação e clique em **Continuar na Meta**.
-3. Entre na Meta para autorizar a empresa e siga a conexão do **WhatsApp Business existente**.
-4. Quando solicitado pela Meta, use o aplicativo do celular para confirmar a vinculação/ler o QR.
-5. Se a Meta não oferecer o uso do aplicativo existente ou informar que a conta não é elegível, interrompa e confira a preparação administrativa. Não exclua a conta do celular nem aceite uma migração para API exclusiva para contornar essa etapa.
+A plataforma não pede App Secret, token ou URL do n8n ao cliente. Não exclua a conta Business do celular nem faça migração para API exclusiva para contornar uma recusa da Meta.
 
-## Comportamento implementado
+## Implementação e limites
 
-- `FB.login` solicita explicitamente `featureType: 'whatsapp_business_app_onboarding'`, `setup: {}` e `sessionInfoVersion: '3'`.
-- A autorização e o evento `WA_EMBEDDED_SIGNUP` podem chegar em qualquer ordem. O cliente combina os dois retornos quando disponíveis e aceita `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`; eventos genéricos `FINISH` precisam passar pelas mesmas verificações no servidor. Se apenas o código OAuth chegar, após a espera complementar o servidor tenta resolver exclusivamente a única WABA autorizada pela Meta, sem confiar em IDs escolhidos no navegador.
-- Um evento vindo do navegador não comprova a titularidade nem a coexistência: a autorização é trocada no backend, os escopos/app/WABA são verificados e o telefone precisa estar verificado e marcado `is_on_biz_app: true` pela Graph API.
-- Quando a Meta omite o ID do telefone no evento de coexistência, só se resolve um único número elegível na WABA. Múltiplos candidatos ou paginação não resolvida são recusados, sem escolher um número arbitrariamente.
-- O backend não chama `/{phone_number_id}/register`, não define PIN e não migra automaticamente o número para Cloud API exclusiva. Faz somente a assinatura necessária de eventos após verificar o vínculo.
-- O gateway permite o iframe de retorno do SDK em `https://staticxx.facebook.com` como origem exata, sem liberar subdomínios arbitrários. A lista de origens dos eventos de cadastro permanece restrita a `www.facebook.com` e `web.facebook.com`.
-- Após receber um código OAuth válido ou um evento de conclusão do cadastro, o site aguarda até 15 segundos pelo retorno complementar. Um callback vazio do SDK não inicia esse prazo: ele pode chegar enquanto a janela da Meta ainda está aberta. O cadastro interativo continua limitado a cinco minutos. O botão Cancelar conexão libera a tentativa e remove os listeners. Nenhum timeout concede acesso.
-- Cancelamento, timeout, SDK não carregado, bloqueio de domínio e configuração incompleta têm mensagens distintas. O corpo de resposta da Graph API é limitado durante a leitura.
-- Os clientes existentes não são desconectados, e suas credenciais/fluxo n8n permanecem válidos. Novas conexões seguem a coexistência; não foi feita nenhuma chamada real de registro, exclusão ou envio durante os testes.
+- GET `/api/v1/attendant/meta/connect` autentica e confere autorização de gerenciamento e módulo antes de apresentar um formulário HTML comum.
+- POST `/api/v1/attendant/meta/oauth/start` exige sessão, origem exata e CSRF; cria state aleatório de uso único, vinculado à empresa, com expiração de dez minutos. O banco guarda somente seu hash.
+- A navegação usa `https://www.facebook.com/{version}/dialog/oauth` com Configuration ID, `response_type=code`, `display=page`, endereço de retorno fixo e extras de Embedded Signup v4/coexistência. Não solicita token no navegador.
+- O POST inicial retorna uma página de transição da própria plataforma. Um pequeno script local navega na mesma aba; há um link manual equivalente. Isso evita que `form-action` bloqueie uma cadeia de redirecionamentos para outro domínio. Não é necessário permitir recursos da Meta na CSP da Numamatsu.
+- O GET de retorno **não autoriza nem grava uma conexão**. Apresenta um formulário de confirmação na própria origem, gera CSRF e remove código/state do histórico antes de enviar o POST. Isso permite manter todos os cookies de sessão `SameSite=Strict`; não se enfraqueceu a política global de cookies.
+- O POST final reautentica o cliente, exige CSRF e origem, revalida acesso e consome state apenas daquela empresa. Só depois troca o código usando exatamente o mesmo `redirect_uri` e valida app, permissões, WABA, telefone verificado e `is_on_biz_app` pela Graph API.
+- Sem uma única WABA e um único número elegível, a conexão é recusada com orientação. Não escolhe o primeiro número de uma lista. Um número já vinculado a outra empresa é recusado.
+- Não chama `/{phone_id}/register`, não modifica PIN, não exclui conta e não migra o número automaticamente. As conexões existentes continuam válidas.
+- As páginas HTML isoladas não hidratam Dioxus, não carregam SDK externo, não usam localStorage nem cookies de terceiros e têm CSP restrita. A alternativa manual funciona mesmo sem JavaScript nessas páginas. A navegação inicial dentro do painel continua usando a aplicação existente.
+- O callback contém um código temporário na URL, como no fluxo OAuth. Respostas usam `no-store` e `no-referrer`; o gateway não registra query strings, cookies nem corpos de requisições. Nenhum token Meta vai ao n8n.
 
-## Referências e validação
+## Verificação
 
-- [Meta — onboarding de usuários do aplicativo Business](https://developers.facebook.com/docs/whatsapp/embedded-signup/custom-flows/onboarding-business-app-users/).
-- [Meta — implementação do Embedded Signup](https://developers.facebook.com/docs/whatsapp/embedded-signup/implementation/).
-- Referência de interoperabilidade: [Chatwoot, utilitários Embedded Signup](https://github.com/chatwoot/chatwoot/blob/d262508b6b6f7386d05f1470a7e840141c3e561b/app/javascript/dashboard/routes/dashboard/settings/inbox/channels/whatsapp/utils.js) e [resolução de telefone](https://github.com/chatwoot/chatwoot/blob/d262508b6b6f7386d05f1470a7e840141c3e561b/app/services/whatsapp/phone_info_service.rb). Consultados para confirmar tipo do fluxo/evento e possibilidade de ausência do telefone; não são documentação normativa da Meta.
+Testes locais cobrem montagem da URL sem segredos, escape de campos, origem/CSRF, retorno inválido, tentativa de outra empresa, replay e preservação da CSP. Um teste no Chromium com provedor simulado verifica a mesma aba, ausência de popups/bloqueios CSP e restauração da sessão Strict no POST, em desktop e viewport móvel; também cobre o caminho manual com JavaScript desabilitado.
 
-O ambiente recusou acesso direto à documentação web da Meta; não foi alegada uma homologação real do aplicativo/número. Testes locais cobrem eventos e SDK simulados, autorização/isolamento do backend e compilação. A conclusão real depende das opções e da elegibilidade verificadas no painel da Meta.
+Esses testes não constituem autorização real na Meta. O fluxo real depende do Configuration ID, do endereço de retorno cadastrado e das permissões/ativos disponibilizados pela Meta. Uma resposta de login comum sem WhatsApp compartilhado não será transformada em conexão.
 
-## Espera pela janela da Meta
-
-O código enviado a `document::eval` precisa aguardar a conclusão de toda a autorização. O wrapper do Dioxus fecha o canal ao terminar o script. Uma função assíncrona iniciada sem `await` encerrava essa espera antes dos callbacks da Meta. Agora o script aguarda uma promessa terminal, resolvida somente após sucesso, cancelamento, erro ou prazo excedido. Receber apenas o código OAuth ainda não conclui: também é necessário o evento com os dados da conta.
-
-O teste JavaScript usa o wrapper do Dioxus, incluindo `dioxus.close()`, e falha se o canal fechar antes do retorno. Foram aprovados 13 testes JavaScript, 18 testes Rust da aplicação e Clippy/WASM. No Chromium, com a Meta simulada, a versão anterior fechou o canal enquanto a janela permanecia aberta; a versão corrigida aguardou código e evento antes de fechar. Isso valida a comunicação local, não uma autorização real da Meta ou o estado do deploy publicado.
-
-## Diagnóstico do retorno no navegador
-
-Durante a conexão, a tela mostra a etapa aguardada e oferece **Diagnóstico da conexão**. O painel informa apenas se chegaram callback do SDK, código de autorização, evento/conclusão do cadastro e mensagem das origens aceitas do Facebook. Também indica mensagens de outras origens oficiais conhecidas (sem aceitá-las como autorização) e bloqueios CSP efetivos de recursos da Meta.
-
-Atualizações de progresso nunca contêm códigos OAuth, tokens, IDs de telefone/WABA, URLs bloqueadas ou payloads do provedor. Só o resultado terminal de sucesso encaminha as credenciais necessárias ao backend, que mantém a verificação da Meta. A recepção de progresso não dispara a conclusão no servidor nem libera o botão. O diagnóstico permanece visível após cancelamento ou erro para permitir investigação no celular.
-
-Esses indicadores não corrigem por si só um retorno ausente. Se a Meta chega à tela de fechar a aba, mas a Numamatsu continua esperando, o painel permite distinguir autorização ausente, evento de cadastro ausente, origem diferente e bloqueio de recurso. Não se deve atribuir o problema a uma dessas causas sem observar os indicadores da tentativa real.
-
-## Preparação e clique direto (alteração local de 09/11/2026)
-
-A primeira ação busca CSRF e nonce e prepara o SDK. O script instala um listener nativo no botão Continuar na Meta e só chama FB.login durante esse novo clique confiável, sem await entre o clique e a chamada. Preparação aguardando clique expira em dois minutos; o cadastro aberto continua limitado a cinco minutos. A tentativa pode ser cancelada durante o carregamento do SDK.
-
-O diagnóstico inclui início do login, ativação do clique, presença de authResponse e de accessToken e um estado do SDK limitado a valores conhecidos. Não exibe o token nem o payload. Um retorno contendo apenas token não é aceito como o código OAuth exigido pelo contrato atual.
-
-Isso remove a fragilidade de ativação expirada demonstrada localmente; não confirma que a configuração da Meta corresponde ao WhatsApp Embedded Signup nem substitui sua revisão administrativa. Login/permissões comuns sem etapas de WhatsApp continuam sendo motivo para conferir o Configuration ID e os acessos na Meta.
-
-## Recuperação de ativos pelo servidor (alteração local)
-
-Um código OAuth válido sem evento FINISH é encaminhado ao backend após a espera complementar de 15 segundos. O backend troca o código e usa a resposta autenticada de debug_token para obter os target_ids de whatsapp_business_management. Somente um alvo numérico distinto pode ser resolvido automaticamente. O app, ambas as permissões e a validade da autorização continuam sendo conferidos; o telefone precisa ser inequivocamente resolvido, verificado e marcado is_on_biz_app pela Graph API. Um número já vinculado a outra conta permanece recusado.
-
-Nenhum alvo compartilhado gera erro específico de ausência de conta WhatsApp compartilhada. Múltiplos alvos sem seleção explícita são recusados, sem escolher o primeiro. Se ao final da espera continuar existindo somente accessToken sem code, a tentativa encerra com instrução para revisar o Configuration ID, sem expor ou encaminhar esse token. Um callback antecipado com token não interrompe o cadastro nem impede um código válido posterior.
-
-O checklist administrativo mostra os IDs públicos efetivamente salvos e explica a diferença entre permissões e ativos, além da necessidade de verificar o portfólio do cliente. Um ID de aplicativo não pode ser salvo como ID de configuração. Essas proteções não criam ativos, não modificam a Meta e não comprovam que o Embedded Signup real está configurado corretamente.
+Referências: [Facebook Login manual](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/), [Embedded Signup v4](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-4), [coexistência](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users). A leitura direta da Meta foi limitada por acesso/HTTP 429; também foram consultados os espelhos públicos de documentação em `kapso-meta-docs/documentation` e a implementação manual em `estvita/separator`. Não se afirma homologação do aplicativo ou do número.

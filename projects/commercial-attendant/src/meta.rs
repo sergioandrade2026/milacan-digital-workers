@@ -7,45 +7,6 @@ pub struct ConnectionStatus {
     pub display_phone: Option<String>,
     pub expired: bool,
 }
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Signup {
-    pub app_id: String,
-    pub config_id: String,
-    pub version: String,
-    pub nonce: String,
-}
-#[derive(Deserialize)]
-pub struct SignupResult {
-    #[serde(default)]
-    pub progress: bool,
-    #[serde(default)]
-    pub diagnostic: Option<SignupDiagnostic>,
-    #[serde(default)]
-    pub error: String,
-    pub code: String,
-    pub phone_id: String,
-    pub waba_id: String,
-}
-
-/// Presence flags only: never include OAuth codes, tokens, IDs or provider payloads.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SignupDiagnostic {
-    pub ready_to_launch: bool,
-    pub login_started: bool,
-    pub sdk_callback: bool,
-    pub auth_response: bool,
-    pub access_token: bool,
-    pub sdk_status: String,
-    pub user_activation: Option<bool>,
-    pub authorization: bool,
-    pub signup_event: bool,
-    pub completion: bool,
-    pub facebook_message: bool,
-    pub other_facebook_origin: bool,
-    pub browser_blocked: bool,
-}
-
 /// Write-only secrets. Never return this DTO from a server function.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

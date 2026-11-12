@@ -113,9 +113,10 @@ fn finish(mut r: Response, id: &str, api: bool) -> Response {
     );
     // Dioxus eval and its hydration bootstrap currently require eval/inline scripts. Uploaded HTML
     // is separately allowlisted. Keep this exception explicit; this is not a nonce-based strict CSP.
-    // The Facebook SDK receives OAuth results through its staticxx relay iframe.
-    // Allow that exact frame origin; do not allow arbitrary Facebook subdomains.
-    h.insert("content-security-policy", HeaderValue::from_static("default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https://www.facebook.com https://graph.facebook.com ws: wss:; frame-src 'self' https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"));
+    // Dedicated first-party OAuth documents provide their narrower policy.
+    if !h.contains_key("content-security-policy") {
+        h.insert("content-security-policy", HeaderValue::from_static("default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' ws: wss:; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"));
+    }
     if super::security::origin().starts_with("https://") {
         h.insert(
             "strict-transport-security",
@@ -368,9 +369,8 @@ mod tests {
             .split(';')
             .find(|part| part.trim().starts_with("frame-src "))
             .unwrap();
-        assert!(frames
-            .split_whitespace()
-            .any(|origin| origin == "https://staticxx.facebook.com"));
+        assert_eq!(frames.trim(), "frame-src 'self'");
+        assert!(!csp.contains("facebook"));
         assert!(!csp.contains("*.facebook.com"));
         assert_eq!(r.headers()["x-frame-options"], "SAMEORIGIN");
         assert_eq!(r.text().await.unwrap(), "hello");

@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use numamatsu_commercial_attendant::meta::{ConnectionStatus, Signup};
+use numamatsu_commercial_attendant::meta::ConnectionStatus;
 
 #[server]
 pub async fn connection() -> Result<ConnectionStatus, ServerFnError> {
@@ -12,33 +12,6 @@ pub async fn connection() -> Result<ConnectionStatus, ServerFnError> {
             c.expires != 0 && c.expires <= numamatsu_commercial_attendant::infrastructure::now()
         }),
     })
-}
-#[server]
-pub async fn begin(csrf: String) -> Result<Signup, ServerFnError> {
-    let (account, mut repo) = super::api::management(Some(&csrf), true)?;
-    let config = server::Config::load()?;
-    Ok(Signup {
-        app_id: config.app_id,
-        config_id: config.config_id,
-        version: config.version,
-        nonce: repo.meta_attempt(&account).map_err(ServerFnError::new)?,
-    })
-}
-#[server]
-pub async fn complete(
-    code: String,
-    phone_id: String,
-    waba_id: String,
-    nonce: String,
-    csrf: String,
-) -> Result<(), ServerFnError> {
-    let (account, mut repo) = super::api::management(Some(&csrf), true)?;
-    let config = server::Config::load()?;
-    repo.consume_meta_attempt(&account, &nonce)
-        .map_err(ServerFnError::new)?;
-    let verified = server::authorize(&config, &account, &code, &phone_id, &waba_id).await?;
-    repo.save_meta_connection(&verified)
-        .map_err(ServerFnError::new)
 }
 #[server]
 pub async fn disconnect(csrf: String) -> Result<(), ServerFnError> {
@@ -267,6 +240,7 @@ pub(crate) mod server {
         code: &str,
         phone: &str,
         waba: &str,
+        redirect_uri: &str,
     ) -> Result<VerifiedConnection, ServerFnError> {
         if code.is_empty()
             || code.len() > 8192
@@ -283,6 +257,7 @@ pub(crate) mod server {
             ("client_id", config.app_id.as_str()),
             ("client_secret", config.secret.as_str()),
             ("code", code),
+            ("redirect_uri", redirect_uri),
         ]))
         .await?;
         let token = exchange["access_token"]

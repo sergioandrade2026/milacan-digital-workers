@@ -182,3 +182,12 @@ Estas alterações não configuram a Meta, não substituem o workflow em produç
 ### Recuperação da conexão Meta por ativos autorizados
 
 Código OAuth sem FINISH pode seguir ao servidor após a espera complementar. A resolução usa apenas o target_ids de whatsapp_business_management em debug_token autenticado, com exatamente uma WABA distinta; app/permissões/expiração, telefone verificado/coexistência e unicidade por cliente continuam obrigatórios. Ausência e ambiguidade são erros acionáveis. Retorno accessToken sem code não é convertido em conexão nem persistido. O checklist administrativo mostra os IDs públicos salvos, distingue permissões de ativos e orienta conferir o portfólio correto. Estas correções não criam nem alteram ativos na Meta; a autorização real e o compartilhamento do WhatsApp continuam necessários.
+
+
+### Conexão WhatsApp por navegação completa — 11/11/2026
+
+A pedido do usuário, a conexão via SDK/popup foi removida e substituída por páginas HTML isoladas e OAuth na mesma aba. A autorização continua usando o aplicativo e Configuration ID da Numamatsu, com Embedded Signup v4/coexistência. É obrigatório cadastrar na Meta o retorno exato https://numamatsu.site/api/v1/attendant/meta/oauth/callback. O webhook de mensagens não mudou.
+
+O POST inicial exige sessão/CSRF/origem e gera state por conta, hash no banco, uso único e TTL dez minutos. O retorno GET só renderiza uma ponte; o POST na própria origem restaura cookies Strict sem relaxá-los e revalida a empresa antes de consumir state ou trocar o código. Backend exige os mesmos checks de app/escopos/WABA/número Business verificado e exclusividade, e inclui redirect_uri na troca OAuth. Não há SDK, popup, iframe ou mensagens do Facebook no frontend. CSP do painel não precisa mais de recursos Meta; as páginas da conexão têm política ainda mais restrita.
+
+A fila, os grants por atendimento, o isolamento entre empresas e o único n8n permanecem. Não há alteração de banco ou migração destrutiva. A autorização do usuário nesta conversa inclui identificar, refatorar, corrigir e publicar o necessário. A conclusão real depende de configurar o retorno e validar a conta elegível na Meta; testes simulados não comprovam essa autorização. Consulte docs/whatsapp-business-coexistencia.md.
