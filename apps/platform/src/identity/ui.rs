@@ -36,8 +36,17 @@ pub fn Login() -> Element {
                         busy.set(true);
                         error.set(String::new());
                         let r = async {
+                            if let Some(session) = super::api::current().await? {
+                                return Ok(Some(session));
+                            }
                             let csrf = super::api::csrf().await?;
-                            super::api::login(email(), password(), csrf).await?;
+                            if let Err(error) = super::api::login(email(), password(), csrf).await {
+                                // Another tab may have authenticated while this form was open.
+                                if let Ok(Some(session)) = super::api::current().await {
+                                    return Ok(Some(session));
+                                }
+                                return Err(error);
+                            }
                             super::api::current().await
                         }
                             .await;

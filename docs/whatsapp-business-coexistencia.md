@@ -46,3 +46,7 @@ Testes locais cobrem montagem da URL sem segredos, escape de campos, origem/CSRF
 Esses testes não constituem autorização real na Meta. O fluxo real depende do Configuration ID, do endereço de retorno cadastrado e das permissões/ativos disponibilizados pela Meta. Uma resposta de login comum sem WhatsApp compartilhado não será transformada em conexão.
 
 Referências: [Facebook Login manual](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/), [Embedded Signup v4](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-4), [coexistência](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users). A leitura direta da Meta foi limitada por acesso/HTTP 429; também foram consultados os espelhos públicos de documentação em `kapso-meta-docs/documentation` e a implementação manual em `estvita/separator`. Não se afirma homologação do aplicativo ou do número.
+
+## Entrada por links externos
+
+O painel e a tela de login revalidam a sessão depois que a página abre na própria origem. A ausência inicial de cookie Strict em um acesso vindo de outro site não é tomada como prova definitiva de logout. O login também reconhece sessões abertas em outra aba antes de tentar autenticar novamente. A verificação de acesso no servidor permanece obrigatória em cada operação protegida. Esse comportamento foi testado no Chromium com a aplicação real local em viewport móvel.

@@ -6,8 +6,10 @@ pub fn GuestOnly() -> Element {
     if crate::portfolio::domains::site().is_some() {
         return rsx! {Outlet::<Route>{}};
     }
-    let current = use_server_future(crate::identity::api::current)?;
-    let loaded = current.suspend()?;
+    let super::SessionCheck {
+        session: loaded,
+        checked,
+    } = super::use_revalidated_session()?;
     let navigator = use_navigator();
     let destination = match loaded() {
         Ok(Some(session)) => Some(if session.user.must_change_password {
@@ -21,8 +23,10 @@ pub fn GuestOnly() -> Element {
         Err(_) => None,
     };
     use_effect(move || {
-        if let Some(route) = destination.clone() {
-            navigator.replace(route);
+        if checked() {
+            if let Some(route) = destination.clone() {
+                navigator.replace(route);
+            }
         }
     });
     if loaded().is_err() {

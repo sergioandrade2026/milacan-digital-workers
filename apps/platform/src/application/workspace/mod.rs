@@ -8,14 +8,16 @@ pub struct ModuleNavigation {
 }
 #[component]
 pub fn Shell() -> Element {
-    let data = use_server_future(crate::identity::api::current)?;
+    let super::SessionCheck {
+        session: loaded,
+        checked,
+    } = super::use_revalidated_session()?;
     let nav = use_navigator();
     use_effect(move || {
-        if matches!(&*data.read(), Some(Ok(None))) {
+        if checked() && matches!(loaded(), Ok(None)) {
             nav.replace(Route::Login {});
         }
     });
-    let loaded = data.suspend()?;
     match loaded() {
         Ok(Some(session)) => {
             rsx! {
@@ -26,20 +28,10 @@ pub fn Shell() -> Element {
             }
         }
         Ok(None) => {
-            #[cfg(feature = "server")]
-            if let Some(c) = dioxus::fullstack::FullstackContext::current() {
-                dioxus::fullstack::FullstackContext::commit_http_status(
-                    http::StatusCode::SEE_OTHER,
-                    None,
-                );
-                c.add_response_header(
-                    http::header::LOCATION,
-                    http::HeaderValue::from_static("/entrar"),
-                );
-            }
             rsx! {
                 main { class: "auth-page",
-                    Link { to: Route::Login {}, class: "button primary", "Entrar" }
+                    p { "Verificando seu acesso…" }
+                    noscript { a { href: "/entrar", "Entrar" } }
                 }
             }
         }
