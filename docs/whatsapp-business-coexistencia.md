@@ -37,7 +37,7 @@ A plataforma não pede App Secret, token ou URL do n8n ao cliente. Não exclua a
 - Sem uma única WABA e um único número elegível, a conexão é recusada com orientação. Não escolhe o primeiro número de uma lista. Um número já vinculado a outra empresa é recusado.
 - Não chama `/{phone_id}/register`, não modifica PIN, não exclui conta e não migra o número automaticamente. As conexões existentes continuam válidas.
 - As páginas HTML isoladas não hidratam Dioxus, não carregam SDK externo, não usam localStorage nem cookies de terceiros e têm CSP restrita. A alternativa manual funciona mesmo sem JavaScript nessas páginas. A navegação inicial dentro do painel continua usando a aplicação existente.
-- O callback contém um código temporário na URL, como no fluxo OAuth. Respostas usam `no-store` e `no-referrer`; o gateway não registra query strings, cookies nem corpos de requisições. Nenhum token Meta vai ao n8n.
+- O callback contém um código temporário na URL, como no fluxo OAuth. As páginas de formulário usam `no-store` e `Referrer-Policy: same-origin`: não enviam referência para sites externos, mas preservam a origem nos POSTs locais para validar CSRF. O restante da plataforma mantém `no-referrer`; o gateway não registra query strings, cookies nem corpos de requisições. Nenhum token Meta vai ao n8n.
 
 ## Verificação
 
@@ -50,3 +50,17 @@ Referências: [Facebook Login manual](https://developers.facebook.com/docs/faceb
 ## Entrada por links externos
 
 O painel e a tela de login revalidam a sessão depois que a página abre na própria origem. A ausência inicial de cookie Strict em um acesso vindo de outro site não é tomada como prova definitiva de logout. O login também reconhece sessões abertas em outra aba antes de tentar autenticar novamente. A verificação de acesso no servidor permanece obrigatória em cada operação protegida. Esse comportamento foi testado no Chromium com a aplicação real local em viewport móvel.
+
+## Correção da origem dos formulários — 12/11/2026
+
+No Chromium, `Referrer-Policy: no-referrer` em uma página que envia um formulário HTML por POST resulta em `Origin: null`. A proteção CSRF corretamente recusa esse envio. As páginas isoladas da conexão passaram a usar `same-origin`, e o gateway preserva essa política explícita. A checagem de origem exata e CSRF permanece obrigatória. Os testes HTTP agora conferem a política após o gateway, e o teste de navegador verifica o Origin real dos formulários de início e retorno.
+
+O teste de regressão de navegador está em `apps/platform/tests/browser/oauth-forms.cjs`. Ele usa as rotas HTTP reais com uma sessão de cliente da fixture, preserva os cabeçalhos em um proxy local e substitui somente a página da Meta. O retorno usa state inválido para comprovar a recusa local sem trocar código ou chamar a Graph API. Para executar, use um PostgreSQL de testes isolado em `DATABASE_TEST_URL`, Chromium e `playwright-core` instalado em um diretório de ferramentas:
+
+```sh
+NUMAMATSU_ORIGIN=http://127.0.0.1:18080 \
+NUMAMATSU_OAUTH_BROWSER_TEST="$PWD/apps/platform/tests/browser/oauth-forms.cjs" \
+PLAYWRIGHT_CORE_PATH=/caminho/para/playwright-core \
+cargo test -p numamatsu-platform --features server \
+  http_customer_cannot_change_another_tenant_or_platform_configuration -- --nocapture
+```

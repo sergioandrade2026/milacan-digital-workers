@@ -106,7 +106,11 @@ fn finish(mut r: Response, id: &str, api: bool) -> Response {
         HeaderValue::from_static("nosniff"),
     );
     h.insert("x-frame-options", HeaderValue::from_static("SAMEORIGIN"));
-    h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    // HTML POST forms need their own origin preserved for CSRF validation.
+    // Dedicated OAuth pages suppress cross-origin referrers with same-origin.
+    if !h.contains_key("referrer-policy") {
+        h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    }
     h.insert(
         "permissions-policy",
         HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
@@ -360,6 +364,7 @@ mod tests {
             .unwrap();
         assert_eq!(r.status(), StatusCode::OK);
         assert_eq!(r.headers()["cache-control"], "no-store");
+        assert_eq!(r.headers()["referrer-policy"], "no-referrer");
         assert!(r.headers()["content-security-policy"]
             .to_str()
             .unwrap()
