@@ -152,8 +152,8 @@ fn main() {
     );
     #[cfg(feature = "server")]
     dioxus::server::serve(|| async {
-        Ok(transport::gateway::protect(dioxus::server::router(
-            application::App,
+        Ok(transport::gateway::protect(attendant::oauth::routes(
+            dioxus::server::router(application::App),
         )))
     });
     #[cfg(not(feature = "server"))]

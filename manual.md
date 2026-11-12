@@ -525,9 +525,9 @@ Em **Gestão de estoques**, abra **Configurar estoque** no produto. Use **Mostra
 
 ## Conectar o WhatsApp da sua empresa
 
-<p style="color: #008000;">Em <strong>Atendente Comercial</strong>, clique em <strong>Conectar WhatsApp</strong> e aguarde a preparação. Quando aparecer <strong>Continuar na Meta</strong>, clique nesse botão para abrir o cadastro. Na janela da Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.</p>
+<p style="color: #008000;">Em <strong>Atendente Comercial</strong>, clique em <strong>Conectar WhatsApp</strong>. Na página de conexão, clique em <strong>Continuar na Meta</strong>. A autorização abre na mesma aba. Na Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.</p>
 
-<p style="color: #008000;">Use <strong>Cancelar conexão</strong> para interromper uma tentativa, inclusive durante a preparação. Se ficar parado ou aparecer somente login e permissões do Facebook, abra <strong>Diagnóstico da conexão</strong> e informe o resultado ao atendimento. Concluir apenas o login do Facebook não confirma a conexão do WhatsApp.</p>
+<p style="color: #008000;">Para interromper uma tentativa, volte ao atendimento. Se aparecer somente login e permissões do Facebook sem a seleção do WhatsApp, peça à administração para conferir a configuração da conexão na Meta. Concluir apenas o login do Facebook não confirma a conexão do WhatsApp.</p>
 
 Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Numamatsu. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
 
@@ -586,4 +586,4 @@ Para alterar dados bancários em Produção ou desligar esse modo, informe sua s
 
 Use **Atendente Comercial → Conectar WhatsApp** e siga o cadastro do aplicativo WhatsApp Business existente. A Meta pode pedir login no Facebook antes da confirmação pelo celular. O QR, quando disponível para sua conta, é apresentado pela Meta. Não exclua sua conta nem aceite migrar o número para uso exclusivo na API.
 
-Se aparecer aviso de SDK JavaScript desativado ou domínio não permitido, peça ao administrador para abrir **Módulos → Atendente Comercial → Configurar → Preparar a conexão do WhatsApp Business na Meta** e concluir as opções no painel da Meta. A disponibilidade depende da aprovação e da elegibilidade da conta.
+Se a Meta informar que o endereço de retorno não é permitido ou que a configuração está incompleta, peça ao administrador para abrir **Módulos → Atendente Comercial → Configurar → Preparar a conexão do WhatsApp Business na Meta** e concluir as opções no painel da Meta. A disponibilidade depende da aprovação e da elegibilidade da conta.

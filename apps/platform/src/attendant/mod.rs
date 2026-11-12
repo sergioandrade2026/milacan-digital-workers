@@ -10,3 +10,6 @@ pub mod meta_ui;
 pub mod delivery;
 #[cfg(feature = "server")]
 pub mod relay;
+
+#[cfg(feature = "server")]
+pub mod oauth;

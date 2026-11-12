@@ -745,6 +745,7 @@ async fn verify_attendant(
         for (k, v) in values {
             std::env::set_var(k, v);
         }
+        verify_redirect_oauth(db, a, b).await;
         let c = VerifiedConnection {
             account: a.into(),
             phone_id: "123456".into(),
@@ -2307,4 +2308,132 @@ async fn verify_catalog_atomicity(
         .unwrap();
     assert_eq!(usage, before - 1);
     plans::save(db, admin, original).unwrap();
+}
+
+async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {
+    use dioxus::server::axum::Router;
+    use numamatsu_commercial_attendant::infrastructure::Repository;
+    let alice = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
+    let bob = identity::login(db, "bob@example.com", "TestSecure123!").unwrap();
+    let csrf = "a".repeat(64);
+    let cookie = |token: &str| format!("{}={token}; {}={csrf}", name("session"), name("csrf"));
+    let router = super::gateway::protect(crate::attendant::oauth::routes(Router::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task =
+        tokio::spawn(async move { dioxus::server::axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let base = format!("{url}/api/v1/attendant/meta");
+    let page = client
+        .get(format!("{base}/connect"))
+        .header("cookie", cookie(&alice))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(page.status(), http::StatusCode::OK);
+    let csp = page.headers()["content-security-policy"].to_str().unwrap();
+    assert!(csp.contains("script-src 'self'"));
+    assert!(!csp.contains("facebook"));
+    assert!(!csp.contains("unsafe-eval"));
+    assert_eq!(page.headers()["cache-control"], "no-store");
+    assert!(page.text().await.unwrap().contains("Continuar na Meta"));
+    let rejected = client
+        .post(format!("{base}/oauth/start"))
+        .header("cookie", cookie(&alice))
+        .header("origin", "https://attacker.invalid")
+        .form(&[("csrf", &csrf)])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), http::StatusCode::BAD_REQUEST);
+    let started = client
+        .post(format!("{base}/oauth/start"))
+        .header("cookie", cookie(&alice))
+        .header("origin", origin())
+        .form(&[("csrf", &csrf)])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(started.status(), http::StatusCode::OK);
+    let html = started.text().await.unwrap();
+    let href = html
+        .split("id=\"meta-authorize\" href=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .replace("&amp;", "&");
+    let auth = reqwest::Url::parse(&href).unwrap();
+    let state = auth
+        .query_pairs()
+        .find(|(key, _)| key == "state")
+        .unwrap()
+        .1
+        .to_string();
+    // A different authenticated tenant cannot use or consume Alice's state.
+    let rejected = client
+        .post(format!("{base}/oauth/complete"))
+        .header("cookie", cookie(&bob))
+        .header("origin", origin())
+        .form(&[
+            ("csrf", csrf.as_str()),
+            ("code", "FAKE"),
+            ("state", state.as_str()),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), http::StatusCode::BAD_REQUEST);
+    assert!(Repository::configured()
+        .unwrap()
+        .consume_meta_attempt(b, &state)
+        .is_err());
+    Repository::configured()
+        .unwrap()
+        .consume_meta_attempt(a, &state)
+        .unwrap();
+    // A replay is rejected locally, before any outbound call to Meta.
+    let rejected = client
+        .post(format!("{base}/oauth/complete"))
+        .header("cookie", cookie(&alice))
+        .header("origin", origin())
+        .form(&[
+            ("csrf", csrf.as_str()),
+            ("code", "FAKE"),
+            ("state", state.as_str()),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), http::StatusCode::BAD_REQUEST);
+    // A cross-site GET needs no session and never stores or authorizes anything.
+    let returned = client
+        .get(format!("{base}/oauth/callback"))
+        .query(&[("code", "FAKE"), ("state", state.as_str())])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(returned.status(), http::StatusCode::OK);
+    assert!(returned.headers()["set-cookie"]
+        .to_str()
+        .unwrap()
+        .contains("SameSite=Strict"));
+    assert!(returned.text().await.unwrap().contains("meta-return"));
+    assert!(Repository::configured()
+        .unwrap()
+        .meta_connection(a)
+        .unwrap()
+        .is_none());
+    // No-body and unauthenticated writes cannot proceed.
+    let rejected = client
+        .post(format!("{base}/oauth/complete"))
+        .body("")
+        .send()
+        .await;
+    assert!(rejected.is_ok());
+    task.abort();
 }

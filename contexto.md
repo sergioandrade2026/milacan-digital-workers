@@ -182,3 +182,19 @@ Estas alterações não configuram a Meta, não substituem o workflow em produç
 ### Recuperação da conexão Meta por ativos autorizados
 
 Código OAuth sem FINISH pode seguir ao servidor após a espera complementar. A resolução usa apenas o target_ids de whatsapp_business_management em debug_token autenticado, com exatamente uma WABA distinta; app/permissões/expiração, telefone verificado/coexistência e unicidade por cliente continuam obrigatórios. Ausência e ambiguidade são erros acionáveis. Retorno accessToken sem code não é convertido em conexão nem persistido. O checklist administrativo mostra os IDs públicos salvos, distingue permissões de ativos e orienta conferir o portfólio correto. Estas correções não criam nem alteram ativos na Meta; a autorização real e o compartilhamento do WhatsApp continuam necessários.
+
+
+### Conexão WhatsApp por navegação completa — 11/11/2026
+
+A pedido do usuário, a conexão via SDK/popup foi removida e substituída por páginas HTML isoladas e OAuth na mesma aba. A autorização continua usando o aplicativo e Configuration ID da Numamatsu, com Embedded Signup v4/coexistência. É obrigatório cadastrar na Meta o retorno exato https://numamatsu.site/api/v1/attendant/meta/oauth/callback. O webhook de mensagens não mudou.
+
+O POST inicial exige sessão/CSRF/origem e gera state por conta, hash no banco, uso único e TTL dez minutos. O retorno GET só renderiza uma ponte; o POST na própria origem restaura cookies Strict sem relaxá-los e revalida a empresa antes de consumir state ou trocar o código. Backend exige os mesmos checks de app/escopos/WABA/número Business verificado e exclusividade, e inclui redirect_uri na troca OAuth. Não há SDK, popup, iframe ou mensagens do Facebook no frontend. CSP do painel não precisa mais de recursos Meta; as páginas da conexão têm política ainda mais restrita.
+
+A fila, os grants por atendimento, o isolamento entre empresas e o único n8n permanecem. Não há alteração de banco ou migração destrutiva. A autorização do usuário nesta conversa inclui identificar, refatorar, corrigir e publicar o necessário. A conclusão real depende de configurar o retorno e validar a conta elegível na Meta; testes simulados não comprovam essa autorização. Consulte docs/whatsapp-business-coexistencia.md.
+
+
+### Sessão após links externos — 11/11/2026
+
+Foi corrigido o caso em que um link externo para o painel levava ao login e a tentativa de entrar retornava “Seu acesso já está ativo”. O resultado anônimo da leitura SSR (cookies SameSite=Strict ausentes na entrada externa) ficava retido na hidratação. GuestOnly e Shell agora usam uma revalidação da sessão na própria origem após montar. Shell não redireciona no servidor por essa leitura anônima inicial e só navega ao login após confirmação no cliente. O formulário confere a sessão antes de autenticar e resolve a corrida com outra aba sem tentar substituir sessão ativa. Os endpoints protegidos continuam revalidando sessão e autorização; não se relaxaram cookies ou CSRF.
+
+Chromium com a aplicação real local, viewport móvel e admin demonstrativo: login normal; link externo ao painel administrativo; link externo ao login com sessão ativa; e formulário antigo enquanto outra aba autentica. Todos passaram. Script de reprodução local em /workspace/work/whatsapp-debug/login-browser.cjs, sem dependência adicionada à aplicação. A dependência rustix também foi atualizada para 1.1.6 por RUSTSEC-2026-0486; auditoria negando warnings aprovada.

@@ -9,6 +9,29 @@ use guest::GuestOnly;
 use marketing::Home as MarketingHome;
 use workspace::Shell;
 
+/// A Strict cookie is absent on an external navigation, but becomes available
+/// to first-party requests after the document loads. Never freeze the SSR
+/// anonymous result into the browser's authenticated navigation state.
+pub(crate) struct SessionCheck {
+    pub session: Signal<Result<Option<numamatsu_core::identity::domain::Session>, ServerFnError>>,
+    pub checked: Signal<bool>,
+}
+
+pub(crate) fn use_revalidated_session() -> Result<SessionCheck, RenderError> {
+    let data = use_server_future(crate::identity::api::current)?;
+    let loaded = data.suspend()?;
+    let initial = loaded();
+    let mut session = use_signal(move || initial);
+    let mut checked = use_signal(|| false);
+    use_effect(move || {
+        spawn(async move {
+            session.set(crate::identity::api::current().await);
+            checked.set(true);
+        });
+    });
+    Ok(SessionCheck { session, checked })
+}
+
 #[derive(Clone, Routable, PartialEq, Debug)]
 pub enum Route {
     #[layout(PageFrame)]
