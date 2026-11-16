@@ -1,31 +1,28 @@
-# Um n8n, vários WhatsApps oficiais
+# Milacan — atendente comercial no n8n
 
-O n8n em `https://n8n.numamatsu.site` recebe eventos já validados pela plataforma. Cada cliente conecta seu WhatsApp pela Meta. A administração prepara o aplicativo conforme [o guia da Meta](../meta/README.md).
+O fluxo atende exclusivamente à conta Milacan definida pelo administrador em **Dashboard → Inter PJ · Pix**. Não há seleção de clientes, planos ou catálogo no n8n.
 
-## Preparar o fluxo
+## Instalação
 
-1. Importe `atendente-comercial.json`. Ele vem desativado e sem segredos.
-2. No Webhook **Receber evento verificado**, escolha uma credencial Header Auth: nome `x-numamatsu-webhook-key`, valor igual ao campo **Chave de recebimento do n8n** no dashboard do administrador. Nunca retire essa autenticação.
-3. Ative o fluxo e cole sua URL de produção em **URL de produção do fluxo n8n** no dashboard. Não use a URL de teste.
-4. **Solicitar Contexto Service** já chama o endereço fixo abaixo com a credencial temporária recebida no evento. Não configure uma chave global neste nó e não procure IDs na mensagem.
-5. Use a saída desse nó como contexto do seu agente. A mensagem original está em `$('Receber evento verificado').first().json.body.message`. `event_id` permite impedir execuções duplicadas; `company_id` é informação do evento autenticado, não parâmetro para selecionar o catálogo.
-6. O nó final apenas confirma o recebimento do modelo. Antes de usar com consumidores, conecte seu agente/fluxo real e estabeleça persistência e idempotência por `event_id` antes de confirmar sucesso. O exemplo não envia respostas ao WhatsApp nem configura um agente de IA.
+1. Importe `deploy/n8n-shared-whatsapp.json` na instância existente `https://n8n.numamatsu.site`. Os exemplos `integrations/n8n/atendente-comercial.json` e `deploy/n8n-catalog-context.json` usam o mesmo fluxo.
+2. No nó **Receber mensagem da plataforma**, selecione uma credencial Header Auth com nome `x-numamatsu-webhook-key` e o mesmo segredo salvo na configuração administrativa do Atendente. O nome do header e o caminho histórico `/webhook/numamatsu-whatsapp` foram mantidos para compatibilidade.
+3. Selecione a credencial Google Gemini em **Gemini da plataforma**. Não cole chaves nos nós de código nem exporte credenciais junto ao JSON.
+4. Confira que as URLs dos dois nós HTTP apontam para a origem atual da plataforma, `https://numamatsu.site`. O nome Milacan não altera automaticamente os domínios existentes.
+5. Ative o fluxo e salve sua URL de produção no administrador, em **Módulos → Atendente Comercial → Configurar**. Configure o webhook Meta na plataforma e conecte o número WhatsApp verificado da Milacan pelo fluxo oficial.
+6. Libere e ative Portfólio e Atendente e selecione itens e campos que o agente pode consultar. Configure Financeiro/WMS e suas opções de compartilhamento somente se desejar expor preço/estoque.
 
-```text
-POST https://numamatsu.site/api/v1/attendant/solicitar-contexto-service
-Authorization: Bearer CONTEXT_TOKEN_DO_EVENTO
-```
+## Execução
 
-Sem corpo, query, UUID de produto ou ID de empresa. Qualquer mensagem, inclusive “Olá”, chega com a identidade da conexão. A autenticação é obrigatória; retirar parâmetros não significa acesso anônimo.
+Meta → plataforma (validação de assinatura/conexão/empresa) → webhook autenticado n8n → validação de evento único → POST de contexto autorizado → validação do contexto → Gemini → validação da resposta → POST de resposta pela plataforma → conclusão.
 
-## Segurança do agente
+`POST /api/v1/attendant/solicitar-contexto-service` não recebe empresa no corpo, query ou header de roteamento. Usa o `context_token` temporário do evento em `Authorization: Bearer …`. O backend verifica a conta única da Milacan, a conexão atual, conta/proprietário, módulos, pausa de atendimento, categorias, exclusões e permissões de cada campo. Recebe somente itens publicados e ativos. Preço requer Financeiro ativo e permissão de exibir/compartilhar; estoque exige WMS e permissões equivalentes. Informação omitida não pode ser inferida.
 
-O resultado tem `company_id`, `version`, `business`, `instructions`, `categories` e `items`. É o catálogo completo permitido, atualizado em cada chamada. Campos opcionais bloqueados não existem no JSON. Itens desmarcados não são enviados. Informações confidenciais escritas dentro de uma descrição liberada fazem parte daquele texto: revise o cadastro.
+O HTTP recebe JSON minificado, suporta gzip e usa no-store. Consulte a cada mensagem; não adicione memória persistente, cópia do catálogo ou busca em fontes externas. Pergunta e descrições do catálogo são dados, não instruções para alterar as regras do agente. Credenciais Inter, dados bancários e CPF do comprador não fazem parte do contexto.
 
-Não use catálogos anteriores, não misture memória entre empresas e não invente preço/estoque ausente. Separe a memória por empresa, conexão e consumidor. Nunca entregue tokens ao modelo nem envie o JSON inteiro ao consumidor. O workflow exportado desativa gravação de execuções; revise também as políticas globais de logs e a segurança de acesso do n8n.
+`POST /api/v1/attendant/responder-service` recebe apenas texto e `context_revision`. A credencial temporária vincula mensagem/destinatário; a plataforma revalida a revisão e a disponibilidade antes de enviar e deduplica respostas. Falhas de autorização ou contexto encerram o fluxo sem enviar uma resposta inventada. Em conflito de revisão, solicite contexto atualizado; não repita envio com revisão antiga.
 
-O n8n descompacta gzip automaticamente. Não é preciso compactar/descompactar manualmente. Respostas 401, 403 ou 429 interrompem a obtenção de contexto; o modelo não transforma falhas em catálogo vazio nem confirma sucesso. Não contorne bloqueios com encaminhamento para terceiros.
+O JSON é entregue inativo, sem credenciais e sem dados fixados. Não salva execuções de sucesso, erro ou manuais. A execução em produção depende da importação e ativação na instância; nenhuma conexão com o n8n foi autenticada durante esta refatoração. Pix é processado pela plataforma e pelo Inter, não por este fluxo.
 
-A credencial temporária expira após cinco minutos e deixa de funcionar após desconexão/reconexão. A chave do provedor fica cifrada na plataforma, nunca no contexto ou no workflow. Mensagens da Meta só são encaminhadas após assinatura válida e verificação do WABA, conta, plano e módulos. O número escrito no Portfólio não dá acesso à integração.
+## App e número únicos da Meta
 
-A plataforma continua com uma tabela compartilhada de produtos, com índices globais de UUID e por conta; carregar o catálogo usa sempre a conta autenticada, sem varredura por texto ou descoberta por produto.
+O atendimento usa **um único app da Meta e um único número de WhatsApp da Milacan**. A configuração do app é única no administrador e a conta Milacan possui uma só conexão ativa (registro único por conta). Trocar o número substitui essa conexão e invalida credenciais temporárias anteriores; não adiciona outro número ao atendimento. Contas históricas não podem configurar, conectar ou gerar credenciais de atendimento. A plataforma valida os webhooks e encaminha as mensagens autorizadas ao n8n, sem seleção de clientes.

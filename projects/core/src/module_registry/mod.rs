@@ -44,11 +44,11 @@ pub fn catalog_mutation<T>(
     if !active {
         return Err("Conta indisponível.".into());
     }
-    let limit:u32=tx.query_row("SELECT v.max_items FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key AND v.version=(SELECT max(current.version) FROM core_plan_versions current WHERE current.plan_key=s.plan_key) WHERE s.account_id=$1", numamatsu_storage::params![account],|r|r.get(0)).map_err(error)?;
+    let limit: u32 = i32::MAX as u32;
     tx.lock_scope("portfolio").map_err(error)?;
     let (result, before, count) = operation(account, limit, &tx)?;
     if before < 0 || count < 0 || count > i64::from(limit) && count > before {
-        return Err("Uso atual excede o plano.".into());
+        return Err("Limite técnico de itens excedido.".into());
     }
     tx.execute(
         "UPDATE core_usage SET items=$1 WHERE account_id=$2",
@@ -66,7 +66,7 @@ pub fn catalog_mutation<T>(
     Ok(result)
 }
 pub fn public_access(db: &Database, account: &str, key: &str) -> Result<(), String> {
-    let active:bool=db.connection.query_row("SELECT EXISTS(SELECT 1 FROM core_accounts a JOIN core_account_modules am ON am.account_id=a.id JOIN core_modules m ON m.key=am.module_key JOIN core_subscriptions s ON s.account_id=a.id JOIN core_plan_modules p ON p.plan_key=s.plan_key AND p.version=(SELECT max(current.version) FROM core_plan_versions current WHERE current.plan_key=s.plan_key) AND p.module_key=m.key WHERE a.id=$1 AND a.active=1 AND m.key=$2 AND m.retired=0 AND m.implemented=1 AND m.globally_enabled=1 AND am.enabled=1 AND EXISTS(SELECT 1 FROM core_members cm JOIN core_users u ON u.id=cm.user_id WHERE cm.account_id=a.id AND cm.role='owner' AND u.active=1 AND u.verified=1))",params![account,key],|r|r.get(0)).map_err(error)?;
+    let active:bool=db.connection.query_row("SELECT EXISTS(SELECT 1 FROM core_accounts a JOIN core_account_modules am ON am.account_id=a.id JOIN core_modules m ON m.key=am.module_key WHERE a.id=$1 AND a.active=1 AND m.key=$2 AND m.retired=0 AND m.implemented=1 AND m.globally_enabled=1 AND am.enabled=1 AND EXISTS(SELECT 1 FROM core_members cm JOIN core_users u ON u.id=cm.user_id WHERE cm.account_id=a.id AND cm.role='owner' AND u.active=1 AND u.verified=1))",params![account,key],|r|r.get(0)).map_err(error)?;
     if active {
         Ok(())
     } else {

@@ -1,3 +1,5 @@
+// Dioxus 0.7 Routable emits an unreachable exhaustive fallback on recent Rust.
+#![allow(unreachable_code)]
 mod dashboard;
 pub(crate) mod forms;
 mod guest;
@@ -32,6 +34,8 @@ pub(crate) fn use_revalidated_session() -> Result<SessionCheck, RenderError> {
     Ok(SessionCheck { session, checked })
 }
 
+// Dioxus requires one end_layout attribute per nested layout.
+#[allow(clippy::duplicated_attributes)]
 #[derive(Clone, Routable, PartialEq, Debug)]
 pub enum Route {
     #[layout(PageFrame)]
@@ -194,7 +198,7 @@ pub fn App() -> Element {
     };
     use_context_provider(|| binding);
     rsx! {
-        document::Title { "Numamatsu · Seu negócio conectado" }
+        document::Title { "Milacan · Seu negócio conectado" }
         document::Meta { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" }
         document::Link { rel: "stylesheet", href: asset!("/assets/tailwind.css") }
         document::Link { rel: "stylesheet", href: asset!("/assets/core.css") }
@@ -243,14 +247,14 @@ fn Seo() -> Element {
     }
     let public = matches!(route, Route::Home {});
     rsx! {
-        document::Meta { name: "description", content: "Organize seu negócio com segurança e eficiência. Conheça a Numamatsu e dê às suas ideias uma base profissional para crescer." }
+        document::Meta { name: "description", content: "Organize seu negócio com segurança e eficiência. Conheça a Milacan e dê às suas ideias uma base profissional para crescer." }
         document::Meta { name: "robots", content: if public { "index,follow,max-image-preview:large" } else { "noindex,nofollow" } }
-        document::Meta { property: "og:site_name", content: "Numamatsu" }
+        document::Meta { property: "og:site_name", content: "Milacan" }
         document::Meta { property: "og:type", content: "website" }
         document::Meta { property: "og:locale", content: "pt_BR" }
         if matches!(route, Route::Home {}) {
             document::Link { rel: "canonical", href: "https://numamatsu.site/" }
-            document::Meta { property: "og:title", content: "Numamatsu · Seu negócio, em sintonia" }
+            document::Meta { property: "og:title", content: "Milacan · Seu negócio, em sintonia" }
             document::Meta { property: "og:description", content: "Uma base profissional para suas ideias, com organização, segurança e eficiência." }
         }
     }

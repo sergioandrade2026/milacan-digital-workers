@@ -11,6 +11,7 @@ fn access(account: &str, csrf: Option<&str>) -> Result<String, ServerFnError> {
     numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
     numamatsu_core::administration::infrastructure::use_cases::client(&db, &s, account)
         .map_err(ServerFnError::new)?;
+    numamatsu_core::company::require(&db, account).map_err(ServerFnError::new)?;
     Ok(s.user.id)
 }
 #[cfg(feature = "server")]
@@ -47,11 +48,13 @@ pub async fn configuration(
 #[server]
 pub async fn save(
     account: String,
-    config: Configuration,
+    mut config: Configuration,
     csrf: String,
     password: String,
     otp: String,
 ) -> Result<ConnectionStatus, ServerFnError> {
+    config.mode = PaymentMode::Production;
+    config.environment = Environment::Production;
     let actor = step_up(&account, &csrf, &password)?;
     let mut repository = numamatsu_finance::inter::repository::Repository::configured()
         .map_err(ServerFnError::new)?;
@@ -90,30 +93,45 @@ pub async fn check(account: String, csrf: String, password: String) -> Result<bo
         .map_err(ServerFnError::new)?;
     Ok(true)
 }
+#[server]
+pub async fn company() -> Result<Option<String>, ServerFnError> {
+    let (db, s) = crate::transport::security::read()?;
+    numamatsu_core::authorization::application::admin(&s).map_err(ServerFnError::new)?;
+    numamatsu_core::company::selected(&db).map_err(ServerFnError::new)
+}
+#[server]
+pub async fn bind_company(account: String, csrf: String) -> Result<(), ServerFnError> {
+    let (mut db, s) = crate::transport::security::write(&csrf)?;
+    numamatsu_core::company::bind(&mut db, &s, &account).map_err(ServerFnError::new)
+}
 #[component]
 pub fn AdminFinance() -> Element {
     let mut page = use_signal(|| 0u32);
     let accounts = use_server_future(move || crate::administration::api::accounts(page()))?;
+    let mut binding = use_server_future(company)?;
     let mut selected = use_signal(String::new);
+    let mut error = use_signal(String::new);
+    let mut busy = use_signal(|| false);
     rsx! {
-     Link{to:crate::application::Route::AdminModules{},class:"mb-5 inline-flex min-h-11 items-center text-sm font-medium text-indigo-700","← Módulos da plataforma"}
-     div{class:"page-heading",p{class:"eyebrow","CONFIGURAÇÕES · FINANCEIRO"}h1{"Inter PJ · Pix"}}
-     div{class:"dashboard-tabs",role:"tablist",aria_label:"Configurações do Financeiro",button{class:"dashboard-tab dashboard-tab-active !shadow-none",role:"tab",aria_selected:"true","Credenciais do Inter"}}
-     super::mfa::MfaSettings{}
-     div{class:"card mt-6",
-      label{r#for:"inter-client","Cliente"}
-      select{id:"inter-client",value:selected(),onchange:move|e|selected.set(e.value()),
-       option{value:"",selected:selected().is_empty(),"Selecione um cliente"}
-       if let Some(Ok(items))=&*accounts.read(){for item in items{option{value:item.account.id.clone(),selected:selected()==item.account.id,"{item.account.name} · {item.owner_email}"}}}
-      }
-      div{class:"mt-4 flex flex-wrap items-center gap-3",
-       button{class:"button secondary",disabled:page()==0,onclick:move|_|{selected.set(String::new());page.set(page().saturating_sub(1));},"Anterior"}
-       span{class:"text-sm text-slate-600","Página {page()+1}"}
-       button{class:"button secondary",disabled:!matches!(&*accounts.read(),Some(Ok(items)) if !items.is_empty()),onclick:move|_|{selected.set(String::new());page+=1;},"Próxima"}
-      }
-      if let Some(Err(e))=&*accounts.read(){numamatsu_ui::Notice{message:e.to_string()}}
-     }
-     if !selected().is_empty(){ClientConfiguration{key:"{selected}",account:selected()}}
+        div{class:"page-heading",p{class:"eyebrow","ADMINISTRAÇÃO"}h1{"Milacan · Inter PJ e Pix"}}
+        super::mfa::MfaSettings{}
+        match &*binding.read(){
+            Some(Ok(Some(account)))=>rsx!{ClientConfiguration{account:account.clone()}},
+            Some(Ok(None))=>rsx!{
+                div{class:"card mt-6",h2{"Empresa desta instalação"}p{"Selecione a conta da Milacan. Esta definição vincula o atendimento e o Pix à única empresa da plataforma e não pode ser trocada por esta tela."}
+                    label{"Conta da Milacan" select{value:selected(),onchange:move|e|selected.set(e.value()),option{value:"","Selecione a conta"}
+                        if let Some(Ok(items))=&*accounts.read(){for item in items.iter().filter(|i|i.account.active){option{value:item.account.id.clone(),"{item.account.name} · {item.owner_email}"}}}
+                    }}
+                    button{class:"button secondary",disabled:page()==0,onclick:move|_|{selected.set(String::new());page.set(page().saturating_sub(1));},"Anterior"}
+                    button{class:"button secondary",disabled:!matches!(&*accounts.read(),Some(Ok(items)) if items.len()==20),onclick:move|_|{selected.set(String::new());page+=1;},"Próxima"}
+                    button{class:"button primary",disabled:selected().is_empty()||busy(),onclick:move|_|async move{busy.set(true);let result=async{let csrf=crate::identity::api::csrf().await?;bind_company(selected(),csrf).await}.await;match result{Ok(())=>binding.restart(),Err(e)=>error.set(e.to_string())}busy.set(false);},"Definir empresa Milacan"}
+                }
+            },
+            Some(Err(e))=>rsx!{numamatsu_ui::Notice{message:e.to_string()}},
+            None=>rsx!{p{"Carregando empresa…"}}
+        }
+        if let Some(Err(e))=&*accounts.read(){numamatsu_ui::Notice{message:e.to_string()}}
+        numamatsu_ui::Notice{message:error()}
     }
 }
 #[component]
@@ -133,7 +151,11 @@ fn CredentialsForm(
     status: ConnectionStatus,
     onrefresh: EventHandler<()>,
 ) -> Element {
-    let mut config = use_signal(|| initial);
+    let mut config = use_signal(|| Configuration {
+        mode: PaymentMode::Production,
+        environment: Environment::Production,
+        ..initial
+    });
     let mut password = use_signal(String::new);
     let mut otp = use_signal(String::new);
     let mut busy = use_signal(|| false);
@@ -154,13 +176,10 @@ fn CredentialsForm(
        }
       }},
       fieldset{disabled:busy(),class:"grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2",
-       div{class:"sm:col-span-2 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slate-50 p-4",
-        div{h3{class:"font-semibold","Modo de pagamento"}p{class:"mt-1 text-sm text-slate-600",if config().mode==PaymentMode::Production{"Produção · cobranças reais do Inter"}else{"Teste · pagamento simulado"}}}
-        label{class:"switch",input{r#type:"checkbox",role:"switch",aria_label:"Modo Produção",checked:config().mode==PaymentMode::Production,onchange:move|e|{config.write().mode=if e.checked(){PaymentMode::Production}else{PaymentMode::Test};if e.checked(){config.write().environment=Environment::Production;}}}span{}}
-       }
+       p{class:"sm:col-span-2","Pix de produção da conta PJ da Milacan. Preencha as credenciais para habilitar compras reais."}
        label{class:"grid gap-2",span{"Validade do Pix (minutos)"}input{r#type:"number",min:1,max:1440,required:true,value:config().expiration_seconds/60,oninput:move|e|if let Ok(n)=e.value().parse::<u32>(){config.write().expiration_seconds=n.saturating_mul(60);}}}
        label{class:"grid gap-2",span{"Verificar pagamento a cada (segundos)"}input{r#type:"number",min:15,max:300,required:true,value:config().poll_seconds,oninput:move|e|if let Ok(n)=e.value().parse(){config.write().poll_seconds=n;}}}
-       label{class:"grid gap-2",span{"Ambiente Inter"}select{disabled:config().mode==PaymentMode::Production,value:config().environment.key(),onchange:move|e|config.write().environment=if e.value()=="production"{Environment::Production}else{Environment::Sandbox},option{value:"sandbox",selected:config().environment==Environment::Sandbox,"Teste (sandbox)"}option{value:"production",selected:config().environment==Environment::Production,"Produção"}}}
+
        label{class:"grid gap-2",span{"Client ID"}input{r#type:"text",autocomplete:"off",value:config().client_id,placeholder:"",oninput:move|e|config.write().client_id=e.value()}}
        label{class:"grid gap-2",span{"Client Secret"}input{r#type:"password",autocomplete:"off",value:config().client_secret,placeholder:if configured{"Já cadastrado; deixe vazio para manter"}else{""},oninput:move|e|config.write().client_secret=e.value()}}
        label{class:"grid gap-2",span{"Chave Pix"}input{r#type:"text",autocomplete:"off",value:config().pix_key,placeholder:"",oninput:move|e|config.write().pix_key=e.value()}}
@@ -181,10 +200,10 @@ fn CredentialsForm(
          match result{Ok(_)=>{success.set(true);message.set("Conexão com o Inter verificada.".into());},Err(e)=>message.set(e.to_string())}
          busy.set(false);
         }
-       },"Testar conexão salva"}
+       },"Verificar conexão salva"}
       }
       }
      }
-     div{class:"card mt-6",h2{"Checkout"}p{class:"mt-2 text-sm text-slate-600",if status.mode==PaymentMode::Production{"Produção ativa. As compras usam Pix real e a confirmação vem do Inter."}else{"As compras continuam no modo de teste, sem cobrança real."}}}
+     div{class:"card mt-6",h2{"Checkout"}p{class:"mt-2 text-sm text-slate-600",if status.mode==PaymentMode::Production{"Produção ativa. As compras usam Pix real e a confirmação vem do Inter."}else{"Compras indisponíveis até salvar e validar as credenciais de produção."}}}
     }
 }

@@ -1,7 +1,10 @@
 use numamatsu_portfolio::{catalog::domain::Item, publication::domain::Settings};
 pub fn enabled(account: &str) -> bool {
     numamatsu_core::runtime::database::Database::configured()
-        .and_then(|db| numamatsu_core::module_registry::public_access(&db, account, "finance"))
+        .and_then(|db| {
+            numamatsu_core::company::require(&db, account)?;
+            numamatsu_core::module_registry::public_access(&db, account, "finance")
+        })
         .is_ok()
 }
 pub fn apply(account: &str, settings: &mut Settings, items: &mut [Item]) {

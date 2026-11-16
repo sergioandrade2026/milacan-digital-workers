@@ -1,38 +1,24 @@
-# Um único atendimento para todas as empresas
+# Milacan — atendente comercial no n8n
 
-Cada cliente mantém seu próprio negócio, conta de WhatsApp e número na Meta. A Numamatsu usa um aplicativo próprio de integração para receber a autorização dessas empresas. O cliente não precisa criar aplicativo de desenvolvedor, ter um n8n, cadastrar URLs ou fornecer tokens ao atendente.
+O fluxo atende exclusivamente à conta Milacan definida pelo administrador em **Dashboard → Inter PJ · Pix**. Não há seleção de clientes, planos ou catálogo no n8n.
 
-A autorização acontece pelo botão **Conectar WhatsApp**, nas configurações do Atendente Comercial. A Meta confirma o acesso ao negócio e ao número. Não basta digitar um telefone no Portfólio para assumir esse número.
+## Instalação
 
-## Configuração única da Numamatsu
+1. Importe `deploy/n8n-shared-whatsapp.json` na instância existente `https://n8n.numamatsu.site`. Os exemplos `integrations/n8n/atendente-comercial.json` e `deploy/n8n-catalog-context.json` usam o mesmo fluxo.
+2. No nó **Receber mensagem da plataforma**, selecione uma credencial Header Auth com nome `x-numamatsu-webhook-key` e o mesmo segredo salvo na configuração administrativa do Atendente. O nome do header e o caminho histórico `/webhook/numamatsu-whatsapp` foram mantidos para compatibilidade.
+3. Selecione a credencial Google Gemini em **Gemini da plataforma**. Não cole chaves nos nós de código nem exporte credenciais junto ao JSON.
+4. Confira que as URLs dos dois nós HTTP apontam para a origem atual da plataforma, `https://numamatsu.site`. O nome Milacan não altera automaticamente os domínios existentes.
+5. Ative o fluxo e salve sua URL de produção no administrador, em **Módulos → Atendente Comercial → Configurar**. Configure o webhook Meta na plataforma e conecte o número WhatsApp verificado da Milacan pelo fluxo oficial.
+6. Libere e ative Portfólio e Atendente e selecione itens e campos que o agente pode consultar. Configure Financeiro/WMS e suas opções de compartilhamento somente se desejar expor preço/estoque.
 
-1. Configure e obtenha a aprovação do aplicativo da Numamatsu na Meta como provedor da integração, com WhatsApp Embedded Signup e permissões de gerenciamento e mensagens para empresas externas. Os dados de um aplicativo de teste, por si só, não liberam contas de todos os clientes. A liberação depende da análise da Meta.
-2. Em **Administração → Módulos → Atendente Comercial → Configurar**, informe os dados desse aplicativo e da configuração de cadastro. Cadastre na Meta o endereço de recebimento mostrado pela plataforma e o token de verificação. Configure os domínios e URLs autorizados exigidos pela Meta para `numamatsu.site`.
-3. Clique em **Baixar fluxo único** e importe o arquivo em `n8n.numamatsu.site`. O arquivo também está em `deploy/n8n-shared-whatsapp.json`.
-4. No nó **Receber mensagem da plataforma**, selecione uma credencial **Header Auth** com nome `x-numamatsu-webhook-key`. O valor deve ser igual à **Chave de recebimento do n8n** salva na Numamatsu.
-5. No nó **Gemini da plataforma**, selecione a credencial Gemini já usada pela Numamatsu. Ela é única; não crie credenciais Meta ou Gemini por cliente.
-6. Publique o fluxo. Salve na Numamatsu a URL de produção `https://n8n.numamatsu.site/webhook/numamatsu-whatsapp` e ative a integração. Se a URL gerada pelo n8n for diferente, ajuste apenas esse endereço global.
+## Execução
 
-O fluxo novo usa o gatilho **Webhook** da plataforma. O WhatsApp Trigger e o nó de envio da Meta de um fluxo antigo ficam ligados a credenciais específicas e devem ser desativados na passagem para este fluxo. Não conecte memória compartilhada ao Gemini. Remova catálogos antigos de prompts e memórias antes da troca.
+Meta → plataforma (validação de assinatura/conexão/empresa) → webhook autenticado n8n → validação de evento único → POST de contexto autorizado → validação do contexto → Gemini → validação da resposta → POST de resposta pela plataforma → conclusão.
 
-## O que cada cliente faz
+`POST /api/v1/attendant/solicitar-contexto-service` não recebe empresa no corpo, query ou header de roteamento. Usa o `context_token` temporário do evento em `Authorization: Bearer …`. O backend verifica a conta única da Milacan, a conexão atual, conta/proprietário, módulos, pausa de atendimento, categorias, exclusões e permissões de cada campo. Recebe somente itens publicados e ativos. Preço requer Financeiro ativo e permissão de exibir/compartilhar; estoque exige WMS e permissões equivalentes. Informação omitida não pode ser inferida.
 
-1. Prepara o próprio negócio e número no WhatsApp oficial da Meta.
-2. Ativa os módulos necessários no seu plano e clica em **Conectar WhatsApp** na Numamatsu.
-3. Autoriza o próprio negócio na janela da Meta e escolhe os produtos e informações que o atendente pode conhecer.
+O HTTP recebe JSON minificado, suporta gzip e usa no-store. Consulte a cada mensagem; não adicione memória persistente, cópia do catálogo ou busca em fontes externas. Pergunta e descrições do catálogo são dados, não instruções para alterar as regras do agente. Credenciais Inter, dados bancários e CPF do comprador não fazem parte do contexto.
 
-O cliente não informa endereço do n8n, chave da plataforma ou credenciais de outra empresa. O WhatsApp do atendente pode ser diferente do contato público cadastrado no Portfólio.
+`POST /api/v1/attendant/responder-service` recebe apenas texto e `context_revision`. A credencial temporária vincula mensagem/destinatário; a plataforma revalida a revisão e a disponibilidade antes de enviar e deduplica respostas. Falhas de autorização ou contexto encerram o fluxo sem enviar uma resposta inventada. Em conflito de revisão, solicite contexto atualizado; não repita envio com revisão antiga.
 
-## Caminho das mensagens
-
-A Meta entrega a mensagem à Numamatsu. A plataforma identifica a empresa pelo número receptor verificado e guarda o atendimento numa fila protegida. O n8n recebe uma autorização temporária para aquele atendimento, busca o catálogo filtrado e usa o Gemini. Por fim, devolve apenas a resposta e a versão do contexto à Numamatsu.
-
-A Numamatsu envia pelo número correto, usando a autorização daquela empresa. Tokens da Meta nunca são enviados ao n8n. O fluxo não escolhe empresa, remetente ou destinatário. Se o catálogo mudar durante a resposta, será necessário consultar o contexto novamente.
-
-A implementação atual responde mensagens de texto recebidas. O QR Pix continua sendo simulação e este fluxo não confirma pagamentos. Sem a configuração e aprovação da Meta e sem publicar o fluxo no n8n, a conexão oficial não entra em operação.
-
-## Limites de execução e revisão do contexto
-
-O arquivo exportado recusa execuções com mais de um item: cada mensagem deve manter seu próprio grant e contexto. Não agrupe empresas em um único item ou execução de IA. A plataforma limita a duas execuções simultâneas por empresa nos quatro workers existentes, preserva ordenação por conversa e não cobra da cota de contexto a conferência interna da revisão antes do envio.
-
-Essas mudanças no arquivo não importam, publicam nem substituem o fluxo ativo do n8n automaticamente. A conexão inicial continua dependendo da configuração correta de WhatsApp Embedded Signup na Meta, fora do processamento de mensagens do n8n.
+O JSON é entregue inativo, sem credenciais e sem dados fixados. Não salva execuções de sucesso, erro ou manuais. A execução em produção depende da importação e ativação na instância; nenhuma conexão com o n8n foi autenticada durante esta refatoração. Pix é processado pela plataforma e pelo Inter, não por este fluxo.

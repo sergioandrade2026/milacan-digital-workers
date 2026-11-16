@@ -18,6 +18,7 @@ pub(super) fn management(
     )
     .map_err(ServerFnError::new)?
     .to_owned();
+    numamatsu_core::company::require(&db, &account).map_err(ServerFnError::new)?;
     if require_enabled {
         numamatsu_core::module_registry::public_access(&db, &account, "commercial-attendant")
             .map_err(ServerFnError::new)?;
@@ -166,7 +167,8 @@ pub(super) fn ensure_access(
     let db =
         numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
     let settings = repo.settings(account).map_err(ServerFnError::new)?;
-    if !settings.enabled
+    if numamatsu_core::company::require(&db, account).is_err()
+        || !settings.enabled
         || ["portfolio", "commercial-attendant"]
             .iter()
             .any(|key| numamatsu_core::module_registry::public_access(&db, account, key).is_err())
@@ -505,22 +507,28 @@ pub async fn solicitar_contexto_service(
             {
                 return Err(failure(http::StatusCode::FORBIDDEN, "Integração pausada."));
             }
-            let phone = request
+            // A permanent service credential always resolves the one installed company.
+            // Reject legacy tenant selectors rather than silently route another business.
+            if request
                 .parts_mut()
                 .headers
-                .get("x-whatsapp-phone-number-id")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("")
-                .to_owned();
-            if phone.is_empty() || phone.len() > 32 || !phone.bytes().all(|b| b.is_ascii_digit()) {
+                .contains_key("x-whatsapp-phone-number-id")
+            {
                 return Err(failure(
                     http::StatusCode::BAD_REQUEST,
-                    "Identificação do WhatsApp inválida.",
+                    "Use a conexão única da Milacan, sem selecionar WhatsApp ou empresa.",
                 ));
             }
-            repo.meta_account(&phone)
+            let db = numamatsu_core::runtime::database::Database::configured()
+                .map_err(ServerFnError::new)?;
+            numamatsu_core::company::selected(&db)
                 .map_err(ServerFnError::new)?
-                .ok_or_else(|| failure(http::StatusCode::FORBIDDEN, "WhatsApp não conectado."))?
+                .ok_or_else(|| {
+                    failure(
+                        http::StatusCode::FORBIDDEN,
+                        "A empresa Milacan ainda não foi definida.",
+                    )
+                })?
         } else {
             super::meta::server::grant_from_request()?.account
         };

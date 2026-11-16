@@ -29,14 +29,14 @@ fn ModuleList(global: bool) -> Element {
         div { class: "page-heading",
             p { class: "eyebrow", "APLICAÇÕES" }
             h1 { if global { "Módulos da plataforma" } else { "Seus módulos" } }
-            p { if global { "Controle quais módulos ficam disponíveis para os clientes." } else { "Ative os recursos incluídos no seu plano." } }
+            p { if global { "Controle quais módulos ficam disponíveis para os clientes." } else { "Ative os recursos disponibilizados pelo administrador." } }
         }
         numamatsu_ui::Notice {
             message: message(),
             success: matches!(
                 message().as_str(),
-                "Plano atualizado." | "Disponibilidade atualizada." | "Integrante adicionado."
-                | "Permissões atualizadas." | "Usuário atualizado." | "Plano atribuído."
+                "Disponibilidade atualizada." | "Integrante adicionado."
+                | "Permissões atualizadas." | "Usuário atualizado."
                 | "Disponibilidade salva." | "Tipo atualizado."
             ),
         }
@@ -57,7 +57,7 @@ fn ModuleList(global: bool) -> Element {
                                     } else if !m.globally_enabled {
                                         "Indisponível na plataforma"
                                     } else if !m.entitled && !global {
-                                        "Requer outro plano"
+                                        "Indisponível"
                                     } else {
                                         "Disponível"
                                     }
@@ -174,7 +174,7 @@ fn RemoveModule(module_key: String, onremoved: EventHandler<()>) -> Element {
                     "Remover"
                 }
             } else {
-                p { "Remover de todos os planos?" }
+                p { "Remover o módulo da plataforma?" }
                 div { class: "actions",
                     button {
                         class: "button secondary",

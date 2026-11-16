@@ -10,6 +10,7 @@ fn access(csrf: Option<&str>) -> Result<String, ServerFnError> {
     };
     let account = numamatsu_core::module_access::application::require(&db, &s, "finance")
         .map_err(ServerFnError::new)?;
+    numamatsu_core::company::require(&db, &account).map_err(ServerFnError::new)?;
     if s.role != Some(numamatsu_core::memberships::domain::MemberRole::Owner) {
         return Err(ServerFnError::new(
             "Somente o proprietário pode acessar a integração bancária.",

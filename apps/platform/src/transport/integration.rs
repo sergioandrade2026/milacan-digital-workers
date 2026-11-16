@@ -337,6 +337,64 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     identity::logout(&mut db, &tokens[0]).unwrap();
     assert!(identity::session(&db, &tokens[0]).is_err());
     let admin = identity::session(&db, &setup_token).unwrap();
+    let account = sessions[0].account_id.clone().unwrap();
+    assert!(context(&tokens[0], &csrf)
+        .scope(crate::finance::admin::bind_company(
+            account.clone(),
+            csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(context(&setup_token, &setup_csrf)
+        .scope(crate::finance::admin::bind_company(
+            account.clone(),
+            "invalid".into()
+        ))
+        .await
+        .is_err());
+    context(&setup_token, &setup_csrf)
+        .scope(crate::finance::admin::bind_company(
+            account.clone(),
+            setup_csrf.clone(),
+        ))
+        .await
+        .unwrap();
+    assert!(context(&setup_token, &setup_csrf)
+        .scope(crate::finance::admin::bind_company(
+            sessions[1].account_id.clone().unwrap(),
+            setup_csrf.clone()
+        ))
+        .await
+        .is_err());
+    assert!(context(&tokens[0], &csrf)
+        .scope(crate::finance::admin::configuration(account.clone()))
+        .await
+        .is_err());
+    assert!(context(&setup_token, &setup_csrf)
+        .scope(crate::finance::admin::configuration(
+            sessions[1].account_id.clone().unwrap()
+        ))
+        .await
+        .is_err());
+    let error = context(&setup_token, &setup_csrf)
+        .scope(crate::finance::admin::save(
+            account.clone(),
+            numamatsu_finance::inter::Configuration::default(),
+            setup_csrf.clone(),
+            "StrongSecure123!".into(),
+            String::new(),
+        ))
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("autenticador"),
+        "A forged Test configuration must still require production MFA"
+    );
+    assert!(
+        !numamatsu_finance::inter::service::status(&account)
+            .unwrap()
+            .production_charges_enabled
+    );
     verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
     verify_attendant(&mut db, &sessions, &admin, &setup_token, &setup_csrf).await;
     verify_stock(&mut db, &sessions, &admin).await;
@@ -661,6 +719,21 @@ async fn verify_attendant(
     repo.save(b, settings.clone()).unwrap();
     let key = repo.rotate(a).unwrap();
     let other = repo.rotate(b).unwrap();
+    let legacy_login = identity::login(db, "bob@example.com", "TestSecure123!").unwrap();
+    let legacy_csrf = "8".repeat(64);
+    assert!(context(&legacy_login, &legacy_csrf)
+        .scope(api::overview())
+        .await
+        .is_err());
+    assert!(context(&legacy_login, &legacy_csrf)
+        .scope(crate::attendant::meta::connection())
+        .await
+        .is_err());
+    assert!(context(&legacy_login, &legacy_csrf)
+        .scope(api::rotate(legacy_csrf.clone()))
+        .await
+        .is_err());
+
     assert!(context("", "").scope(api::overview()).await.is_err());
     assert!(integration_context(&key)
         .scope(api::overview())
@@ -966,10 +1039,22 @@ async fn verify_attendant(
             .status(),
         http::StatusCode::UNAUTHORIZED
     );
-    let foreign = integration_context(&other)
-        .scope(api::catalog(Query::default()))
-        .await
-        .unwrap();
+    assert!(
+        integration_context(&other)
+            .scope(api::catalog(Query::default()))
+            .await
+            .is_err(),
+        "Only Milacan can obtain agent context"
+    );
+    let portfolio =
+        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+    let foreign = numamatsu_commercial_attendant::domain::catalog(
+        &settings,
+        &portfolio.settings(b).unwrap(),
+        &portfolio.items(b).unwrap(),
+        &Query::default(),
+    )
+    .unwrap();
     assert_eq!(foreign.items.len(), 1);
     let service = repo.rotate_service().unwrap();
     assert_eq!(
@@ -980,10 +1065,7 @@ async fn verify_attendant(
             .status(),
         http::StatusCode::UNAUTHORIZED
     );
-    for (uuid, expected, scoped) in [
-        (&catalog.items[0].uuid, 2_usize, &key),
-        (&foreign.items[0].uuid, 1_usize, &other),
-    ] {
+    for (uuid, expected, scoped) in [(&catalog.items[0].uuid, 2_usize, &key)] {
         let response = integration_context(scoped)
             .scope(api::product_context(uuid.clone()))
             .await
@@ -1316,10 +1398,7 @@ async fn verify_stock(
     admin: &numamatsu_core::identity::domain::Session,
 ) {
     use crate::wms::api;
-    use numamatsu_core::{
-        module_access::application as modules,
-        plans::{application as plans, domain::PlanDraft},
-    };
+    use numamatsu_core::module_access::application as modules;
     use numamatsu_wms::{domain::Draft, infrastructure::Repository};
     let account = sessions[0].account_id.as_deref().unwrap();
     numamatsu_core::administration::application::account_state(db, admin, account, true).unwrap();
@@ -1338,26 +1417,6 @@ async fn verify_stock(
         "A plan without WMS must not expose stock"
     );
     modules::global_toggle(db, admin, "wms", true).unwrap();
-    let mut plan = plans::list(db)
-        .unwrap()
-        .into_iter()
-        .find(|p| p.key == "basic")
-        .unwrap();
-    plan.modules.push("wms".into());
-    plans::save(
-        db,
-        admin,
-        PlanDraft {
-            key: plan.key,
-            name: plan.name,
-            enabled: true,
-            max_members: plan.max_members,
-            max_items: plan.max_items,
-            max_domains: plan.max_domains,
-            modules: plan.modules,
-        },
-    )
-    .unwrap();
     for session in sessions {
         modules::toggle(db, session, "wms", true).unwrap();
     }
@@ -1596,10 +1655,7 @@ async fn verify_finance(
         domain::{Query, Settings as Assistant},
         infrastructure::{meta::VerifiedConnection, Repository as AssistantRepo},
     };
-    use numamatsu_core::{
-        module_access::application as modules,
-        plans::{application as plans, domain::PlanDraft},
-    };
+    use numamatsu_core::module_access::application as modules;
     use numamatsu_finance::domain::Price;
     let a = sessions[0].account_id.as_deref().unwrap();
     let b = sessions[1].account_id.as_deref().unwrap();
@@ -1630,31 +1686,6 @@ async fn verify_finance(
     for key in ["finance", "wms"] {
         modules::global_toggle(db, admin, key, true).unwrap();
     }
-    let p = plans::list(db)
-        .unwrap()
-        .into_iter()
-        .find(|p| p.key == "basic")
-        .unwrap();
-    let mut keys = p.modules;
-    for key in ["finance", "wms"] {
-        if !keys.contains(&key.to_string()) {
-            keys.push(key.into())
-        }
-    }
-    plans::save(
-        db,
-        admin,
-        PlanDraft {
-            key: p.key,
-            name: p.name,
-            enabled: true,
-            max_members: p.max_members,
-            max_items: p.max_items,
-            max_domains: p.max_domains,
-            modules: keys,
-        },
-    )
-    .unwrap();
     for s in sessions {
         for key in ["finance", "wms", "portfolio", "commercial-attendant"] {
             modules::toggle(db, s, key, true).unwrap();
@@ -1686,93 +1717,33 @@ async fn verify_finance(
         .unwrap()
         .iter()
         .all(|p| p.item.id != product));
-    let quote = api::quote(slug.clone(), product.clone()).await.unwrap();
-    assert_eq!(quote.amount, 9000);
+    assert!(
+        api::quote(slug.clone(), product.clone()).await.is_err(),
+        "No simulated checkout before real Inter credentials"
+    );
     assert!(api::quote(other_slug, product.clone()).await.is_err());
+    let rejected_token = "a".repeat(32);
     assert!(context("", &csrf)
         .scope(api::begin(
             slug.clone(),
             product.clone(),
-            quote.token.clone(),
+            rejected_token.clone(),
             "Maria Silva".into(),
-            "11111111111".into(),
+            "52998224725".into(),
             csrf.clone(),
             numamatsu_finance::inter::PaymentMode::Test
         ))
         .await
         .is_err());
-    let pay = context("", &csrf)
-        .scope(api::begin(
+    assert!(context("", &csrf)
+        .scope(api::confirm(
             slug.clone(),
             product.clone(),
-            quote.token.clone(),
-            "Maria Silva".into(),
-            "52998224725".into(),
-            csrf.clone(),
-            numamatsu_finance::inter::PaymentMode::Test,
-        ))
-        .await
-        .unwrap();
-    assert_eq!(pay.amount, 9000);
-    assert_eq!(
-        context("", &csrf)
-            .scope(api::payment_status(
-                slug.clone(),
-                product.clone(),
-                pay.token.clone(),
-                csrf.clone()
-            ))
-            .await
-            .unwrap()
-            .mode,
-        numamatsu_finance::inter::PaymentMode::Test
-    );
-    assert!(context("", &csrf)
-        .scope(api::payment_status(
-            slug.clone(),
-            "0".repeat(32),
-            pay.token.clone(),
+            rejected_token.clone(),
             csrf.clone()
         ))
         .await
         .is_err());
-    assert!(context("", &csrf)
-        .scope(api::payment_status(
-            slug.clone(),
-            product.clone(),
-            pay.token.clone(),
-            "invalid".into()
-        ))
-        .await
-        .is_err());
-    assert!(pay.qr.starts_with("data:image/svg+xml,"));
-    for _ in 0..2 {
-        context("", &csrf)
-            .scope(api::confirm(
-                slug.clone(),
-                product.clone(),
-                pay.token.clone(),
-                csrf.clone(),
-            ))
-            .await
-            .unwrap();
-    }
-    let report = context(&login, &csrf)
-        .scope(api::report(30, None))
-        .await
-        .unwrap();
-    assert_eq!(
-        (report.count, report.revenue, report.discounts),
-        (1, 9000, 1000)
-    );
-    assert_eq!(
-        context(&other, &csrf)
-            .scope(api::report(30, None))
-            .await
-            .unwrap()
-            .count,
-        0
-    );
     assert!(context(&login, &csrf)
         .scope(api::report(0, None))
         .await
@@ -1925,39 +1896,33 @@ async fn verify_finance(
         })
         .unwrap();
     let service = assistant.rotate_service().unwrap();
-    for (phone, expected, contains) in [
-        ("700001", http::StatusCode::OK, true),
-        ("700002", http::StatusCode::OK, false),
-        ("999999", http::StatusCode::FORBIDDEN, false),
-    ] {
+    for phone in ["700001", "700002", "999999"] {
         let request = integration_context(&service);
         request.parts_mut().headers.insert(
             "x-whatsapp-phone-number-id",
             http::HeaderValue::from_str(phone).unwrap(),
         );
-        let response = request
-            .scope(crate::attendant::api::solicitar_contexto_service())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), expected);
-        if response.status().is_success() {
-            let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        assert_eq!(
+            request
+                .scope(crate::attendant::api::solicitar_contexto_service())
                 .await
-                .unwrap();
-            let data: numamatsu_commercial_attendant::domain::Context =
-                serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(data.company_id, if contains { a } else { b });
-            assert_eq!(data.items.iter().any(|i| i.uuid == product), contains);
-        }
+                .unwrap()
+                .status(),
+            http::StatusCode::BAD_REQUEST
+        );
     }
-    assert_eq!(
-        integration_context(&service)
-            .scope(crate::attendant::api::solicitar_contexto_service())
-            .await
-            .unwrap()
-            .status(),
-        http::StatusCode::BAD_REQUEST
-    );
+    let response = integration_context(&service)
+        .scope(crate::attendant::api::solicitar_contexto_service())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), http::StatusCode::OK);
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let data: numamatsu_commercial_attendant::domain::Context =
+        serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(data.company_id, a);
+    assert!(data.items.iter().any(|i| i.uuid == product));
     for key in ["finance", "wms"] {
         modules::toggle(db, &sessions[0], key, false).unwrap();
     }
@@ -1976,7 +1941,7 @@ async fn verify_finance(
     assert!(scoped.items[0].price_cents.is_none() && scoped.items[0].stock.is_none());
     assert!(api::quote(slug.clone(), product.clone()).await.is_err());
     assert!(context("", &csrf)
-        .scope(api::confirm(slug, product, pay.token, csrf.clone()))
+        .scope(api::confirm(slug, product, rejected_token, csrf.clone()))
         .await
         .is_err());
 }
@@ -2041,11 +2006,13 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
         .await
         .unwrap();
     let first = repo.next_meta_job().unwrap().unwrap();
-    let second = repo.next_meta_job().unwrap().unwrap();
-    assert!(repo.next_meta_job().unwrap().is_none());
-    assert_ne!(first.account, second.account);
+    assert!(
+        repo.next_meta_job().unwrap().is_none(),
+        "Legacy business must not enter the Milacan n8n queue"
+    );
+    assert_eq!(first.account, a);
     assert!(!first.payload.contains("Olá"));
-    assert!(open(&config.encryption_key, &second.account, &first.payload).is_err());
+    assert!(open(&config.encryption_key, b, &first.payload).is_err());
     let grant = |job: &numamatsu_commercial_attendant::infrastructure::delivery::Job| Grant {
         account: job.account.clone(),
         phone_id: job.phone_id.clone(),
@@ -2055,7 +2022,26 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
         expires: now() + 300,
     };
     let ga = grant(&first);
-    let gb = grant(&second);
+    let foreign_grant = Grant {
+        account: b.into(),
+        phone_id: "700002".into(),
+        generation: "700002-generation".into(),
+        message_id: "foreign".into(),
+        recipient: "5521777777777".into(),
+        expires: now() + 300,
+    };
+    assert!(api::current_revision(b).is_err());
+    assert!(relay::send(
+        &config,
+        foreign_grant,
+        ReplyInput {
+            text: "Não enviar".into(),
+            context_revision: "a".repeat(64)
+        },
+        "http://127.0.0.1:1"
+    )
+    .await
+    .is_err());
     let quota = numamatsu_storage::Connection::configured().unwrap();
     let requests =
         || {
@@ -2095,7 +2081,7 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let provider = std::thread::spawn(move || {
         let mut requests = Vec::new();
-        for index in 0..2 {
+        for index in 0..1 {
             let (mut stream, _) = listener.accept().unwrap();
             stream
                 .set_read_timeout(Some(std::time::Duration::from_secs(5)))
@@ -2133,7 +2119,8 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
         }
         requests
     });
-    for g in [&ga, &gb] {
+    {
+        let g = &ga;
         let rev = api::current_revision(&g.account).unwrap();
         let result = relay::send(
             &config,
@@ -2161,7 +2148,7 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
         assert_eq!(repeated.status, "already_sent");
     }
     let requests = provider.join().unwrap();
-    for ((headers, payload), g) in requests.iter().zip([&ga, &gb]) {
+    for ((headers, payload), g) in requests.iter().zip([&ga]) {
         assert!(headers.contains(&format!("/{}/{}/messages", config.version, g.phone_id)));
         assert!(headers.to_lowercase().contains(if g.account == a {
             "bearer tenant-a-oauth-fixture"
@@ -2198,7 +2185,6 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
         http::StatusCode::UNAUTHORIZED
     );
     repo.finish_meta_job(&first, "delivered").unwrap();
-    repo.finish_meta_job(&second, "delivered").unwrap();
     repo.disconnect_meta(&ga.account).unwrap();
     assert!(repo.validate_meta_grant(&ga).is_err());
 }
@@ -2206,9 +2192,8 @@ async fn verify_shared_whatsapp(a: &str, b: &str) {
 async fn verify_catalog_atomicity(
     db: &mut Database,
     s: &numamatsu_core::identity::domain::Session,
-    admin: &numamatsu_core::identity::domain::Session,
+    _admin: &numamatsu_core::identity::domain::Session,
 ) {
-    use numamatsu_core::plans::{application as plans, domain::PlanDraft};
     use numamatsu_portfolio::{catalog::domain::Item, infrastructure::database::Repository};
     let account = s.account_id.as_deref().unwrap();
     let csrf = "9".repeat(64);
@@ -2257,29 +2242,6 @@ async fn verify_catalog_atomicity(
         "DROP TRIGGER audit_usage ON core_usage; DROP FUNCTION audit_reject_usage();",
     )
     .unwrap();
-    let p = plans::list(db)
-        .unwrap()
-        .into_iter()
-        .find(|p| p.key == "basic")
-        .unwrap();
-    let original = PlanDraft {
-        key: p.key,
-        name: p.name,
-        enabled: p.enabled,
-        max_members: p.max_members,
-        max_items: p.max_items,
-        max_domains: p.max_domains,
-        modules: p.modules,
-    };
-    plans::save(
-        db,
-        admin,
-        PlanDraft {
-            max_items: 1,
-            ..original.clone()
-        },
-    )
-    .unwrap();
     let mut edit = existing.clone();
     edit.description.push_str(" · revisão acima da cota");
     context(&login, &csrf)
@@ -2294,11 +2256,11 @@ async fn verify_catalog_atomicity(
         .await
         .unwrap();
     assert_eq!(r.count(account).unwrap(), before - 1);
-    assert!(context(&login, &csrf)
+    context(&login, &csrf)
         .scope(crate::portfolio::api::save_item(draft, csrf.clone()))
         .await
-        .is_err());
-    assert_eq!(r.count(account).unwrap(), before - 1);
+        .unwrap();
+    assert_eq!(r.count(account).unwrap(), before);
     let usage: i64 = sql
         .query_row(
             "SELECT items FROM core_usage WHERE account_id=$1",
@@ -2306,8 +2268,7 @@ async fn verify_catalog_atomicity(
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(usage, before - 1);
-    plans::save(db, admin, original).unwrap();
+    assert_eq!(usage, before);
 }
 
 async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {

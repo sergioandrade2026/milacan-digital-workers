@@ -103,10 +103,10 @@ fn AuthorizedShell(session: Session) -> Element {
                 ),
             ),
             (
-                Route::AdminPlans {},
-                "Planos",
+                Route::AdminFinance {},
+                "Inter PJ · Pix",
                 "plans",
-                matches!(route, Route::AdminPlans {}),
+                matches!(route, Route::AdminFinance {}),
             ),
             (
                 Route::AdminModules {},
@@ -114,10 +114,7 @@ fn AuthorizedShell(session: Session) -> Element {
                 "modules",
                 matches!(
                     route,
-                    Route::AdminModules {}
-                        | Route::AdminAttendant {}
-                        | Route::AdminFinance {}
-                        | Route::AdminTemplates {}
+                    Route::AdminModules {} | Route::AdminAttendant {} | Route::AdminTemplates {}
                 ),
             ),
         ]
@@ -128,12 +125,6 @@ fn AuthorizedShell(session: Session) -> Element {
                 "Meu perfil",
                 "profile",
                 matches!(route, Route::Profile {} | Route::Dashboard {}),
-            ),
-            (
-                Route::Plans {},
-                "Planos",
-                "plans",
-                matches!(route, Route::Plans {}),
             ),
             (
                 Route::Modules {},
@@ -230,7 +221,7 @@ fn AuthorizedShell(session: Session) -> Element {
         Route::AdminTemplates {} => "Portfólio · Templates",
         Route::AdminAttendant {} => "Atendente Comercial · WhatsApp e n8n",
         Route::Attendant {} => "Atendente Comercial",
-        Route::AdminPlans {} | Route::Plans {} => "Planos",
+        Route::AdminPlans {} | Route::Plans {} => "Módulos",
         Route::AdminModules {} | Route::Modules {} => "Módulos",
         Route::AdminUsers {} => "Usuários",
         Route::AdminTypes {} => "Tipos de usuário",
@@ -260,7 +251,7 @@ fn AuthorizedShell(session: Session) -> Element {
                         span { class: "grid size-9 place-items-center rounded-xl bg-white/10 text-cyan-300 ring-1 ring-white/10",
                             numamatsu_ui::Icon { name: "brand" }
                         }
-                        "numamatsu"
+                        "Milacan"
                         span { class: "-ml-2 text-cyan-400", "·" }
                     }
                     button {

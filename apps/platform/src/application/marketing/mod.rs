@@ -63,7 +63,7 @@ pub fn Home() -> Element {
                     article { class: "card",
                         h3 { "Seu foco nas ideias e no negócio" }
                         p {
-                            "Concentre seu tempo nas suas ideias e nas regras que fazem seu negócio funcionar. Conte com a base da Numamatsu e direcione seus recursos aos seus produtos e serviços, sem começar a infraestrutura do zero."
+                            "Concentre seu tempo nas suas ideias e nas regras que fazem seu negócio funcionar. Conte com a base da Milacan e direcione seus recursos aos seus produtos e serviços, sem começar a infraestrutura do zero."
                         }
                     }
                     article { class: "card",
@@ -75,7 +75,7 @@ pub fn Home() -> Element {
                     article { class: "card",
                         h3 { "Rust na base. Confiança para crescer." }
                         p {
-                            "Seu negócio merece uma tecnologia à altura. Construída em Rust, a Numamatsu combina velocidade, confiabilidade e eficiência para valorizar seu tempo e seu investimento."
+                            "Seu negócio merece uma tecnologia à altura. Construída em Rust, a Milacan combina velocidade, confiabilidade e eficiência para valorizar seu tempo e seu investimento."
                         }
                     }
                 }
@@ -84,7 +84,7 @@ pub fn Home() -> Element {
                         span { class: "rust-seal", "RUST" }
                         p { class: "eyebrow", "TECNOLOGIA QUE VALORIZA SEU NEGÓCIO" }
                         h2 { "Uma base sólida. Mais valor em cada operação." }
-                        p { class: "rust-intro", "Segurança, agilidade e eficiência começam na escolha da tecnologia. Por isso, a Numamatsu é construída em Rust." }
+                        p { class: "rust-intro", "Segurança, agilidade e eficiência começam na escolha da tecnologia. Por isso, a Milacan é construída em Rust." }
                     }
                     div { class: "rust-benefits", lang: "pt-BR",
                         article {
@@ -112,11 +112,7 @@ pub fn Home() -> Element {
                     }
                 }
             }
-            section { id: "planos", class: "section plans-section",
-                p { class: "eyebrow", "NO SEU RITMO" }
-                h2 { "Conheça nossos planos" }
-                PublicPlans {}
-            }
+
         }
         PublicFooter {}
     }
@@ -124,74 +120,9 @@ pub fn Home() -> Element {
 
 #[component]
 pub fn PublicHeader() -> Element {
-    rsx! {header {class:"public-header flex-wrap gap-3 px-4 py-4 sm:px-8",Link {to:Route::Home {},class:"brand","numamatsu" span {class:"brand-dot","●"}}nav {class:"ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm",aria_label:"Navegação principal",a {class:"inline-flex min-h-11 items-center",href:"/#como-funciona","A plataforma"}a {class:"inline-flex min-h-11 items-center",href:"/#planos","Planos"}Link {to:Route::Login {},class:"button secondary","Entrar"}}}}
+    rsx! {header {class:"public-header flex-wrap gap-3 px-4 py-4 sm:px-8",Link {to:Route::Home {},class:"brand","Milacan" span {class:"brand-dot","●"}}nav {class:"ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm",aria_label:"Navegação principal",a {class:"inline-flex min-h-11 items-center",href:"/#como-funciona","A plataforma"}Link {to:Route::Login {},class:"button secondary","Entrar"}}}}
 }
 #[component]
 pub fn PublicFooter() -> Element {
-    rsx! {footer {class:"public-footer",p {"© 2026 Numamatsu. Todos os direitos reservados."}}}
-}
-
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct PublicPlan {
-    pub key: String,
-    pub name: String,
-    pub max_members: u32,
-    pub max_items: u32,
-    pub max_domains: u32,
-    pub modules: Vec<String>,
-}
-#[server]
-pub async fn public_plans() -> Result<Vec<PublicPlan>, ServerFnError> {
-    let db =
-        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
-    Ok(numamatsu_core::plans::application::list(&db)
-        .map_err(ServerFnError::new)?
-        .into_iter()
-        .filter(|p| p.enabled)
-        .map(|p| PublicPlan {
-            key: p.key,
-            name: p.name,
-            max_members: p.max_members,
-            max_items: p.max_items,
-            max_domains: p.max_domains,
-            modules: p
-                .modules
-                .into_iter()
-                .map(|key| match key.as_str() {
-                    "portfolio" => "Portfólio".into(),
-                    "commercial-attendant" => "Atendente Comercial".into(),
-                    "wms" => "Gestão de estoques".into(),
-                    "finance" => "Financeiro".into(),
-                    _ => "Recurso adicional".into(),
-                })
-                .collect(),
-        })
-        .collect())
-}
-#[component]
-fn PublicPlans() -> Element {
-    let initial = use_server_future(public_plans)?;
-    let mut data = use_signal(|| {
-        initial
-            .read()
-            .as_ref()
-            .map(|r| r.clone().map_err(|e| e.to_string()))
-            .unwrap_or_else(|| Ok(Vec::new()))
-    });
-    use_effect(move || {
-        spawn(async move {
-            let mut eval=document::eval("const el=document.getElementById('public-plans');if(!el)return;const tick=()=>{if(document.visibilityState==='visible')dioxus.send(true)};window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);const timer=setInterval(tick,30000);const cleanup=new MutationObserver(()=>{if(!el.isConnected){clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);cleanup.disconnect()}});cleanup.observe(document.body,{childList:true,subtree:true});");
-            while eval.recv::<bool>().await.is_ok() {
-                if let Ok(plans) = public_plans().await {
-                    data.set(Ok(plans));
-                }
-            }
-        });
-    });
-    rsx! {div {id:"public-plans",class:"flex flex-wrap justify-center gap-6",
-        match &*data.read() {
-            Ok(plans)=>rsx!{for plan in plans {article {key:"{plan.key}",class:"card flex w-full max-w-sm flex-col gap-4",h3 {"{plan.name}"}p {class:"plan-description !m-0","Até {plan.max_items} produtos e serviços"}p {class:"plan-description !m-0","Limite máximo de integrantes: {plan.max_members}"}p {class:"plan-description !m-0","Domínios próprios: {plan.max_domains}"}ul {class:"plan-description mb-2 space-y-2",for module in &plan.modules {li {"{module}"}}}Link {to:Route::Register {},class:"button primary mt-auto","Começar"}}}},
-            Err(_)=>rsx!{p {"Não foi possível carregar os planos agora. Tente novamente em instantes."}},
-        }
-    }}
+    rsx! {footer {class:"public-footer",p {"© 2026 Milacan. Todos os direitos reservados."}}}
 }

@@ -388,7 +388,7 @@ fn Unavailable() -> Element {
         main { class: "auth-page",
             h1 { "Página não encontrada" }
             p { "Este conteúdo não está disponível no momento." }
-            Link { to: Route::Home {}, class: "button secondary", "Ir para a Numamatsu" }
+            Link { to: Route::Home {}, class: "button secondary", "Ir para a Milacan" }
         }
     }
 }

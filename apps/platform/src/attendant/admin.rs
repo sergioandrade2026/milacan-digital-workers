@@ -40,7 +40,7 @@ pub fn AdminAttendant() -> Element {
             p { class: "eyebrow", "CONFIGURAÇÕES · ATENDENTE COMERCIAL" }
             h1 { "WhatsApp oficial · Meta e n8n" }
             p {
-                "Configure uma vez para a Numamatsu. Cada cliente autoriza seu próprio WhatsApp; o app identifica a empresa e prepara o contexto automaticamente."
+                "Configure o WhatsApp da Milacan. O contexto é preparado automaticamente para a única empresa definida na administração."
             }
         }
         match loaded() {
@@ -75,7 +75,7 @@ fn MetaSetupChecklist(app_id: String, config_id: String, origin: String) -> Elem
                 li {"Em Login do Facebook para Empresas → Configurações de OAuth, ative Login OAuth do cliente e Login OAuth da Web. Em URIs de redirecionamento OAuth válidos, cadastre exatamente: " code{class:"break-all","{origin}/api/v1/attendant/meta/oauth/callback"} ". O retorno de login é diferente do webhook de mensagens."}
                 li {"No mesmo aplicativo, abra Login do Facebook para Empresas → Configurações. Confira se o Configuration ID salvo acima é da variação WhatsApp Embedded Signup v4, com token de usuário do sistema, ativos de contas do WhatsApp e permissões de gerenciamento e mensagens do WhatsApp. O ID da configuração não é o ID do aplicativo."}
                 li {"Login e permissões do Facebook, sem seleção de empresa e WhatsApp, não confirmam a vinculação. Em Apps conectados, uma lista de permissões sem ativos compartilhados também não comprova acesso a um número."}
-                li {"Confira o portfólio empresarial que possui o WhatsApp do cliente. Os ativos do portfólio da Numamatsu não representam automaticamente os ativos de outra empresa atendida pela plataforma."}
+                li {"Confira o portfólio empresarial da Milacan que possui o WhatsApp autorizado para atendimento."}
                 li {"A conexão solicita o WhatsApp Business existente com coexistência. A Meta pede login para autorizar a empresa e apresenta as etapas de confirmação no aplicativo quando disponíveis. Não exclua a conta do celular nem migre o número para uso exclusivo na API."}
             }
             if !app_id.is_empty() {
@@ -238,9 +238,9 @@ fn ConfigurationForm(
                 section { class: "card min-w-0",
                     h2 { "Fluxo único do n8n" }
                     p { class: "mt-3 text-sm text-slate-500",
-                        "Use o mesmo fluxo para todos os clientes. As contas e os números são identificados pela plataforma."
+                        "O fluxo atende exclusivamente à Milacan. A plataforma valida a empresa e os módulos antes de fornecer o contexto por HTTP."
                     }
-                    a {class:"button secondary mt-4",href:"/api/v1/attendant/fluxo-compartilhado",download:"numamatsu-whatsapp.json","Baixar fluxo único"}
+                    a {class:"button secondary mt-4",href:"/api/v1/attendant/fluxo-compartilhado",download:"milacan-whatsapp.json","Baixar fluxo único"}
                     fieldset { disabled: busy(), class: "mt-5 min-w-0",
                         label {
                             "URL de produção do fluxo n8n"
@@ -281,7 +281,7 @@ fn ConfigurationForm(
                         "Integração ativa"
                     }
                     p { class: "mt-3 text-sm text-slate-500",
-                        "Desative e salve para pausar a conexão de todas as empresas. As configurações e os vínculos dos clientes são mantidos."
+                        "Desative e salve para pausar o atendimento da Milacan. As configurações são mantidas."
                     }
                     p { class: "mt-4 text-sm text-slate-500",
                         "Campos secretos vazios mantêm o valor cadastrado. O app protege os segredos automaticamente; não é necessário configurar arquivos ou reiniciar o servidor."
@@ -397,7 +397,7 @@ pub async fn shared_workflow() -> Result<dioxus::server::axum::response::Respons
         .header("cache-control", "no-store")
         .header(
             "content-disposition",
-            "attachment; filename=\"numamatsu-whatsapp.json\"",
+            "attachment; filename=\"milacan-whatsapp.json\"",
         )
         .body(dioxus::server::axum::body::Body::from(
             include_bytes!("../../../../deploy/n8n-shared-whatsapp.json").to_vec(),

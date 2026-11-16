@@ -26,17 +26,17 @@ fn TeamManager() -> Element {
     rsx! {
         div {class:"page-heading",p {class:"eyebrow","EQUIPE DA EMPRESA"}h1 {"Convide as pessoas do seu negócio"}p {"Cada pessoa entra com seu próprio acesso. O convite precisa ser aceito em Notificações antes de liberar a empresa."}}
         if let Some(info)=&overview {
-            section {class:"card mb-6",h2 {"Limite de integrantes"}p {"Integrantes: {info.members.len()} de {info.max_members} · O proprietário está incluído."}p {class:"text-sm text-slate-500","Este é o número máximo permitido pelo plano da empresa. Convites pendentes ainda não são integrantes; a disponibilidade de vaga será conferida no aceite."}}
+            section {class:"card mb-6",h2 {"Integrantes da empresa"}p {"Integrantes: {info.members.len()} · O proprietário está incluído."}p {class:"text-sm text-slate-500","A equipe é gerenciada pela Milacan. Convites pendentes só concedem acesso depois do aceite."}}
         }
         form {class:"card mb-6",onsubmit:move |e|{e.prevent_default();async move {busy.set(true);let result=async {let csrf=crate::identity::api::csrf().await?;super::api::invite(user(),role(),permissions(),csrf).await}.await;match result {Ok(_)=>{user.set(String::new());message.set("Convite enviado. Aguarde o aceite em Notificações.".into());data.restart();},Err(e)=>message.set(e.to_string())}busy.set(false);}},
             h2 {"Convidar por ID"}
             p {class:"text-sm text-slate-500","Peça à pessoa o ID que aparece no perfil individual dela. O convite é válido por 7 dias."}
             div {class:"form-grid",
                 label {"ID do usuário" input {required:true,maxlength:36,placeholder:"Cole o ID do perfil individual",value:user(),oninput:move |e|user.set(e.value())}}
-                label {"Perfil de acesso" select {value:role().key(),onchange:move |e|{let r=parse(&e.value());role.set(r);permissions.set(Permission::ALL.into_iter().filter(|p|*p!=Permission::TeamManage && r.permits(*p) && session.permissions.contains(p)).collect());},option {value:"viewer","Consulta"}option {value:"editor","Editor"}option {value:"manager","Gestor"}}}
+                label {"Perfil de acesso" select {value:role().key(),onchange:move |e|{let r=parse(&e.value());role.set(r);permissions.set(Permission::ALL.into_iter().filter(|p|*p!=Permission::TeamManage && *p!=Permission::PlansManage && r.permits(*p) && session.permissions.contains(p)).collect());},option {value:"viewer","Consulta"}option {value:"editor","Editor"}option {value:"manager","Gestor"}}}
             }
             fieldset {legend {"O que esta pessoa poderá fazer"}div {class:"permission-grid",
-                for permission in Permission::ALL.into_iter().filter(|p|*p!=Permission::TeamManage && session.permissions.contains(p)) {
+                for permission in Permission::ALL.into_iter().filter(|p|*p!=Permission::TeamManage && *p!=Permission::PlansManage && session.permissions.contains(p)) {
                     label {class:"checkbox-label",input {r#type:"checkbox",checked:permissions().contains(&permission),onchange:move |e|{let mut selected=permissions.write();selected.retain(|p|*p!=permission);if e.checked(){selected.push(permission);}}},"{permission.label()}"}
                 }
             }}
@@ -84,8 +84,8 @@ pub fn Notifications() -> Element {
                     p {"{invitation.inviter} convidou você para a equipe como {invitation.role.label()}."}
                     p {class:"text-sm font-medium","Permissões propostas"}
                     if invitation.permissions.is_empty() {p {"Sem permissões de alteração. O proprietário poderá ajustar seu acesso após o aceite."}}
-                    else {ul {class:"mb-5 list-disc space-y-2 pl-5 text-sm text-slate-600",for permission in &invitation.permissions {li {"{permission.label()}"}}}}
-                    p {class:"text-xs text-slate-500","O convite expira em 7 dias após o envio. A empresa precisa estar ativa e ter vaga disponível no momento do aceite."}
+                    else {ul {class:"mb-5 list-disc space-y-2 pl-5 text-sm text-slate-600",for permission in invitation.permissions.iter().filter(|p|**p!=Permission::PlansManage) {li {"{permission.label()}"}}}}
+                    p {class:"text-xs text-slate-500","O convite expira em 7 dias após o envio. A empresa e as permissões do convite precisam continuar válidas no momento do aceite."}
                     div {class:"actions",
                         for (accept,label) in [(true,"Aceitar convite"),(false,"Recusar convite")] {
                             button {r#type:"button",class:if accept {"button primary"} else {"button secondary"},disabled:busy(),onclick:{let id=invitation.id.clone();move |_|{let id=id.clone();async move {busy.set(true);let result=async {let csrf=crate::identity::api::csrf().await?;super::api::respond(id,accept,csrf).await}.await;match result {Ok(())=>{if accept {let _=document::eval("window.location.reload()").await;}else {message.set("Convite recusado.".into());data.restart();}},Err(e)=>message.set(e.to_string())}busy.set(false);}}},"{label}"}
@@ -128,7 +128,7 @@ fn MemberCard(member: Member, onchange: EventHandler<()>) -> Element {
                         onchange: move |e| {
                             let r = parse(&e.value());
                             role.set(r);
-                            permissions.set(Permission::ALL.into_iter().filter(|p| *p!=Permission::TeamManage && r.permits(*p)).collect());
+                            permissions.set(Permission::ALL.into_iter().filter(|p| *p!=Permission::TeamManage && *p!=Permission::PlansManage && r.permits(*p)).collect());
                         },
                         option { value: "viewer", "Leitor" }
                         option { value: "editor", "Editor" }
@@ -138,7 +138,7 @@ fn MemberCard(member: Member, onchange: EventHandler<()>) -> Element {
                 fieldset {
                     legend { "Permissões nesta conta" }
                     div { class: "permission-grid",
-                        for p in Permission::ALL.into_iter().filter(|p|*p!=Permission::TeamManage) {
+                        for p in Permission::ALL.into_iter().filter(|p|*p!=Permission::TeamManage && *p!=Permission::PlansManage) {
                             label { class: "checkbox-label",
                                 input {
                                     r#type: "checkbox",

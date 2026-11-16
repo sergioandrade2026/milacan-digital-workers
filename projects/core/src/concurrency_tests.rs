@@ -2,7 +2,6 @@ use crate::{
     accounts::domain::AccountKind,
     identity::{application as identity, domain::Registration},
     memberships::{application as team, domain::MemberRole},
-    plans::domain::PlanDraft,
     runtime::database::Database,
 };
 const PASSWORD: &str = "TestSecure123!";
@@ -72,7 +71,7 @@ fn customer(db: &mut Database, email: &str) -> crate::identity::domain::Session 
     identity::session(db, &token).unwrap()
 }
 #[test]
-fn concurrent_invitation_acceptances_cannot_exceed_plan_quota() {
+fn concurrent_invitation_acceptances_do_not_have_a_plan_quota() {
     let fixture = numamatsu_storage::test_connection("core").unwrap();
     let path: String = fixture
         .query_row(
@@ -84,7 +83,7 @@ fn concurrent_invitation_acceptances_cannot_exceed_plan_quota() {
     let mut db = Database::open(&path).unwrap();
     identity::provision_admin(&mut db, "admin@example.com", PASSWORD, false).unwrap();
     let token = identity::login(&mut db, "admin@example.com", PASSWORD).unwrap();
-    let ad = identity::session(&db, &token).unwrap();
+    let _ad = identity::session(&db, &token).unwrap();
     let a = customer(&mut db, "a@example.com");
     let b = customer(&mut db, "b@example.com");
     let c = customer(&mut db, "c@example.com");
@@ -93,22 +92,6 @@ fn concurrent_invitation_acceptances_cannot_exceed_plan_quota() {
             "UPDATE core_accounts SET kind='organization' WHERE id=$1",
             numamatsu_storage::params![a.account_id],
         )
-        .unwrap();
-    crate::plans::application::save(
-        &mut db,
-        &ad,
-        PlanDraft {
-            key: "two".into(),
-            name: "Two".into(),
-            enabled: true,
-            max_members: 2,
-            max_items: 100,
-            max_domains: 0,
-            modules: vec![],
-        },
-    )
-    .unwrap();
-    crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "two")
         .unwrap();
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
     let mut handles = Vec::new();
@@ -127,8 +110,8 @@ fn concurrent_invitation_acceptances_cannot_exceed_plan_quota() {
         .into_iter()
         .map(|h| h.join().unwrap())
         .collect::<Vec<_>>();
-    assert_eq!(outcomes.iter().filter(|r| r.is_ok()).count(), 1);
-    assert_eq!(team::list(&db, &a).unwrap().len(), 2);
+    assert_eq!(outcomes.iter().filter(|r| r.is_ok()).count(), 2);
+    assert_eq!(team::list(&db, &a).unwrap().len(), 3);
 }
 #[test]
 fn persisted_data_reopens_and_changed_migration_history_is_rejected() {

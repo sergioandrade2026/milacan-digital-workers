@@ -74,9 +74,9 @@ fn hidden(name: &str, value: &str) -> String {
 
 fn page(title: &str, content: &str) -> Response {
     Html(format!(r#"<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{} · Numamatsu</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{} · Milacan</title>
 <style>body{{font-family:system-ui,sans-serif;background:#f5f6fc;color:#172033;margin:0;padding:24px}}main{{max-width:520px;margin:8vh auto;background:white;border:1px solid #e2e5ef;border-radius:20px;padding:28px}}h1{{font-size:26px}}p{{line-height:1.6}}button,.button{{display:inline-block;background:#4338ca;color:white;border:0;border-radius:12px;padding:16px 22px;font:inherit;cursor:pointer;text-decoration:none}}a{{color:#4338ca}}.back{{display:block;margin-top:24px}}code{{overflow-wrap:anywhere}}</style></head>
-<body><main><p>NUMAMATSU · WHATSAPP</p><h1>{}</h1>{content}<a class="back" href="{BACK}">Voltar ao atendimento</a></main></body></html>"#, escape(title), escape(title))).into_response()
+<body><main><p>MILACAN · WHATSAPP</p><h1>{}</h1>{content}<a class="back" href="{BACK}">Voltar ao atendimento</a></main></body></html>"#, escape(title), escape(title))).into_response()
 }
 
 fn error(error: ServerFnError) -> Response {
@@ -114,7 +114,7 @@ async fn connect(request: Request) -> Response {
         super::meta::server::Config::load()?;
         let csrf = crate::identity::api::csrf().await?;
         Ok(page("Conecte seu WhatsApp Business", &format!(
-            "<p>Você continuará na Meta para autorizar o WhatsApp da sua empresa e depois retornará à Numamatsu.</p><p>Mantenha o WhatsApp Business instalado e conectado no celular.</p><form method=\"post\" action=\"{BASE}/oauth/start\">{}<button type=\"submit\">Continuar na Meta</button></form>", hidden("csrf", &csrf)
+            "<p>Você continuará na Meta para autorizar o WhatsApp da sua empresa e depois retornará à Milacan.</p><p>Mantenha o WhatsApp Business instalado e conectado no celular.</p><form method=\"post\" action=\"{BASE}/oauth/start\">{}<button type=\"submit\">Continuar na Meta</button></form>", hidden("csrf", &csrf)
         )))
     }).await;
     finish(&context, result)

@@ -27,7 +27,7 @@ fn permissions_valid(s: &Session, permissions: &[Permission]) -> Result<(), Stri
     Ok(())
 }
 fn capacity(db: &Connection, id: &str) -> Result<(), String> {
-    let limit:u32=db.query_row("SELECT v.max_members FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key AND v.version=(SELECT max(current.version) FROM core_plan_versions current WHERE current.plan_key=s.plan_key) WHERE s.account_id=$1",params![id],|r|r.get(0)).map_err(error)?;
+    let limit: u32 = i32::MAX as u32;
     let count: u32 = db
         .query_row(
             "SELECT count(*) FROM core_members WHERE account_id=$1",
@@ -36,7 +36,7 @@ fn capacity(db: &Connection, id: &str) -> Result<(), String> {
         )
         .map_err(error)?;
     if count >= limit {
-        return Err(format!("Limite máximo de {limit} integrantes atingido, incluindo o proprietário. Altere o plano ou libere uma vaga."));
+        return Err(format!("Limite máximo de {limit} integrantes atingido, incluindo o proprietário. Libere uma vaga."));
     }
     Ok(())
 }
@@ -172,7 +172,7 @@ pub fn overview(db: &Database, s: &Session) -> Result<TeamOverview, String> {
     Ok(TeamOverview {
         members: super::list(&db.connection, id)?,
         invitations: list(&db.connection, id, false)?,
-        max_members: crate::subscriptions::get(db, id)?.plan.max_members,
+        max_members: i32::MAX as u32,
     })
 }
 pub fn respond(db: &mut Database, s: &Session, id: &str, accept: bool) -> Result<(), String> {

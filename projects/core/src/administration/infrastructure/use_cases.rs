@@ -132,7 +132,7 @@ pub fn accounts(db: &Database, s: &Session, page: u32) -> Result<Vec<AccountOver
         .map_err(error)?;
     rows.into_iter()
         .map(|(account, owner_email)| {
-            let subscription = Some(crate::subscriptions::get(db, &account.id)?);
+            let subscription = None;
             let profile = crate::accounts::infrastructure::profile(&db.connection, &account.id)?;
             Ok(AccountOverview {
                 account,
@@ -310,15 +310,8 @@ pub fn save_account_settings(
             |r| r.get(0),
         )
         .map_err(error)?;
-    let current: String = tx
-        .query_row(
-            "SELECT plan_key FROM core_subscriptions WHERE account_id=$1",
-            params![id],
-            |r| r.get(0),
-        )
-        .map_err(error)?;
-    if current != plan {
-        crate::subscriptions::assign_in(&tx, s, id, plan, false)?;
+    if !plan.is_empty() {
+        return Err("Planos foram descontinuados.".into());
     }
     if previous != active {
         if active {

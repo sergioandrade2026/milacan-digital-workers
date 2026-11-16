@@ -10,7 +10,7 @@ pub fn Finance() -> Element {
     let mut tab = use_signal(|| "insights".to_owned());
     let mut days = use_signal(|| 30u32);
     let mut search = use_signal(String::new);
-    let mut dataset = use_signal(|| None::<bool>);
+    let mut dataset = use_signal(|| Some(true));
     let mut data = use_server_future(move || super::api::report(days(), dataset()))?;
     let mut prices = use_server_future(super::api::prices)?;
     let mut editing = use_signal(|| None::<PricedItem>);
@@ -126,7 +126,7 @@ fn Indicators(report: Report) -> Element {
         .max(1);
     rsx! {section {
         div {class:"mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4",for (label,value) in [("Receita",money(report.revenue)),("Vendas",report.count.to_string()),("Ticket médio",money(average)),("Descontos",money(report.discounts))]{article {class:"card",p {class:"!mb-2 !text-sm","{label}"}p {class:"!m-0 !text-2xl !font-semibold !text-slate-900","{value}"}}}}
-        if report.count==0{numamatsu_ui::Empty {title:"Nenhuma venda no período",description:"Os gráficos aparecem quando uma compra de teste for concluída."}}
+        if report.count==0{numamatsu_ui::Empty {title:"Nenhuma venda no período",description:"Os gráficos aparecem após a confirmação de uma compra pelo Inter."}}
         else {
             div {class:"grid gap-6 xl:grid-cols-2",
                 article {class:"card",h2 {"Receita por produto e serviço"}
@@ -325,7 +325,7 @@ pub fn Checkout(slug: String, item: String) -> Element {
             Link{class:"mb-6 inline-flex min-h-11 items-center text-sm text-indigo-700",to:crate::portfolio::domains::route(Route::PublicPortfolio{slug:slug.clone()}),"← Voltar ao portfólio"}
             section{class:"card !p-6 sm:!p-8",
                 if let Some(q)=q{
-                    span{class:"badge mb-5",if payment().as_ref().map(|p|p.mode).unwrap_or(q.mode)==PaymentMode::Production{"Produção · pagamento Pix"}else{"Teste · sem cobrança real"}}
+                    span{class:"badge mb-5","Pagamento Pix · Inter PJ"}
                     h1{class:"mb-2 text-2xl font-semibold text-slate-900",{payment().map(|p|p.name).unwrap_or_else(||q.name.clone())}}
                     p{class:"!mb-6 !text-xl !font-semibold !text-slate-900","{money(payment().as_ref().map(|p|p.amount).unwrap_or(q.amount))}"}
                     if let Some(p)=payment(){
@@ -337,19 +337,14 @@ pub fn Checkout(slug: String, item: String) -> Element {
                         else if p.qr.is_empty(){h2{class:"!text-lg","Preparando seu Pix"}p{class:"mt-3 text-sm text-slate-600","Aguarde a resposta do Inter. Esta página será atualizada automaticamente."}}
                         else{
                             h2{class:"!text-lg","Pagamento Pix"}
-                            img{src:p.qr.clone(),alt:if p.mode==PaymentMode::Production{"QR code Pix para pagamento"}else{"QR code demonstrativo, sem valor de pagamento"},class:"mx-auto my-5 aspect-square w-full max-w-64 rounded-xl border border-slate-200 bg-white p-3"}
-                            label{if p.mode==PaymentMode::Production{"Pix copia e cola"}else{"Código de teste"}textarea{readonly:true,rows:3,class:"font-mono text-xs",value:p.code.clone()}}
-                            if p.mode==PaymentMode::Production{p{class:"my-4 text-sm text-slate-600","Aguardando pagamento. A confirmação será automática após o recebimento pelo banco."}}
-                            button{class:"button primary full",disabled:busy(),onclick:{let slug=slug.clone();let item=item.clone();let kind=q.kind.clone();let key=storage_key.clone();move|_|{let slug=slug.clone();let item=item.clone();let kind=kind.clone();let p=p.clone();let key=key.clone();async move{
+                            img{src:p.qr.clone(),alt:"QR code Pix para pagamento",class:"mx-auto my-5 aspect-square w-full max-w-64 rounded-xl border border-slate-200 bg-white p-3"}
+                            label{"Pix copia e cola" textarea{readonly:true,rows:3,class:"font-mono text-xs",value:p.code.clone()}}
+                            p{class:"my-4 text-sm text-slate-600","Aguardando pagamento. A confirmação será automática após o recebimento pelo banco."}
+                            button{class:"button primary full",disabled:busy(),onclick:{move|_|{let p=p.clone();async move{
                                 busy.set(true);error.set(String::new());
                                 let result=async{
                                     document::eval(&format!("await navigator.clipboard.writeText(decodeURIComponent('{}')); return null;",encode(&p.code))).await.map_err(|_|ServerFnError::new("Não foi possível copiar. Permita o acesso à área de transferência."))?;
-                                    if p.mode==PaymentMode::Test{
-                                        let csrf=crate::identity::api::csrf().await?;
-                                        super::api::confirm(slug.clone(),item.clone(),p.token,csrf).await?;
-                                        document::eval(&format!("sessionStorage.removeItem(decodeURIComponent('{key}')); window.alert('Pagamento efetuado'); return null;")).await.map_err(|_|ServerFnError::new("Pagamento simulado concluído. Volte ao produto."))?;
-                                        nav.push(crate::portfolio::domains::route(if kind=="service"{Route::PublicService{slug,item}}else{Route::PublicProduct{slug,item}}));
-                                    }
+
                                     Ok::<_,ServerFnError>(())
                                 }.await;
                                 if let Err(e)=result{error.set(e.to_string())}busy.set(false);

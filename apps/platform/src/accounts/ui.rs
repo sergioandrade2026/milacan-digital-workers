@@ -7,7 +7,6 @@ pub fn Profile() -> Element {
     let loaded = data.suspend()?;
     match loaded() {
         Ok(p) => rsx! {
-            PlanStatus {}
             UserIdentifier {}
             ProfileForm { initial: p.clone() }
             Credentials {}
@@ -178,28 +177,6 @@ fn ProfileForm(initial: AccountProfile) -> Element {
                     } else {
                         "Salvar perfil"
                     }
-                }
-            }
-        }
-    }
-}
-#[component]
-fn PlanStatus() -> Element {
-    let data = use_server_future(crate::plans::api::subscription)?;
-    rsx! {
-        if let Some(Ok(sub)) = &*data.read() {
-            div { class: format!("card profile-plan tier-{}", sub.plan.key),
-                div {
-                    p { class: "eyebrow", "SEU PLANO" }
-                    h2 { "{sub.plan.name}" }
-                    p { class: "plan-description", "Até {sub.plan.max_items} produtos e serviços" }
-                    p { class: "plan-description", "Limite máximo de integrantes: {sub.plan.max_members}" }
-                }
-                Link {
-                    to: crate::application::Route::Plans {
-                    },
-                    class: "button secondary",
-                    "Ver planos"
                 }
             }
         }

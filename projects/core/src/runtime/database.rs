@@ -105,6 +105,11 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
         3,
         include_str!("../accounts/infrastructure/migrations/postgres/003.sql"),
     ));
+    migrations.push((
+        "accounts",
+        4,
+        include_str!("../accounts/infrastructure/migrations/postgres/004.sql"),
+    ));
     for (feature, version, sql) in &migrations {
         let checksum = numamatsu_storage::checksum(sql);
         let latest: i64 = tx

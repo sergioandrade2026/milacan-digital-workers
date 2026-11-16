@@ -22,3 +22,19 @@ test('the shared workflow refuses batches rather than reusing the first tenant c
 test('a malformed shared event cannot start a context request', () => {
   assert.throws(() => run([{ json: { body: { version: 2 } } }]), /Evento inválido/);
 });
+
+const validateContext = workflow.nodes.find(n => n.name === 'Validar contexto Milacan').parameters.jsCode;
+const context = value => vm.runInNewContext(`(function(){${validateContext}})()`, { $input: { first: () => ({ json: value }) } });
+test('Milacan requires a fresh authorized context before asking the model', () => {
+  for (const value of [{}, { company_id: 'milacan', items: [] }, { company_id: 'milacan', items: [], revision: 'a'.repeat(64) }]) {
+    assert.throws(() => context(value), /Contexto autorizado indisponível/);
+  }
+  const allowed = { company_id: 'milacan', items: [], revision: 'a'.repeat(64), instructions: 'Somente campos autorizados' };
+  assert.equal(context(allowed)[0].json, allowed);
+  const http = workflow.nodes.find(n => n.id === 'context').parameters;
+  assert.equal(http.method, 'POST');
+  assert.equal(http.sendBody, undefined);
+  assert.ok(http.headerParameters.parameters.some(h => h.name === 'Authorization' && h.value.includes('context_token')));
+  assert.ok(!http.headerParameters.parameters.some(h => /company|phone|tenant/i.test(h.name)));
+  assert.match(workflow.nodes.find(n => n.id === 'agent').parameters.messages.messageValues[0].message, /Milacan/);
+});

@@ -81,7 +81,6 @@ pub fn register(
         params![user, account],
     )
     .map_err(error)?;
-    tx.execute("INSERT INTO core_subscriptions(account_id,plan_key,plan_version,demo) VALUES($1,'basic',(SELECT max(version) FROM core_plan_versions WHERE plan_key='basic'),0)", numamatsu_storage::params![&account]).map_err(error)?;
     tx.execute(
         "INSERT INTO core_usage(account_id) VALUES($1)",
         numamatsu_storage::params![&account],

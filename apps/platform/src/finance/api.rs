@@ -98,6 +98,17 @@ pub async fn report(days: u32, production: Option<bool>) -> Result<Report, Serve
 #[cfg(feature = "server")]
 fn product(slug: &str, id: &str) -> Result<(String, Item), ServerFnError> {
     let (_, a, r) = crate::portfolio::api::publication(slug)?;
+    let db =
+        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
+    numamatsu_core::company::require(&db, &a).map_err(ServerFnError::new)?;
+    if !numamatsu_finance::inter::service::status(&a)
+        .map_err(ServerFnError::new)?
+        .production_charges_enabled
+    {
+        return Err(ServerFnError::new(
+            "O administrador precisa configurar o Pix Inter de produção.",
+        ));
+    }
     if !super::publication::enabled(&a) {
         return Err(ServerFnError::new("Compras indisponíveis."));
     }
@@ -148,9 +159,7 @@ pub async fn begin(
         ));
     }
     if mode == numamatsu_finance::inter::PaymentMode::Test {
-        return numamatsu_finance::infrastructure::Repository::configured()
-            .and_then(|mut r| r.create_order(&a, &token, &i.id, &i.name, &i.kind, &name))
-            .map_err(ServerFnError::new);
+        return Err(ServerFnError::new("Compras simuladas foram desativadas."));
     }
     let price = numamatsu_finance::infrastructure::Repository::configured()
         .and_then(|r| r.price(&a, &item))
@@ -185,10 +194,10 @@ pub async fn confirm(
 ) -> Result<(), ServerFnError> {
     let c = crate::transport::security::context()?;
     crate::transport::security::validate_public(&c, &csrf)?;
-    let (a, i) = product(&slug, &item)?;
-    numamatsu_finance::infrastructure::Repository::configured()
-        .and_then(|mut r| r.confirm_simulation(&a, &token, &i.id))
-        .map_err(ServerFnError::new)
+    let _ = (slug, item, token);
+    Err(ServerFnError::new(
+        "Pagamentos são confirmados exclusivamente pelo Inter.",
+    ))
 }
 
 #[server]

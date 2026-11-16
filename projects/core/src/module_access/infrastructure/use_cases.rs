@@ -18,7 +18,7 @@ pub fn toggle(db: &mut Database, s: &Session, key: &str, enabled: bool) -> Resul
         .find(|m| m.manifest.key == key)
         .ok_or("Módulo desconhecido.")?;
     if enabled && (!m.manifest.available || !m.globally_enabled || !m.entitled) {
-        return Err("Este módulo não está disponível para sua conta e plano.".into());
+        return Err("Este módulo não está disponível para sua conta.".into());
     }
     tx.execute("INSERT INTO core_account_modules VALUES($1,$2,$3) ON CONFLICT(account_id,module_key) DO UPDATE SET enabled=excluded.enabled",params![id,key,enabled]).map_err(error)?;
     crate::audit::record(&tx, &s.user.id, Some(id), "module.toggled", key)?;

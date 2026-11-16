@@ -1,10 +1,7 @@
 use crate::application::Route;
 use dioxus::prelude::*;
 use numamatsu_core::{
-    accounts::domain::AccountType,
-    administration::domain::AccountOverview,
-    identity::domain::User,
-    plans::domain::{Plan, PlanDraft},
+    accounts::domain::AccountType, administration::domain::AccountOverview, identity::domain::User,
 };
 #[component]
 pub fn Admin() -> Element {
@@ -13,7 +10,7 @@ pub fn Admin() -> Element {
             p { class: "eyebrow", "ADMINISTRAÇÃO" }
             h1 { "Visão geral" }
             p {
-                "Acompanhe os usuários e clientes, organize os planos e controle os módulos da plataforma."
+                "Gerencie os usuários, os módulos e a conta Inter PJ da Milacan."
             }
         }
         div { class: "feature-grid",
@@ -24,9 +21,9 @@ pub fn Admin() -> Element {
                     Route::AdminUsers {},
                 ),
                 (
-                    "Planos",
-                    "Limites e módulos disponíveis em cada plano.",
-                    Route::AdminPlans {},
+                    "Inter PJ · Pix",
+                    "Configure a conta recebedora e as credenciais bancárias.",
+                    Route::AdminFinance {},
                 ),
                 ("Módulos", "Disponibilidade global das aplicações.", Route::AdminModules {}),
             ]
@@ -236,18 +233,11 @@ fn UserCard(user: User, onchange: EventHandler<()>) -> Element {
 pub fn AdminAccounts() -> Element {
     let mut page = use_signal(|| 0u32);
     let mut data = use_server_future(move || super::api::accounts(page()))?;
-    let plans = use_server_future(crate::plans::api::plans)?;
-    let available = plans
-        .read()
-        .as_ref()
-        .and_then(|p| p.as_ref().ok())
-        .cloned()
-        .unwrap_or_default();
     rsx! {
         div { class: "page-heading",
             p { class: "eyebrow", "CONTAS" }
             h1 { "Clientes" }
-            p { "Acompanhe as contas, os planos e os dados dos seus clientes." }
+            p { "Gerencie os dados e o acesso à Milacan." }
         }
         ClientTabs { active: "clients" }
         match &*data.read() {
@@ -256,7 +246,6 @@ pub fn AdminAccounts() -> Element {
                     for account in accounts {
                         AccountCard {
                             account: account.clone(),
-                            plans: available.clone(),
                             onchange: move |_| data.restart(),
                         }
                     }
@@ -281,14 +270,7 @@ pub fn AdminAccounts() -> Element {
     }
 }
 #[component]
-fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandler<()>) -> Element {
-    let mut selected = use_signal(|| {
-        account
-            .subscription
-            .as_ref()
-            .map(|s| s.plan.key.clone())
-            .unwrap_or_default()
-    });
+fn AccountCard(account: AccountOverview, onchange: EventHandler<()>) -> Element {
     let mut active = use_signal(|| account.account.active);
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
@@ -319,16 +301,6 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                 }
             }
             div { class: "inline-form",
-                label {
-                    "Plano"
-                    select {
-                        value: selected(),
-                        onchange: move |e| selected.set(e.value()),
-                        for p in plans.iter().filter(|p| p.enabled) {
-                            option { value: "{p.key}", "{p.name}" }
-                        }
-                    }
-                }
                 label { class: "checkbox-label",
                     input {
                         r#type: "checkbox",
@@ -346,7 +318,7 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
                             busy.set(true);
                             let r = async {
                                 let csrf = crate::identity::api::csrf().await?;
-                                super::api::save_account_settings(id, selected(), active(), csrf).await
+                                super::api::account_state(id, active(), csrf).await
                             }
                                 .await;
                             match r {
@@ -376,236 +348,7 @@ fn AccountCard(account: AccountOverview, plans: Vec<Plan>, onchange: EventHandle
 }
 #[component]
 pub fn AdminPlans() -> Element {
-    let mut data = use_server_future(crate::plans::api::plans)?;
-    let mut selected = use_signal(|| None::<PlanDraft>);
-    rsx! {
-        div { class: "page-heading",
-            p { class: "eyebrow", "PLANOS" }
-            h1 { "Planos da plataforma" }
-            p { "Defina limites, módulos e disponibilidade para cada plano." }
-            button {
-                class: "button primary mt-4",
-                onclick: move |_| selected.set(Some(PlanDraft::default())),
-                "Criar plano"
-            }
-        }
-        match &*data.read() {
-            Some(Ok(plans)) => rsx! {
-                div { class: "plan-grid",
-                    for p in plans {
-                        article { class: "card",
-                            h2 { "{p.name}" }
-                            p { class: "plan-description", "Limite máximo de integrantes: {p.max_members}" }
-                            p { class: "plan-description", "{p.max_items} itens" }
-                            p { class:"plan-description", "Domínios próprios: {p.max_domains}" }
-                            p { class: "plan-description",
-                                if p.enabled {
-                                    "Disponível para novas assinaturas"
-                                } else {
-                                    "Desativado para novas assinaturas"
-                                }
-                            }
-                            button {
-                                class: "button secondary",
-                                onclick: {
-                                    let draft = PlanDraft {
-                                        key: p.key.clone(),
-                                        name: p.name.clone(),
-                                        enabled: p.enabled,
-                                        max_members: p.max_members,
-                                        max_items: p.max_items,
-                                        max_domains: p.max_domains,
-                                        modules: p.modules.clone(),
-                                    };
-                                    move |_| selected.set(Some(draft.clone()))
-                                },
-                                "Editar plano"
-                            }
-                        }
-                    }
-                }
-            },
-            Some(Err(e)) => rsx! {
-                numamatsu_ui::Notice { message: e.to_string() }
-            },
-            None => rsx! {
-                p { "Carregando planos…" }
-            },
-        }
-        if let Some(draft) = selected() {
-            PlanForm {
-                key: "{draft.key}",
-                initial: draft,
-                onclose: move |_| selected.set(None),
-                onsaved: move |_| {
-                    selected.set(None);
-                    data.restart();
-                },
-            }
-        }
-    }
-}
-#[component]
-fn PlanForm(initial: PlanDraft, onclose: EventHandler<()>, onsaved: EventHandler<()>) -> Element {
-    let existing = !initial.key.is_empty();
-    let modules = use_server_future(crate::modules::api::list)?;
-    let mut p = use_signal(|| initial);
-    let mut busy = use_signal(|| false);
-    let mut message = use_signal(String::new);
-    rsx! {
-        div { class: "modal-backdrop",
-            div {
-                class: "modal",
-                role: "dialog",
-                aria_modal: true,
-                aria_label: "Editar plano",
-                div { class: "row-heading",
-                    h2 {
-                        if existing {
-                            "Nova versão do plano"
-                        } else {
-                            "Criar plano"
-                        }
-                    }
-                    button {
-                        class: "button secondary",
-                        onclick: move |_| onclose.call(()),
-                        "Fechar"
-                    }
-                }
-                form {
-                    onsubmit: move |e| {
-                        e.prevent_default();
-                        async move {
-                            busy.set(true);
-                            let r = async {
-                                let csrf = crate::identity::api::csrf().await?;
-                                let mut draft = p();
-                                if let Some(Ok(ms)) = &*modules.read() {
-                                    draft
-                                        .modules
-                                        .retain(|key| {
-                                            ms
-                                                .iter()
-                                                .any(|m| m.manifest.key == *key && m.globally_enabled)
-                                        });
-                                }
-                                crate::plans::api::save_plan(draft, csrf).await
-                            }
-                                .await;
-                            match r {
-                                Ok(()) => onsaved.call(()),
-                                Err(e) => message.set(e.to_string()),
-                            }
-                            busy.set(false);
-                        }
-                    },
-                    div { class: "form-grid",
-                        label {
-                            "Identificador"
-                            input {
-                                required: true,
-                                disabled: existing,
-                                pattern: "[a-z0-9-]+",
-                                maxlength: 30,
-                                value: p().key,
-                                oninput: move |e| p.write().key = e.value(),
-                            }
-                        }
-                        label {
-                            "Nome"
-                            input {
-                                required: true,
-                                maxlength: 60,
-                                value: p().name,
-                                oninput: move |e| p.write().name = e.value(),
-                            }
-                        }
-                        label {
-                            "Número máximo de integrantes"
-                            input {
-                                r#type: "number",
-                                min: 1,
-                                max: 10000,
-                                required: true,
-                                value: p().max_members,
-                                oninput: move |e| {
-                                    if let Ok(n) = e.value().parse() {
-                                        p.write().max_members = n;
-                                    }
-                                },
-                            }
-                        }
-                        label { "Número máximo de domínios próprios" input { r#type:"number",min:0,max:1000,required:true,value:p().max_domains,oninput:move|e|if let Ok(n)=e.value().parse(){p.write().max_domains=n;} } }
-                        label {
-                            "Itens"
-                            input {
-                                r#type: "number",
-                                min: 1,
-                                max: 1000000,
-                                required: true,
-                                value: p().max_items,
-                                oninput: move |e| {
-                                    if let Ok(n) = e.value().parse() {
-                                        p.write().max_items = n;
-                                    }
-                                },
-                            }
-                        }
-
-                    }
-                    label { class: "checkbox-label",
-                        input {
-                            r#type: "checkbox",
-                            checked: p().enabled,
-                            onchange: move |e| p.write().enabled = e.checked(),
-                        }
-                        "Disponível para novas assinaturas"
-                    }
-                    fieldset {
-                        legend { "Módulos incluídos" }
-                        if let Some(Ok(items)) = &*modules.read() {
-                            for m in items.iter().filter(|m| m.globally_enabled) {
-                                {
-                                    let key = m.manifest.key.clone();
-                                    let label = m.manifest.name.clone();
-                                    rsx! {
-                                        label { class: "checkbox-label",
-                                            input {
-                                                r#type: "checkbox",
-                                                checked: p().modules.contains(&key.to_string()),
-                                                onchange: {
-                                                    let key = key.clone();
-                                                    move |e| {
-                                                        let mut p = p.write();
-                                                        p.modules.retain(|m| m != &key);
-                                                        if e.checked() {
-                                                            p.modules.push(key.clone());
-                                                        }
-                                                    }
-                                                },
-                                            }
-                                            "{label}"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    numamatsu_ui::Notice {
-                        message: message(),
-                        success: matches!(
-                            message().as_str(),
-                            "Plano atualizado." | "Disponibilidade atualizada." | "Integrante adicionado."
-                            | "Permissões atualizadas." | "Usuário atualizado." | "Plano atribuído."
-                            | "Disponibilidade salva." | "Tipo atualizado." | "Alterações salvas."
-                        ),
-                    }
-                    button { class: "button primary full", disabled: busy(), "Salvar versão" }
-                }
-            }
-        }
-    }
+    rsx! { Link {to: Route::AdminModules {}, "Gerenciar módulos"} }
 }
 #[component]
 pub fn AdminTypes() -> Element {

@@ -1,8 +1,10 @@
 <div style="color: #000000;">
 
-# Manual do usuário — Numamatsu
+# Manual do usuário — Milacan
 
-<p style="color: #008000;"><strong>Última atualização — 10/11/2026:</strong> o Financeiro tem atualização manual dos dados, e a conexão do WhatsApp prepara o acesso antes de abrir a janela da Meta.</p>
+<p style="color: #008000;"><strong>Última atualização — 16/11/2026:</strong> plataforma exclusiva da Milacan, módulos liberados pelo administrador sem planos, atendimento com um app Meta e um número de WhatsApp, contexto autorizado e compras por Pix real do Inter PJ.</p>
+
+<p><strong>Atualização anterior — 10/11/2026:</strong> o Financeiro tem atualização manual dos dados, e a conexão do WhatsApp prepara o acesso antes de abrir a janela da Meta.</p>
 
 <p><strong>Atualização de 20/10/2026:</strong> as configurações ficam dentro de cada módulo. O Portfólio tem uma biblioteca com busca, prévias de todas as páginas e dois modelos prontos. O editor separa apresentação, páginas e campos.</p>
 
@@ -46,9 +48,9 @@ Use o botão **Sair da conta**, identificado pelo ícone de saída no menu. Faç
 
 ## 2. Menu da conta
 
-Depois de entrar, use o menu para acessar **Meu perfil**, **Planos**, **Módulos** e **Portfólio**, quando habilitado. No celular, o menu aparece na parte superior; em telas maiores, na lateral.
+Depois de entrar, use o menu para acessar **Meu perfil**, **Módulos** e **Portfólio**, quando habilitado. No celular, o menu aparece na parte superior; em telas maiores, na lateral.
 
-Algumas opções dependem do plano e das permissões do seu usuário. Se uma opção necessária não aparecer, consulte o responsável pela conta.
+Algumas opções dependem da liberação administrativa e das permissões do seu usuário. Se uma opção necessária não aparecer, consulte o responsável pela conta.
 
 ## 3. Meu perfil
 
@@ -59,23 +61,15 @@ Esta página reúne os dados da conta e seus dados de acesso.
 | Identificação | Confira nome ou razão social, CPF/CNPJ, telefone e responsável, quando aplicável. |
 | Endereço | Atualize país, CEP, rua, número, complemento, bairro, cidade e estado. |
 | Salvar perfil | Grava as alterações nos dados da conta. |
-| Plano vigente | Mostra o plano da conta e seus limites. |
 | Contato e segurança | Permite atualizar seu nome, e-mail e senha. |
 | Identificador do usuário | Código que também pode ser usado para entrar. Não pode ser alterado. |
 | Salvar dados de acesso | Grava as alterações de acesso; exige a senha atual. |
 
 Para trocar a senha, preencha a nova senha e sua confirmação. Para manter a senha, deixe esses campos vazios. Após alterar os dados de acesso, os outros aparelhos podem precisar entrar novamente.
 
-## 4. Planos
+## 4. Disponibilidade dos recursos
 
-Consulte seu **plano atual**, a quantidade de produtos e serviços permitida e os recursos incluídos, como Portfólio e Atendente Comercial.
-
-- **Plano atual:** identifica a assinatura que sua conta já utiliza.
-- **Aplicar plano de demonstração:** quando disponível, muda o plano sem cobrança real.
-
-Cada conta utiliza um plano por vez. Para escolher um plano com limites menores, ajuste antes a quantidade de recursos utilizados. Se não conseguir mudar o plano, procure a administração.
-
-O plano **Basic** inclui **Portfólio** e **Atendente Comercial**. Consulte os limites apresentados na tela. O Atendente Comercial consulta o catálogo conforme as permissões configuradas.
+A Milacan não usa planos ou assinaturas. O administrador decide quais módulos ficam disponíveis. A conta ativa os módulos liberados e o responsável pela equipe define as permissões de cada integrante.
 
 ## 5. Módulos
 
@@ -85,7 +79,7 @@ Módulos são as ferramentas disponíveis para sua conta.
 | --- | --- |
 | Controle de ativação | Liga ou desliga o módulo para a conta. A mudança é salva ao acionar o controle. |
 | Disponível | O módulo pode ser ativado, conforme suas permissões. |
-| Requer outro plano | Seu plano não inclui o módulo. |
+| Indisponível | Solicite a liberação ao administrador. |
 | Indisponível na plataforma | A administração não liberou o módulo. |
 | Em breve | A ferramenta ainda não está disponível para uso. |
 | Engrenagem | Abre as configurações, quando disponíveis. |
@@ -177,7 +171,7 @@ O preço é definido no módulo **Financeiro** e a quantidade em **Gestão de es
 
 ### Templates criados pela equipe
 
-Os modelos liberados pela Numamatsu aparecem em **Templates da plataforma**, com uma prévia de cada um.
+Os modelos liberados pela Milacan aparecem em **Templates da plataforma**, com uma prévia de cada um.
 
 1. Clique em **Personalizar template**.
 2. Preencha os campos exibidos. Os campos marcados com asterisco são obrigatórios.
@@ -208,7 +202,7 @@ Para aparecer no site, o item deve estar **ativo** e com **Exibir no site públi
 
 ## 9. Equipe
 
-A área **Equipe** é exclusiva do proprietário de uma conta de organização. O limite máximo do plano inclui o próprio proprietário.
+A área **Equipe** é exclusiva do proprietário de uma conta de organização. A equipe é gerenciada pela empresa, sem limite comercial de plano.
 
 ### Convidar uma pessoa
 
@@ -217,7 +211,7 @@ A área **Equipe** é exclusiva do proprietário de uma conta de organização. 
 3. Clique em **Enviar convite**.
 4. A pessoa abre **Notificações** em sua própria conta e escolhe **Aceitar convite** ou **Recusar**.
 
-O convite vale por sete dias. A pessoa só recebe acesso depois de aceitar, se ainda houver uma vaga no plano. Você pode cancelar um convite pendente. A conta individual da pessoa continua separada da empresa.
+O convite vale por sete dias. A pessoa só recebe acesso depois de aceitar, se o convite e as permissões continuarem válidos. Você pode cancelar um convite pendente. A conta individual da pessoa continua separada da empresa.
 
 ### Usar a conta da empresa
 
@@ -233,13 +227,13 @@ Somente o proprietário administra a equipe. Alterações de permissões podem e
 
 ## 10. Administração — uso dos funcionários autorizados
 
-O menu administrativo contém **Dashboard**, **Usuários**, **Planos** e **Módulos**.
+O menu administrativo contém **Dashboard**, **Usuários**, **Inter PJ · Pix** e **Módulos**.
 
 Esta área é exclusiva dos administradores da plataforma. Em **Usuários**, as abas aparecem nesta ordem: **Usuários**, **Clientes** e **Tipos de usuário**. Ao entrar pelo menu, a primeira aba aberta é **Usuários**.
 
 ### Dashboard
 
-É a página inicial da administração. Reúne os atalhos para **Usuários**, **Planos** e **Módulos**. Clique em **Abrir** no cartão desejado ou use as abas do menu. Para voltar à visão geral, clique em **Dashboard**. O subtítulo mostra a página atual.
+É a página inicial da administração. Reúne os atalhos para **Usuários**, **Inter PJ · Pix** e **Módulos**. Clique em **Abrir** no cartão desejado ou use as abas do menu. Para voltar à visão geral, clique em **Dashboard**. O subtítulo mostra a página atual.
 
 ### Primeiro acesso
 
@@ -252,10 +246,8 @@ Consulte as contas individuais e organizações e localize o cliente que deseja 
 | Opção | Como usar |
 | --- | --- |
 | Editar dados do cliente | Altere os dados apresentados e clique em **Salvar cliente**. |
-| Plano | Escolha o plano desejado. |
-| Plano | Escolha o plano que deseja atribuir à conta. Confira os limites antes de salvar. |
 | Conta ativa | Marcado: a conta pode ser utilizada. Desmarcado: fica suspensa, inclusive seu Portfólio público. |
-| Salvar | Salva juntos o plano selecionado e a situação da conta. Se houver algum impedimento, nenhuma das duas mudanças é aplicada. |
+| Salvar | Salva a situação ativa ou inativa da conta. |
 
 ### Usuários
 
@@ -275,27 +267,12 @@ Controle as opções de cadastro individual e de organização.
 - **Permitir novos cadastros:** libera ou impede novos cadastros desse tipo.
 - **Salvar tipo:** aplica as alterações.
 
-### Planos
-
-Use **Criar plano** para adicionar uma oferta ou **Editar plano** para ajustar uma existente.
-
-| Campo ou opção | Como usar |
-| --- | --- |
-| Identificador | Código curto do plano. Use letras minúsculas, números e hífens. Não pode ser alterado depois de criado. |
-| Nome | Nome apresentado aos clientes. |
-| Limites | Defina o número máximo de integrantes, incluindo o proprietário, e de itens. |
-| Módulos | Selecione as ferramentas incluídas no plano. |
-| Disponível para novas assinaturas | Define se o plano pode ser escolhido para novas assinaturas. |
-| Salvar versão | Grava as condições do plano. |
-
-As alterações de limites e módulos valem também para quem já usa o plano. Ao abrir os cards, a assinatura vigente mostra as condições atuais. Dados existentes não são excluídos quando um limite diminui; ajuste o uso antes de adicionar mais recursos. O plano Basic deve permanecer disponível.
-
 ### Módulos
 
 Controle quais ferramentas a plataforma libera para os clientes, incluindo **Portfólio** e **Atendente Comercial**.
 
 - **Controle de disponibilidade:** libera ou bloqueia o módulo para todas as contas.
-- **Remover:** solicita confirmação para retirar o módulo de todos os planos e desativá-lo nas contas. Os cadastros existentes são preservados.
+- **Remover:** solicita confirmação para retirar o módulo da plataforma e desativá-lo nas contas. Os cadastros existentes são preservados.
 
 Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu WhatsApp pela Meta.
 
@@ -342,12 +319,12 @@ A equipe que prepara o HTML deve usar IDs únicos em cada página e classes Tail
 
 ### WhatsApp oficial e n8n
 
-Em **Administração → Módulos → Atendente Comercial**, clique em **Configurar** para abrir **WhatsApp oficial · Meta e n8n**. Esta configuração é única para a Numamatsu; os clientes não preenchem esses campos.
+Em **Administração → Módulos → Atendente Comercial**, clique em **Configurar** para abrir **WhatsApp oficial · Meta e n8n**. Esta configuração é única para a Milacan; os clientes não preenchem esses campos.
 
 | Campo ou opção | Como usar |
 | --- | --- |
 | ID do aplicativo Meta | Copie o identificador do aplicativo empresarial criado na Meta. |
-| ID da configuração de cadastro | Copie o identificador da configuração que permite conectar os WhatsApps dos clientes. |
+| ID da configuração de cadastro | Copie o identificador da configuração que permite conectar o WhatsApp da Milacan. |
 | Versão da API | Informe a versão indicada para o aplicativo, como v23.0. |
 | Segredo do aplicativo Meta | Copie o segredo do aplicativo. Ao reabrir a página, deixe vazio para manter o valor cadastrado. |
 | Endereço de recebimento na Meta | Copie o endereço exibido e cadastre-o no WhatsApp da Meta. Este campo não é editável. |
@@ -356,7 +333,7 @@ Em **Administração → Módulos → Atendente Comercial**, clique em **Configu
 | Chave de recebimento do n8n | Informe ou gere uma chave e use o mesmo valor na autenticação do fluxo n8n. |
 | Gerar novo token | Preenche um novo valor. Copie-o para o serviço correspondente antes de salvar. |
 | Mostrar novo valor / Ocultar novo valor | Mostra ou esconde somente o valor digitado ou gerado agora. Não revela valores salvos anteriormente. |
-| Integração ativa | Marcado: permite a conexão oficial. Desmarcado e salvo: pausa a integração de todas as empresas, preservando seus vínculos. |
+| Integração ativa | Marcado: permite a conexão oficial. Desmarcado e salvo: pausa o atendimento da Milacan, preservando as configurações. |
 | Salvar configuração | Grava os dados e aplica as mudanças, sem reiniciar a plataforma. |
 
 Os segredos não voltam preenchidos ao abrir a página. Um campo secreto vazio mantém o valor cadastrado; preenchê-lo substitui esse valor. Ao trocar um token, atualize também a Meta ou o n8n. O aplicativo da Meta não pode ser trocado enquanto houver WhatsApps vinculados.
@@ -364,6 +341,8 @@ Os segredos não voltam preenchidos ao abrir a página. Um campo secreto vazio m
 Salvar esta página não cria nem aprova o aplicativo na Meta e não ativa o fluxo no n8n. Conclua essas etapas nos respectivos serviços e teste a conexão antes de liberar os clientes.
 
 ## 11. Atendente Comercial
+
+O atendimento é exclusivo da Milacan e utiliza **um app da Meta e um número de WhatsApp**. A configuração do app é única no administrador. Conectar outro número substitui a conexão anterior, sem adicionar um segundo atendimento.
 
 O Atendente Comercial permite consultar produtos e serviços pelo WhatsApp, por meio da conexão da empresa com o n8n. Não altera o catálogo nem encaminha perguntas para outras pessoas.
 
@@ -424,7 +403,7 @@ Use este módulo para controlar o estoque dos produtos cadastrados no **Catálog
 
 ### Ativar o módulo
 
-O administrador disponibiliza **Gestão de estoques** em **Módulos** e o inclui nos planos desejados. O cliente ativa o módulo em **Módulos**. Integrantes da equipe precisam da permissão **Usar Gestão de estoques**.
+O administrador disponibiliza **Gestão de estoques** em **Módulos** sem precisar associar a planos. O cliente ativa o módulo em **Módulos**. Integrantes da equipe precisam da permissão **Usar Gestão de estoques**.
 
 ### Produtos do catálogo
 
@@ -485,8 +464,8 @@ Se o recebimento ficar incerto, o automático é pausado. Consulte o fornecedor 
 | Não consigo criar uma conta | Confira os campos obrigatórios, CPF/CNPJ, e-mail e regras da senha. |
 | Esqueci a senha | Use **Recuperar acesso** na tela de entrada. |
 | Meu acesso foi encerrado | Entre novamente. Se não conseguir, consulte o responsável pela conta. |
-| Um módulo não pode ser ativado | Confira se está incluído no plano e disponível para sua conta. |
-| Atingi um limite | Reduza a quantidade de recursos utilizados ou solicite outro plano. |
+| Um módulo não pode ser ativado | Confira a liberação pelo administrador e as permissões da sua conta. |
+| Um campo atingiu o limite | Confira o tamanho e o formato indicados na tela. |
 | O endereço do Portfólio já está em uso | Escolha outro em **Site e configurações**. |
 | Um item não aparece no site | Confira **Item ativo**, **Exibir no site público** e se as alterações foram salvas. |
 | Preço ou estoque não aparecem | Confira se o campo está preenchido e se a opção **Ocultar** correspondente está desmarcada. |
@@ -498,23 +477,23 @@ Ao pedir ajuda, informe a página, o que tentou fazer e a mensagem apresentada. 
 
 </div>
 
-Os planos disponíveis na página inicial acompanham as alterações salvas pela administração. Ao voltar à página, a lista é atualizada; enquanto ela estiver aberta, a atualização acontece em até 30 segundos.
+Os recursos disponíveis são definidos pelo administrador em Módulos.
 
-No cadastro, contas individuais informam **Nome completo**; organizações informam **Nome do responsável** e **Razão social**. As páginas de entrada e cadastro também oferecem os links **A plataforma** e **Planos** no cabeçalho e o copyright no rodapé.
+No cadastro, contas individuais informam **Nome completo**; organizações informam **Nome do responsável** e **Razão social**. As páginas de entrada e cadastro também oferecem o link **A plataforma** no cabeçalho e o copyright no rodapé.
 
 
 ## Financeiro
 
-Ative **Financeiro** em **Módulos**. Ele precisa estar incluído no plano da conta.
+Ative **Financeiro** em **Módulos**. Ele precisa estar liberado pelo administrador.
 
-<p style="color: #008000;">Use <strong>Atualizar dados</strong> para consultar novamente relatórios e preços. A tela não atualiza os relatórios sozinha em intervalos periódicos. Trocar o período ou o filtro de vendas consulta os dados escolhidos; salvar um preço também atualiza as informações. Termine ou feche a edição de preço antes de usar Atualizar dados. A confirmação automática de um Pix em andamento permanece funcionando.</p>
+<p>Use <strong>Atualizar dados</strong> para consultar novamente relatórios e preços. A tela não atualiza os relatórios sozinha em intervalos periódicos. Trocar o período ou o filtro de vendas consulta os dados escolhidos; salvar um preço também atualiza as informações. Termine ou feche a edição de preço antes de usar Atualizar dados. A confirmação automática de um Pix em andamento permanece funcionando.</p>
 
 - **Agente financeiro:** mostra os destaques do período, os itens com mais e menos vendas, os que ainda não venderam, a receita e os descontos.
 - **KPIs e relatórios:** acompanhe receita, número de vendas, valor médio por venda e gráficos. Escolha o período no topo.
 - **Preços e descontos:** encontre o produto ou serviço e clique em **Editar preço**. Informe preço e desconto. Marque **Mostrar preço no portfólio** para exibi-lo e **Compartilhar preço com o Atendente Comercial** para autorizar o atendente. O atendente também precisa estar autorizado nas próprias configurações.
 - **Vendas:** confira as compras concluídas e exporte a lista em CSV.
 
-Com Financeiro ativo, o botão do produto ou serviço vira **Comprar**. O visitante informa nome e CPF, avança e recebe um QR code e código de teste. Ao clicar em **Copiar**, aparece **Pagamento efetuado** e ele volta ao item. Esse comportamento corresponde ao modo Teste. No modo Produção, o QR code vem do Inter e somente o banco confirma o pagamento. As vendas reais e simuladas são identificadas separadamente.
+Com Financeiro ativo, o botão do produto ou serviço vira **Comprar**. A conta Inter PJ precisa estar configurada para produção. O visitante informa nome e CPF e recebe o QR code e o código Pix. **Copiar** apenas copia o código: o pagamento só aparece como confirmado após a verificação do Inter. A compra pode ser retomada ao recarregar a aba. Sem configuração bancária válida, a compra fica indisponível; não há pagamento simulado.
 
 Com Financeiro desativado, o botão volta a **Entrar em contato** pelo WhatsApp e os preços deixam de aparecer.
 
@@ -525,15 +504,15 @@ Em **Gestão de estoques**, abra **Configurar estoque** no produto. Use **Mostra
 
 ## Conectar o WhatsApp da sua empresa
 
-<p style="color: #008000;">Em <strong>Atendente Comercial</strong>, clique em <strong>Conectar WhatsApp</strong>. Na página de conexão, clique em <strong>Continuar na Meta</strong>. A autorização abre na mesma aba. Na Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.</p>
+<p>Em <strong>Atendente Comercial</strong>, clique em <strong>Conectar WhatsApp</strong>. Na página de conexão, clique em <strong>Continuar na Meta</strong>. A autorização abre na mesma aba. Na Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.</p>
 
-<p style="color: #008000;">Para interromper uma tentativa, volte ao atendimento. Se aparecer somente login e permissões do Facebook sem a seleção do WhatsApp, peça à administração para conferir a configuração da conexão na Meta. Concluir apenas o login do Facebook não confirma a conexão do WhatsApp.</p>
+<p>Para interromper uma tentativa, volte ao atendimento. Se aparecer somente login e permissões do Facebook sem a seleção do WhatsApp, peça à administração para conferir a configuração da conexão na Meta. Concluir apenas o login do Facebook não confirma a conexão do WhatsApp.</p>
 
-Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Numamatsu. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
+Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Milacan. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
 
-<p style="color: #008000;">Se a Meta devolver a autorização, mas não identificar a conta no retorno da janela, a plataforma tenta confirmar a única conta de WhatsApp autorizada. Havendo mais de uma conta, será necessário refazer o cadastro selecionando a desejada. Se nenhuma conta ou número estiver compartilhado, o aviso explicará a pendência. Aprovar somente as permissões do Facebook não conecta um número.</p>
+<p>Se a Meta devolver a autorização, mas não identificar a conta no retorno da janela, a plataforma tenta confirmar a única conta de WhatsApp autorizada. Havendo mais de uma conta, será necessário refazer o cadastro selecionando a desejada. Se nenhuma conta ou número estiver compartilhado, o aviso explicará a pendência. Aprovar somente as permissões do Facebook não conecta um número.</p>
 
-A conexão fica disponível quando a configuração oficial da Numamatsu está liberada. Essa configuração é única para a plataforma e é feita pelo administrador. Em **Administração → Módulos → Atendente Comercial**, o administrador encontra o botão **Baixar fluxo único** e os dados necessários para configurar a Meta e o n8n uma vez para todos os clientes.
+A conexão fica disponível quando a configuração oficial da Milacan está liberada. Essa configuração é única para a plataforma e é feita pelo administrador. Em **Administração → Módulos → Atendente Comercial**, o administrador encontra o botão **Baixar fluxo único** e os dados necessários para configurar a Meta e o n8n para a Milacan.
 
 
 Cada produto ou serviço pode ter até **12 imagens**. Ao remover uma imagem nova ou fechar o cadastro sem salvar, os novos arquivos não utilizados são descartados. As imagens de itens já salvos são preservadas.
@@ -541,17 +520,20 @@ Cada produto ou serviço pode ter até **12 imagens**. Ao remover uma imagem nov
 
 ### Configurar Pix do Inter (administrador)
 
-1. Abra **Módulos**, encontre **Financeiro** e clique em **Configurar**.
-2. Na aba **Credenciais do Inter**, selecione o cliente.
-3. Escolha **Teste (sandbox)** ou **Produção** e preencha **Client ID**, **Client Secret**, **Chave Pix** e, se necessário, **Conta corrente** com os dados do Inter.
-4. Cole o conteúdo dos arquivos do certificado e da chave privada nos campos correspondentes.
-5. Clique em **Salvar configuração** e depois em **Testar conexão salva**.
+1. Na **Dashboard**, abra **Inter PJ · Pix**. Também está em **Módulos → Financeiro → Configurar**.
+2. No primeiro uso, escolha a conta existente da Milacan e clique em **Definir empresa Milacan**. Esta escolha determina a única empresa atendida e não pode ser trocada pela tela. As contas e os dados antigos são preservados.
+3. Em **Segurança bancária**, configure seu autenticador e guarde os códigos de recuperação.
+4. Preencha **Client ID**, **Client Secret**, **Chave Pix** e **Conta corrente (opcional)** com os dados da conta PJ recebedora do Inter.
+5. Cole o **Certificado (.crt ou .pem)** e a **Chave privada (.key ou .pem)** sem senha, fornecidos pelo Inter. Nunca envie esses dados pelo atendimento comercial.
+6. Defina **Validade do Pix (minutos)**, de 1 a 1440, e **Verificar pagamento a cada (segundos)**, de 15 a 300.
+7. Informe sua senha de administrador e um código novo do autenticador ou de recuperação. Clique em **Salvar configuração**. A plataforma verifica as credenciais antes de liberar compras reais.
+8. **Verificar conexão salva** confere a autenticação com o banco, mediante sua senha. Essa verificação não emite cobrança e não confirma recebimento de dinheiro.
 
-Para manter um segredo ou certificado já salvo, deixe seu campo vazio. Cada cliente tem sua própria configuração. Salvar as credenciais não ativa pagamentos reais: as compras continuam em teste.
+Campos secretos vazios mantêm os dados já salvos. A tela não oferece modo de teste ou escolha de ambiente: as novas compras usam produção. Credenciais inválidas exibem um erro; corrija os campos antes de salvar. Para interromper novas compras, desative o módulo Financeiro; cobranças já emitidas continuam sendo verificadas.
 
 ### Usar seu próprio domínio no Portfólio
 
-1. Confira se seu plano inclui domínios próprios.
+1. Abra as configurações do Portfólio e confira a disponibilidade do domínio.
 2. Abra **Portfólio → Configurações → Domínio próprio**.
 3. Informe o endereço comprado na Hostinger, GoDaddy ou outro provedor e clique em **Conectar domínio**.
 4. No painel do provedor, adicione o registro **TXT** e o apontamento mostrados na plataforma. Para endereço sem www, use o registro **A** indicado em vez de CNAME.
@@ -560,27 +542,18 @@ Para manter um segredo ou certificado já salvo, deixe seu campo vazio. Cada cli
 
 O endereço antigo com slug continua funcionando. Para usar endereço com e sem www, cadastre os dois. Para desvincular, clique em **Remover domínio**.
 
-O administrador define o **Número máximo de domínios próprios** ao criar ou editar cada plano. Use zero para planos sem esse recurso.
+Domínios não dependem de planos comerciais.
 
 
-### Escolher Teste ou Produção no Financeiro
+### Acompanhar pagamentos
 
-O administrador abre **Módulos → Financeiro → Configurar** e seleciona o cliente.
-
-- **Modo Produção desligado:** mantém a compra de teste. O código não cobra dinheiro; ao copiar, aparece a confirmação simulada.
-- **Modo Produção ligado:** utiliza Pix real do Inter. Preencha as credenciais e os arquivos da conta recebedora, escolha o ambiente Produção e clique em **Salvar configuração**. A plataforma confere a autenticação antes de ativar.
-
-Defina também a validade do Pix e o intervalo de verificação. Não é necessário configurar webhook ou fluxo no n8n para os pagamentos.
-
-Na compra real, o visitante informa nome e CPF e aguarda o QR code. Depois de pagar no aplicativo do banco, a página confirma automaticamente. **Copiar o código não confirma um pagamento real.** Se recarregar a mesma aba, a compra pendente será retomada.
-
-Em **Financeiro**, o filtro **Vendas exibidas** separa vendas reais e de teste. A aba **Pagamentos Pix** mostra cobranças pendentes, confirmadas ou que precisam de conferência. Trocar para Teste não apaga vendas nem interrompe a verificação de Pix reais já emitidos.
+Em **Financeiro**, consulte **Pagamentos Pix** para ver cobranças pendentes, confirmadas ou que precisam de conferência. A confirmação é feita pelo Inter automaticamente. O filtro **Vendas exibidas** também permite consultar registros antigos de teste, separados das vendas reais. Não são emitidas novas compras simuladas.
 
 ### Proteção das configurações bancárias
 
 Na configuração do Financeiro, abra **Segurança bancária**. Informe sua senha de administrador, clique em **Configurar autenticador** e leia o QR no seu aplicativo autenticador. Digite o código mostrado no aplicativo e clique em **Ativar autenticador**. Guarde os códigos de recuperação em local seguro; eles aparecem uma única vez.
 
-Para alterar dados bancários em Produção ou desligar esse modo, informe sua senha e um novo código do autenticador. Cada código funciona uma única vez. Se já o utilizou, aguarde o próximo código do aplicativo. Um código de recuperação guardado também pode ser usado uma única vez.
+Para salvar ou alterar dados bancários de produção, informe sua senha e um novo código do autenticador. Cada código funciona uma única vez. Se já o utilizou, aguarde o próximo código do aplicativo. Um código de recuperação guardado também pode ser usado uma única vez.
 
 ### Conectar mantendo o WhatsApp Business no celular
 

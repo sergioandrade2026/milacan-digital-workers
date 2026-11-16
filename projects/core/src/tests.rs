@@ -286,75 +286,31 @@ fn isolation_and_customer_cannot_escalate() {
     assert!(team::remove(&mut db, &a, &b.user.id).is_err());
 }
 #[test]
-fn plan_is_unique_versioned_and_downgrade_preserves_usage() {
+fn retired_plans_cannot_mutate_modules_or_limit_catalog() {
     let mut db = db();
     let ad = admin(&mut db);
     let (_, a) = customer(&mut db, "a@example.com");
     let id = a.account_id.as_deref().unwrap();
-    crate::subscriptions::admin_assign(&mut db, &ad, id, "pro").unwrap();
-    let previous = crate::subscriptions::get(&db, id).unwrap();
-    let historical:Vec<String>=db.connection.prepare("SELECT module_key FROM core_plan_modules WHERE plan_key='pro' AND version=$1 ORDER BY module_key").unwrap().query_map(params![previous.plan.version],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
-    let draft = PlanDraft {
-        key: "pro".into(),
-        name: "Pro".into(),
-        enabled: true,
-        max_members: 2,
-        max_items: 200,
-        max_domains: 0,
-        modules: vec!["portfolio".into()],
-    };
-    plans::save(&mut db, &ad, draft).unwrap();
-    let preserved:Vec<String>=db.connection.prepare("SELECT module_key FROM core_plan_modules WHERE plan_key='pro' AND version=$1 ORDER BY module_key").unwrap().query_map(params![previous.plan.version],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
-    assert_eq!(historical, preserved);
-    let current = crate::subscriptions::get(&db, id).unwrap();
-    assert_eq!(current.plan.max_members, 2);
-    assert_eq!(current.plan.max_items, 200);
-    assert!(current.plan.version > previous.plan.version);
-    // An account saved by an older release must also resolve current conditions on read.
-    db.connection
-        .execute(
-            "UPDATE core_subscriptions SET plan_version=$1 WHERE account_id=$2",
-            params![previous.plan.version, id],
-        )
-        .unwrap();
-    assert_eq!(crate::subscriptions::get(&db, id).unwrap(), current);
+    assert!(plans::list(&db).unwrap().is_empty());
+    assert!(plans::save(&mut db, &ad, PlanDraft::default()).is_err());
+    assert!(crate::subscriptions::admin_assign(&mut db, &ad, id, "pro").is_err());
     modules::toggle(&mut db, &a, "portfolio", true).unwrap();
-    let mut checked_limit = false;
     crate::module_registry::catalog_mutation(&mut db, &a, |_, limit, _| {
-        assert_eq!(limit, 200);
-        checked_limit = true;
-        Ok(((), 0, 0))
+        assert!(limit > 1_000_000);
+        Ok(((), 500, 501))
     })
     .unwrap();
-    assert!(checked_limit);
-    assert_eq!(
-        plans::list(&db)
-            .unwrap()
-            .iter()
-            .find(|p| p.key == "pro")
-            .unwrap()
-            .version,
-        2
-    );
-    db.connection
-        .execute(
-            "UPDATE core_usage SET items=500 WHERE account_id=$1",
-            numamatsu_storage::params![id],
+    let subscriptions: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM core_subscriptions WHERE account_id=$1",
+            params![id],
+            |r| r.get(0),
         )
         .unwrap();
-    assert!(crate::subscriptions::admin_assign(&mut db, &ad, id, "basic").is_err());
-    assert_eq!(crate::subscriptions::get(&db, id).unwrap().plan.key, "pro");
-    assert_eq!(
-        db.connection
-            .query_row(
-                "SELECT count(*) FROM core_subscriptions WHERE account_id=$1",
-                numamatsu_storage::params![id],
-                |r| r.get::<_, i64>(0)
-            )
-            .unwrap(),
-        1
-    );
+    assert_eq!(subscriptions, 0);
 }
+
 #[test]
 fn module_access_checks_implementation_global_entitlement_permission_and_toggle() {
     let mut db = db();
@@ -371,32 +327,17 @@ fn module_access_checks_implementation_global_entitlement_permission_and_toggle(
     reduced.permissions.clear();
     assert!(modules::require(&db, &reduced, "portfolio").is_err());
     assert!(modules::toggle(&mut db, &reduced, "portfolio", false).is_err());
-    let draft = PlanDraft {
-        key: "empty".into(),
-        name: "Empty".into(),
-        enabled: true,
-        max_members: 1,
-        max_items: 100,
-        max_domains: 0,
-        modules: vec![],
-    };
-    plans::save(&mut db, &ad, draft).unwrap();
-    crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "empty")
-        .unwrap();
-    assert!(modules::require(&db, &a, "portfolio").is_err());
     assert!(
-        !modules::list(&db, &a)
-            .unwrap()
-            .iter()
-            .find(|m| m.manifest.key == "portfolio")
-            .unwrap()
-            .enabled
+        modules::require(&db, &a, "portfolio").is_err(),
+        "Reenabling globally does not reactivate the account"
     );
+    modules::toggle(&mut db, &a, "portfolio", true).unwrap();
+    assert!(modules::require(&db, &a, "portfolio").is_ok());
 }
 #[test]
 fn team_limits_owner_protection_and_immediate_revocation() {
     let mut db = db();
-    let ad = admin(&mut db);
+    let _ad = admin(&mut db);
     let (_, a) = customer(&mut db, "a@example.com");
     db.connection
         .execute(
@@ -405,9 +346,6 @@ fn team_limits_owner_protection_and_immediate_revocation() {
         )
         .unwrap();
     let (bt, b) = customer(&mut db, "b@example.com");
-    assert!(team::add(&mut db, &a, &b.user.id, MemberRole::Editor).is_err());
-    crate::subscriptions::admin_assign(&mut db, &ad, a.account_id.as_deref().unwrap(), "pro")
-        .unwrap();
     team::add(&mut db, &a, &b.user.id, MemberRole::Viewer).unwrap();
     let invitation = team::received(&db, &b).unwrap().remove(0);
     team::respond(&mut db, &b, &invitation.id, true).unwrap();
@@ -552,13 +490,7 @@ fn commercial_attendant_basic_controls_are_isolated_and_respect_admin_availabili
     assert_eq!(initial.manifest.name, "Atendente Comercial");
     assert!(initial.manifest.available && initial.globally_enabled && initial.entitled);
     assert!(!initial.enabled);
-    assert!(plans::list(&db)
-        .unwrap()
-        .iter()
-        .find(|p| p.key == "basic")
-        .unwrap()
-        .modules
-        .contains(&KEY.to_owned()));
+    assert!(plans::list(&db).unwrap().is_empty());
     assert!(state(&db, &ad).globally_enabled);
     assert!(modules::global_toggle(&mut db, &a, KEY, false).is_err());
     let mut restricted = a.clone();
@@ -586,11 +518,10 @@ fn commercial_attendant_basic_controls_are_isolated_and_respect_admin_availabili
     modules::toggle(&mut db, &a, KEY, true).unwrap();
     assert!(state(&db, &a).usable());
 
-    // Availability alone must not grant access to accounts on another plan.
-    crate::subscriptions::admin_assign(&mut db, &ad, b.account_id.as_deref().unwrap(), "pro")
-        .unwrap();
-    assert!(!state(&db, &b).entitled);
-    assert!(modules::toggle(&mut db, &b, KEY, true).is_err());
+    // No plan entitlement: admin availability and per-account activation decide access.
+    assert!(state(&db, &b).entitled);
+    modules::toggle(&mut db, &b, KEY, true).unwrap();
+    assert!(state(&db, &b).usable());
 }
 
 #[test]
@@ -607,19 +538,18 @@ fn commercial_attendant_migration_upgrades_existing_basic_versions_without_chang
         )
         .unwrap();
     let (_, a) = customer(&mut db, "existing-basic@example.com");
-    let previous = crate::subscriptions::get(&db, a.account_id.as_deref().unwrap()).unwrap();
+    let previous = crate::plans::infrastructure::get(&db.connection, "basic", None).unwrap();
     let schema: String = db
         .connection
         .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
         .unwrap();
     drop(db);
     let db = Database::open(&schema).unwrap();
-    let upgraded = crate::subscriptions::get(&db, a.account_id.as_deref().unwrap()).unwrap();
-    assert_eq!(upgraded.plan.version, previous.plan.version);
-    assert_eq!(upgraded.plan.max_members, 3);
-    assert_eq!(upgraded.plan.max_items, 250);
-    assert_eq!(upgraded.plan.max_domains, 1);
-    assert_eq!(upgraded.updated_at, previous.updated_at);
+    let upgraded = crate::plans::infrastructure::get(&db.connection, "basic", None).unwrap();
+    assert_eq!(upgraded.version, previous.version);
+    assert_eq!(upgraded.max_members, 3);
+    assert_eq!(upgraded.max_items, 250);
+    assert_eq!(upgraded.max_domains, 1);
     for version in [1, 2] {
         let plan =
             crate::plans::infrastructure::get(&db.connection, "basic", Some(version)).unwrap();
@@ -800,12 +730,11 @@ fn company(db: &mut Database, email: &str) -> crate::identity::domain::Session {
 #[test]
 fn invitations_require_consent_and_scope_permissions_to_the_company() {
     let mut db = db();
-    let ad = admin(&mut db);
+    let _ad = admin(&mut db);
     let owner = company(&mut db, "empresa@example.com");
     let (token, person) = customer(&mut db, "pessoa@example.com");
     let (_, other) = customer(&mut db, "outro@example.com");
     let account = owner.account_id.as_deref().unwrap();
-    crate::subscriptions::admin_assign(&mut db, &ad, account, "pro").unwrap();
     let invitation = team::invite(
         &mut db,
         &owner,
@@ -854,15 +783,10 @@ fn invitations_require_consent_and_scope_permissions_to_the_company() {
 #[test]
 fn invitations_can_be_declined_cancelled_expired_and_rechecked_against_capacity() {
     let mut db = db();
-    let ad = admin(&mut db);
+    let _ad = admin(&mut db);
     let owner = company(&mut db, "empresa2@example.com");
     let (_, person) = customer(&mut db, "pessoa2@example.com");
-    let account = owner.account_id.as_deref().unwrap();
-    assert!(
-        team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).is_err(),
-        "Basic inclui apenas o proprietário"
-    );
-    crate::subscriptions::admin_assign(&mut db, &ad, account, "pro").unwrap();
+    let _account = owner.account_id.as_deref().unwrap();
     let invite =
         team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
     team::respond(&mut db, &person, &invite, false).unwrap();
@@ -882,38 +806,8 @@ fn invitations_can_be_declined_cancelled_expired_and_rechecked_against_capacity(
     assert!(team::respond(&mut db, &person, &invite, true).is_err());
     let invite =
         team::invite(&mut db, &owner, &person.user.id, MemberRole::Viewer, vec![]).unwrap();
-    plans::save(
-        &mut db,
-        &ad,
-        PlanDraft {
-            key: "pro".into(),
-            name: "Pro".into(),
-            enabled: true,
-            max_members: 1,
-            max_items: 50,
-            max_domains: 0,
-            modules: vec!["portfolio".into()],
-        },
-    )
-    .unwrap();
-    db.connection
-        .execute(
-            "UPDATE core_subscriptions SET plan_version=1 WHERE account_id=$1",
-            params![account],
-        )
-        .unwrap();
-    assert_eq!(
-        crate::subscriptions::get(&db, account)
-            .unwrap()
-            .plan
-            .max_members,
-        1
-    );
-
-    assert!(team::respond(&mut db, &person, &invite, true)
-        .unwrap_err()
-        .contains("Limite máximo"));
-    assert_eq!(team::list(&db, &owner).unwrap().len(), 1);
+    team::respond(&mut db, &person, &invite, true).unwrap();
+    assert_eq!(team::list(&db, &owner).unwrap().len(), 2);
     assert!(
         team::invite(&mut db, &person, &owner.user.id, MemberRole::Viewer, vec![]).is_err(),
         "Conta individual não gerencia equipes"
@@ -925,7 +819,6 @@ fn administrative_save_is_atomic_and_preserves_contract_when_only_status_changes
     let ad = admin(&mut db);
     let owner = company(&mut db, "empresa3@example.com");
     let account = owner.account_id.as_deref().unwrap();
-    crate::subscriptions::admin_assign(&mut db, &ad, account, "pro").unwrap();
     db.connection
         .execute(
             "UPDATE core_usage SET items=500 WHERE account_id=$1",
@@ -938,10 +831,7 @@ fn administrative_save_is_atomic_and_preserves_contract_when_only_status_changes
         )
         .is_err()
     );
-    assert_eq!(
-        crate::subscriptions::get(&db, account).unwrap().plan.key,
-        "pro"
-    );
+    assert!(crate::subscriptions::get(&db, account).is_err());
     assert!(db
         .connection
         .query_row(
@@ -951,7 +841,7 @@ fn administrative_save_is_atomic_and_preserves_contract_when_only_status_changes
         )
         .unwrap());
     crate::administration::infrastructure::use_cases::save_account_settings(
-        &mut db, &ad, account, "pro", false,
+        &mut db, &ad, account, "", false,
     )
     .unwrap();
     assert!(!db
@@ -968,4 +858,29 @@ fn administrative_save_is_atomic_and_preserves_contract_when_only_status_changes
         )
         .is_err()
     );
+}
+
+#[test]
+fn company_binding_is_admin_only_singleton_and_persistent() {
+    let mut db = db();
+    let ad = admin(&mut db);
+    let (_, a) = customer(&mut db, "milacan@example.com");
+    let (_, b) = customer(&mut db, "legacy@example.com");
+    let id = a.account_id.as_deref().unwrap();
+    let other = b.account_id.as_deref().unwrap();
+    assert!(crate::company::require(&db, id).is_err());
+    assert!(crate::company::bind(&mut db, &a, id).is_err());
+    assert!(crate::company::bind(&mut db, &ad, "missing").is_err());
+    crate::company::bind(&mut db, &ad, id).unwrap();
+    crate::company::bind(&mut db, &ad, id).unwrap();
+    assert!(crate::company::require(&db, id).is_ok());
+    assert!(crate::company::require(&db, other).is_err());
+    assert!(crate::company::bind(&mut db, &ad, other).is_err());
+    let schema: String = db
+        .connection
+        .query_row("SELECT current_schema()::text", params![], |r| r.get(0))
+        .unwrap();
+    drop(db);
+    let db = Database::open(&schema).unwrap();
+    assert_eq!(crate::company::selected(&db).unwrap().as_deref(), Some(id));
 }

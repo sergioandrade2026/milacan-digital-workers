@@ -1,59 +1,33 @@
-# Inter PJ Pix — Teste e Produção
+# Milacan — Pix Inter PJ em produção
 
-## Configuração no administrador
+O administrador configura a conta PJ recebedora em **Dashboard → Inter PJ · Pix** (também em **Módulos → Financeiro → Configurar**). Primeiro define a conta Milacan desta instalação. O vínculo é único e auditado; outra empresa não pode substituí-lo pela interface. As contas e cobranças antigas são preservadas.
 
-Abra **Módulos → Financeiro → Configurar**, selecione o cliente e configure:
+## Configuração
 
-- **Modo Produção** desligado: compra simulada, como antes. Copiar confirma somente uma venda de teste.
-- **Modo Produção** ligado: cobrança Pix real do Inter, confirmada exclusivamente por consulta autenticada ao banco.
-- **Validade do Pix**: de 1 minuto a 24 horas.
-- **Intervalo de verificação**: de 15 a 300 segundos.
-- **Ambiente Inter**, Client ID, Client Secret, certificado PEM, chave privada PEM sem senha, chave Pix e conta corrente opcional.
+Preencha Client ID, Client Secret, certificado PEM, chave privada PEM sem senha, chave Pix cadastrada na conta Inter PJ e conta corrente opcional (somente números). Validade: 1–1440 minutos. Consulta: 15–300 segundos. Os hosts oficiais do Inter são fixos, TLS validado e sem redirecionamentos.
 
-Produção exige o ambiente de produção do Inter. Ao salvar nesse modo, a plataforma valida os campos e autentica com OAuth2 e mTLS antes de persistir a ativação. O modo Teste pode ser salvo sem credenciais; campos secretos vazios preservam os anteriores. Configuração e troca de modo são exclusivas do administrador e exigem a senha atual. Mudanças de/para Produção exigem também o autenticador TOTP ou um código de recuperação de uso único, configurados em Segurança bancária. Contas existentes continuam em Teste após a migração.
+O backend força modo e ambiente de produção em toda gravação administrativa. Exige senha atual e TOTP novo ou código de recuperação de uso único. Antes de persistir, verifica configuração, OAuth2/mTLS e revalida autorização. Campos secretos vazios preservam os valores anteriores. O retorno ao formulário nunca inclui Client Secret, certificado ou chave privada.
 
-O ambiente Sandbox do banco é uma opção técnica de autenticação/homologação; o modo público Teste sempre mantém o simulador local, sem emitir cobranças bancárias. O botão **Testar conexão salva** verifica a autenticação, sem criar Pix.
+Não existe botão para ativar simulador ou selecionar sandbox na interface. Configurações legadas de teste não são convertidas em produção automaticamente: precisam ser salvas e validadas pelo administrador. Sem produção configurada, o checkout rejeita a compra; nunca cria pedido de teste como fallback. O endpoint legado de confirmar simulação rejeita todas as chamadas.
 
-A variável antiga `NUMAMATSU_INTER_PRODUCTION_ENABLED` não é mais utilizada: o modo salvo no administrador é a configuração efetiva por cliente. Não é necessário editar o servidor para alternar o modo.
+## Compra e conciliação
 
-## Compra em produção
+1. O servidor verifica empresa Milacan, publicação, produto ativo/publicado, Financeiro liberado/ativo e preço vigente.
+2. Valida nome e CPF (formato e dígitos; não consulta Receita Federal). O preço vem do servidor.
+3. Persiste pedido e reserva idempotente com txid antes da comunicação bancária.
+4. O worker consulta antes de emitir, usa PUT no mesmo txid e obtém o QR e o Pix copia e cola do Inter.
+5. Copiar somente copia. O comprador paga no banco de sua preferência.
+6. A conciliação autenticada valida txid, chave, valor, calendário e identificadores dos recebimentos. Recebimento e venda real são registrados na mesma transação; repetição não duplica receita.
+7. A página acompanha o estado e permite retomada por identificador opaco em sessionStorage, sem guardar CPF ou credenciais no navegador.
 
-1. O servidor identifica a empresa pelo portfólio e confere conta, publicação, módulo e preço.
-2. O visitante informa nome e CPF. A validação de CPF confere formato e dígitos verificadores; não consulta a Receita Federal.
-3. O pedido e a solicitação idempotente são gravados antes de contatar o banco. Valor, desconto e item vêm do servidor. A resposta inicial pode mostrar **Preparando seu Pix**.
-4. O conciliador consulta o txid; somente cria a cobrança por PUT se ela ainda não existe e a conexão atual continua habilitada para essa criação.
-5. O código e o QR reais são obtidos do Inter. Copiar apenas copia: não confirma pagamento nem registra venda.
-6. O conciliador confere txid, chave, valor, calendário, recebimentos e seus identificadores. Somente uma confirmação bancária válida registra a venda real.
-7. A página acompanha o estado automaticamente e retorna ao produto/serviço após a confirmação. A aba guarda somente o identificador imprevisível da compra em sessionStorage, permitindo retomada ao recarregar, sem armazenar CPF ou credenciais no navegador.
+Não é necessário usar n8n ou webhook bancário para confirmar. A fila, tentativas, leases e versões de credenciais são persistidas. Falhas de rede não recriam cobranças com outro txid. Desativar Financeiro bloqueia novas emissões, mas mantém conciliação das antigas. Expiradas são conferidas por até 48 horas para recebimentos tardios. Dados inconsistentes ficam em conferência, sem confirmação falsa.
 
-O link com slug e o domínio próprio usam o mesmo fluxo, com verificação da origem HTTPS exata e CSRF. Uma consulta pública exige conta, item e identificador corretos e não retorna CPF, nome do comprador ou credenciais.
+## Segredos e operação
 
-## Confirmação automática e recuperação
+Credenciais e payload com CPF usam AES-256-GCM e vínculo à conta/solicitação. Preserve `$NUMAMATSU_DATA_DIR/private-integrations/inter-encryption.key` e o volume em backups; não renomeie o diretório por causa da marca. Réplicas precisam compartilhar a chave protegida. Nunca colocar segredos no Git, logs, frontend ou n8n.
 
-A aplicação inicia um conciliador com até quatro consultas concorrentes. A fila, os bloqueios temporários de processamento, as tentativas, os estados e os erros são persistidos no PostgreSQL. Não é preciso configurar webhook do Inter nem n8n para receber confirmação.
+O worker já é iniciado pela aplicação. A política de emissão agora exige também o vínculo Milacan. Vendas históricas de teste ficam separadas e não são receita real; a consulta dessas vendas não permite emitir novas simulações. Não foram adicionados reembolsos, cancelamentos bancários, Pix recorrente ou movimentação automática de estoque.
 
-Novas tentativas usam o mesmo txid e o mesmo payload, consultando antes de criar. Uma falha de rede depois de um PUT não gera outra cobrança. O token de processamento impede que um trabalhador antigo altere o resultado de outro.
+Salvar exige credenciais reais válidas da conta PJ e permissões `cob.read cob.write` habilitadas no Inter. Verificar conexão comprova autenticação, não um recebimento completo. A entrega de código não equivale à configuração bancária em produção: não foram fornecidos segredos nem realizado Pix real nesta sessão.
 
-Os recebimentos têm unicidade por ambiente bancário e endToEndId. Recebimentos, estado da cobrança e venda são atualizados na mesma transação. Uma confirmação repetida não duplica receita. O horário de recebimento do banco determina a data da venda.
-
-Erros de autenticação e rede permanecem na fila; respostas inconsistentes exigem conferência e não produzem confirmação falsa. Cobranças expiradas continuam sendo conferidas por até 48 horas desde a criação para capturar uma confirmação tardia. Pendências sem resposta conclusiva continuam sendo verificadas. Cobranças recusadas/encerradas não são recriadas automaticamente.
-
-Selecionar Teste não cancela Pix já emitidos: as cobranças reais existentes continuam sendo conciliadas. Solicitações ainda não emitidas não criam novos Pix de produção depois da desativação. Alterações de conexão preservam versões criptografadas para consultar cobranças anteriores, e certificados/segredos da mesma identidade podem ser renovados.
-
-## Financeiro e relatórios
-
-Vendas simuladas e reais ficam separadas. O filtro **Vendas exibidas** permite consultar o modo atual, as vendas reais ou as de teste, sem alterar o modo de cobrança. Indicadores, gráficos, insights e CSV usam a seleção correspondente. Os relatórios são atualizados periodicamente enquanto o painel está visível.
-
-A aba **Pagamentos Pix** mostra as últimas 100 cobranças reais e seus estados, incluindo pendências e problemas de consulta. Dados inconsistentes ou devoluções detectadas exigem conferência no Inter. Este módulo não inicia devoluções, cancelamentos bancários, Pix recorrente ou cobranças com vencimento; não há automação de movimentação de estoque nessa entrega.
-
-## Credenciais e operação
-
-As credenciais e o pedido bancário (incluindo CPF) usam AES-256-GCM com vínculo à empresa e à solicitação. A chave fica em `$NUMAMATSU_DATA_DIR/private-integrations/inter-encryption.key`, com permissão restrita. Preserve o volume e seus backups. Réplicas precisam compartilhar essa mesma chave protegida.
-
-Os hosts são oficiais e fixos; TLS é validado e redirecionamentos são recusados. OAuth usa `cob.read cob.write`, cache limitado por empresa e credenciais e uma renovação após HTTP 401. O cartão/configuração não recebe endpoint arbitrário do usuário.
-
-Os campos devem pertencer à conta Inter PJ recebedora e a chave Pix precisa estar cadastrada nela. A autenticação não comprova um pagamento de ponta a ponta: o recebimento efetivo depende da conta habilitada no banco e do pagamento feito pelo comprador.
-
-Referência: [SDK oficial Inter](https://github.com/inter-co/pj-sdk-python/tree/594744c905ca402d9771f943753420ce334eb594), comparando OAuth, mTLS, cobrança imediata e consulta. Os testes usam PostgreSQL e servidor bancário local exigindo certificado de cliente. Nenhuma cobrança ou transferência real foi feita durante a implementação.
-
-A revisão de segurança e seus limites estão em [seguranca-financeiro-2026-11-07.md](seguranca-financeiro-2026-11-07.md). O banco também impõe invariantes de liquidação/imutabilidade e a trilha financeira append-only.
+As revisões datadas anteriores descrevem o sistema à época; a especificação atual em `contexto.md` prevalece sobre trechos antigos de planos, multiempresa e simulação.

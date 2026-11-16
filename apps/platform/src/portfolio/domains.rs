@@ -96,11 +96,7 @@ fn access(csrf: Option<&str>) -> Result<String, ServerFnError> {
 #[server]
 pub async fn list() -> Result<(Vec<Domain>, u32, String, String, bool), ServerFnError> {
     let a = access(None)?;
-    let db =
-        numamatsu_core::runtime::database::Database::configured().map_err(ServerFnError::new)?;
-    let plan = numamatsu_core::subscriptions::get(&db, &a)
-        .map_err(ServerFnError::new)?
-        .plan;
+    let max_domains = 1000; // Technical ceiling, independent of commercial plans.
     let ipv4 = match std::env::var("NUMAMATSU_DOMAIN_IPV4") {
         Ok(ip) => ip,
         Err(_) => dns(&target(), "A")
@@ -126,7 +122,7 @@ pub async fn list() -> Result<(Vec<Domain>, u32, String, String, bool), ServerFn
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .is_some_and(|v| v["enabled"].as_bool() == Some(true));
-    Ok((entries, plan.max_domains, target(), ipv4, ready))
+    Ok((entries, max_domains, target(), ipv4, ready))
 }
 #[cfg(feature = "server")]
 fn target() -> String {
@@ -317,8 +313,8 @@ pub fn DomainManager() -> Element {
        Some(Ok((entries,limit,target,ipv4,ready)))=>rsx!{
         div{class:"mt-3",span{class:"badge",if *ready{"HTTPS automático pronto"}else{"HTTPS em preparação"}}}
      if !*ready{p{class:"mt-3 text-sm text-slate-600","Você pode configurar o DNS. A abertura segura do domínio ficará disponível quando a preparação terminar."}}
-     p{class:"mt-2 text-sm text-slate-600","Domínios no plano: {entries.len()} de {limit}"}
-        if *limit==0{p{class:"mt-3 text-sm text-slate-600","Escolha um plano com domínio próprio para conectar seu endereço."}}
+     p{class:"mt-2 text-sm text-slate-600","Domínios configurados: {entries.len()} de {limit}"}
+        if *limit==0{p{class:"mt-3 text-sm text-slate-600","Domínios próprios indisponíveis nesta instalação."}}
         form{class:"mt-5 flex flex-col gap-3 sm:flex-row sm:items-end",onsubmit:move|e|{
          e.prevent_default();async move{busy.set(true);success.set(false);let result=async{let csrf=crate::identity::api::csrf().await?;add(host(),csrf).await}.await;match result{Ok(_)=>{host.set(String::new());success.set(true);message.set("Domínio cadastrado. Configure os registros DNS abaixo.".into());data.restart();},Err(e)=>message.set(e.to_string())}busy.set(false);}
         },

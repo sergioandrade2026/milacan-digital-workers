@@ -16,7 +16,7 @@ pub fn Portfolio(#[props(default="items".to_owned())] initial_tab: String) -> El
         return rsx! {
             numamatsu_ui::Empty {
                 title: "Portfólio indisponível",
-                description: "Selecione um plano compatível e ative o módulo na página Módulos.",
+                description: "Solicite a liberação ao administrador e ative o módulo na página Módulos.",
             }
         };
     }
