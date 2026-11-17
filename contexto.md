@@ -100,7 +100,7 @@ Site e configurações substitui selects de template/paleta por cartões visuais
 
 `projects/portfolio/src/templates` contém DTOs, validação, compilador Rust com scraper/html5ever e persistência. Migração Portfólio 004: templates globais, páginas com índice único `(template,slug)`, seleção por conta e valores por `(account,template)`. Templates novos começam indisponíveis. Exigem uma página inicial (slug vazio) para disponibilização. Exclusão em cascata de páginas, escolhas e valores; indisponibilidade e exclusão retornam às aparências nativas sem apagar configurações do Portfólio.
 
-HTML UTF-8 de até 1 MB/página, sem limite fixo de quantidade de páginas; validar slugs, IDs duplicados, profundidade e número de nós. Compilar em AST serializável de tags/atributos aceitos; ignorar scripts, handlers, URLs executáveis e CSS com imports/URLs. Renderizador cria VNodes Dioxus a partir de templates estáticos finitos, sem `dangerous_inner_html`, compilação de Rust enviado ou alocação estática ilimitada. Tailwind Browser 4.3.3 é empacotado localmente em `assets/template-tailwind.js`, sem CDN; atualizar via `npm run vendor:templates`. O CSS de utilitários importados é gerado no navegador.
+HTML UTF-8 de até 1 MB/página, sem limite fixo de quantidade de páginas; validar slugs, IDs duplicados, profundidade e número de nós. Compilar em AST serializável de tags/atributos aceitos; ignorar scripts, handlers, URLs executáveis e CSS com imports/URLs. Renderizador cria VNodes Dioxus a partir de templates estáticos finitos, sem `dangerous_inner_html`, compilação de Rust enviado ou alocação estática ilimitada. Tailwind Browser 4.3.5 é empacotado localmente em `assets/template-tailwind.js`, sem CDN; atualizar via `npm run vendor:templates`. O CSS de utilitários importados é gerado no navegador.
 
 Admin `/admin/templates`: criar, editar, importar/colar HTML, nome/slug por página, detectar IDs, campos, prévia, disponibilizar, excluir. APIs exigem admin e CSRF para escrita. Cliente em Site e configurações: galeria, campos personalizados e aplicar. Não aceitar conta do navegador. Fontes automáticas usam Settings; catálogo recebe apenas itens públicos e respeita preço/estoque ocultos. IDs ausentes não são erros; campos obrigatórios sem vínculo não bloqueiam aplicação. Link e imagem atualizam atributos; textos viram nós de texto escapados.
 
@@ -169,7 +169,7 @@ O CI bloqueava antes da implantação por RUSTSEC-2026-0523/0524 (`quinn-proto` 
 
 ## Proteção do catálogo contra importações concorrentes — 17/11/2026
 
-A listagem administrativa, o seletor de itens do atendente e o catálogo público usam paginação por cursor `(created_at,id)` com busca no banco, não filtragem de uma lista completa em memória. Cada página tem 50 itens por padrão e no máximo 100. A migração Portfólio 009 cria o índice por conta e ordem de navegação. Templates/previews usam uma primeira página limitada; o componente público permite navegar e buscar no catálogo completo.
+A listagem administrativa, o seletor de itens do atendente e o catálogo público usam paginação por cursor `(created_at,id)` com busca no banco, não filtragem de uma lista completa em memória. As telas mostram 12 itens por página. A consulta técnica de contexto mantém lotes padrão de 50 itens e máximo de 100. A migração Portfólio 009 cria o índice por conta e ordem de navegação. Templates/previews usam uma primeira página limitada; o componente público permite navegar e buscar no catálogo completo.
 
 O contexto HTTP também é paginado: `cursor`, `search`, `id`, `limit` são parâmetros de query; `next_cursor=null` indica o fim. Filtros de publicação, categoria e exclusão são aplicados em SQL antes do limite e a projeção de preço/estoque continua sendo revalidada em cada página. Nunca tratar uma página parcial como ausência de produto ou de preço.
 
@@ -185,3 +185,5 @@ A tela de preços usa a mesma paginação e consulta apenas os preços dos IDs d
 ## Dependência de tempo do servidor — 17/11/2026
 
 O patch local `vendor/dioxus-server` mantém o framework/CLI estável 0.7.10 e remove `chrono` do grafo, usando `SystemTime`/`Duration` no cache SSR. Preserva nomes de arquivo em segundos Unix hexadecimais; corrige a idade negativa de entradas em memória, rejeita timestamps futuros e usa aritmética verificada na leitura. `RenderFreshness::timestamp()` retorna `SystemTime`. O patch é documentado, tem licenças preservadas, hashes de integridade e testes de validade/arquivos legados em `apps/platform/tests/dioxus_cache_time.rs`. Não adicionar ignore de RustSec; manter `cargo audit --deny warnings`.
+
+O build de CSS usa `@tailwindcss/postcss` 4.3.5 e PostCSS 8.5.33 por `npm run css`, sem a dependência de watcher/picomatch da CLI. Ativos Tailwind e o bundle de templates são versionados localmente.

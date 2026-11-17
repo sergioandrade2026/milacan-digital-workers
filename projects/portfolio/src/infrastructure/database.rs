@@ -148,7 +148,7 @@ mod tests {
         let mut pages = 0;
         loop {
             let page = repo.items_page(&account, &query, true, None, &[]).unwrap();
-            assert!(page.items.len() <= 50);
+            assert!(page.items.len() <= 12);
             for item in page.items {
                 assert!(seen.insert(item.id));
             }
@@ -158,7 +158,7 @@ mod tests {
                 None => break,
             }
         }
-        assert_eq!((seen.len(), pages), (125, 3));
+        assert_eq!((seen.len(), pages), (125, 11));
         let search = PageQuery {
             search: "Produto 0".into(),
             ..Default::default()
@@ -185,7 +185,7 @@ mod tests {
                 &excluded,
             )
             .unwrap();
-        assert_eq!(page.items.len(), 50);
+        assert_eq!(page.items.len(), 12);
         assert!(page.items.iter().all(|i| !excluded.contains(&i.id)));
         assert!(page.next_cursor.is_some());
         assert!(repo

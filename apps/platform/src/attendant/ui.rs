@@ -194,7 +194,7 @@ fn Configuration(
                         }
                     }
                     p { class: "mt-2 text-xs text-slate-500",
-                        "Busca aplicada a todo o catálogo. Cada página mostra até 50 itens."
+                        "Busca aplicada a todo o catálogo. Cada página mostra até 12 itens."
                     }
                     div { class: "actions",
                         button { r#type: "button", class: "button secondary", disabled: history.read().is_empty(), onclick: move |_| {

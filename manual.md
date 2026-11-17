@@ -534,7 +534,7 @@ O responsável configura o app no site da Meta e conecta as credenciais de Whats
 
 ## Catálogos grandes e cadastros simultâneos
 
-As telas de catálogo e de seleção do atendente mostram 50 itens por página. Use **Anterior**, **Próxima** e a busca para encontrar qualquer produto, incluindo os mais antigos. A busca é feita no banco e não se limita à página visível. A visualização de templates é uma amostra limitada.
+As telas de catálogo, preços e seleção do atendente mostram 12 itens por página. Use **Anterior**, **Próxima** e a busca para encontrar qualquer produto, incluindo os mais antigos. A busca é feita no banco e não se limita à página visível. A visualização de templates é uma amostra limitada.
 
 Se dois cadastros de produtos da mesma conta ocorrerem simultaneamente, um poderá receber “Catálogo ocupado”. Aguarde a conclusão do primeiro e confira se o produto já existe antes de tentar novamente. Importações devem usar uma fila sequencial e não repetir automaticamente um cadastro cujo resultado seja desconhecido.
 

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 pub const MAX_ITEM_IMAGES: usize = 12;
-pub const CATALOG_PAGE_SIZE: u32 = 50;
+pub const CATALOG_PAGE_SIZE: u32 = 12;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PageQuery {

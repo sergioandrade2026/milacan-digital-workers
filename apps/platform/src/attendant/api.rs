@@ -182,7 +182,11 @@ fn authorized_projection(
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let mut portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
-    let mut page_query = numamatsu_portfolio::catalog::domain::PageQuery::default();
+    // HTTP context batches are independent of the number of cards on screen.
+    let mut page_query = numamatsu_portfolio::catalog::domain::PageQuery {
+        limit: 50,
+        ..Default::default()
+    };
     let request = crate::transport::security::context()?;
     let uri = request.parts_mut().uri.to_string();
     let url = reqwest::Url::parse(&format!("http://context.local{uri}"))
