@@ -10,7 +10,8 @@ const node = name => workflow.nodes.find(n => n.name === name);
 test('WhatsApp talks directly to n8n; platform only supplies HTTP context', () => {
   assert.equal(node('WhatsApp Trigger').type, 'n8n-nodes-base.whatsAppTrigger');
   assert.equal(node('Send message').type, 'n8n-nodes-base.whatsApp');
-  assert.equal(workflow.connections['Buscar contexto Milacan'].main[0][0].node, 'AI Agent');
+  assert.equal(workflow.connections['Buscar contexto Milacan'].main[0][0].node, 'Unir páginas autorizadas');
+  assert.equal(workflow.connections['Unir páginas autorizadas'].main[0][0].node, 'AI Agent');
   assert.equal(workflow.connections['AI Agent'].main[0][0].node, 'Send message');
   assert.equal(node('Buscar contexto Milacan').parameters.method, 'POST');
   assert.equal(node('Buscar contexto Milacan').parameters.genericAuthType, 'httpHeaderAuth');
@@ -52,4 +53,30 @@ test('configured export preserves the existing model, WhatsApp credentials and r
   assert.equal(configured.nodes.find(n => n.name === 'Google Gemini Chat Model').parameters.modelName, 'models/gemini-3.1-flash-lite');
   assert.equal(configured.active, false);
   assert.equal(configured.settings.saveDataSuccessExecution, 'none');
+});
+
+
+test('pagination merges every page once and preserves each sender pairing', () => {
+  const run = new Function('$input', node('Unir páginas autorizadas').parameters.jsCode);
+  const page = (uuid, next_cursor = null) => ({company_id:'milacan', items:[{uuid, price_cents:12500}], categories:[], next_cursor});
+  const result = run({all: () => [
+    {json:page('a','cursor'),pairedItem:{item:0}},
+    {json:page('b'),pairedItem:{item:0}},
+    {json:page('c'),pairedItem:{item:1}},
+  ]});
+  assert.equal(result.length,2);
+  assert.deepEqual(result[0].json.items.map(i=>i.uuid), ['a','b']);
+  assert.equal(result[0].json.items[1].price_cents,12500);
+  assert.deepEqual(result.map(i=>i.pairedItem.item),[0,2]);
+  assert.throws(()=>run({all:()=>[{json:page('a','unfinished')}]}),/incompleto/);
+  assert.throws(()=>run({all:()=>[{json:page('a')},{json:{...page('b'),company_id:'other'}}]}),/inconsistente/);
+});
+
+test('HTTP pagination has a stop condition and bounded sequential requests', () => {
+  const pagination = node('Buscar contexto Milacan').parameters.options.pagination.pagination;
+  assert.equal(pagination.maxRequests,20);
+  assert.ok(pagination.requestInterval >= 300);
+  const expression = pagination.completeExpression.slice(3,-3).trim();
+  assert.equal(vm.runInNewContext(expression,{$response:{body:{next_cursor:null}}}),true);
+  assert.equal(vm.runInNewContext(expression,{$response:{body:{next_cursor:'next'}}}),false);
 });

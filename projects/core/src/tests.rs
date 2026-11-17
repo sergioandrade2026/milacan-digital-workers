@@ -297,7 +297,7 @@ fn retired_plans_cannot_mutate_modules_or_limit_catalog() {
     modules::toggle(&mut db, &a, "portfolio", true).unwrap();
     crate::module_registry::catalog_mutation(&mut db, &a, |_, limit, _| {
         assert!(limit > 1_000_000);
-        Ok(((), 500, 501))
+        Ok(((), 1))
     })
     .unwrap();
     let subscriptions: i64 = db

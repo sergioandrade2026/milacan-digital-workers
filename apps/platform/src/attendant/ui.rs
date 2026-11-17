@@ -1,15 +1,13 @@
 use dioxus::prelude::*;
-use numamatsu_commercial_attendant::domain::{Category, Overview, SharedItem};
+use numamatsu_commercial_attendant::domain::{Category, Overview};
 #[component]
 pub fn Attendant() -> Element {
     let mut data = use_server_future(super::api::overview)?;
     let categories = use_server_future(super::api::available_categories)?;
-    let items = use_server_future(super::api::shareable_items)?;
-    let items = items.suspend()?;
     let loaded = data.suspend()?;
     let categories = categories.suspend()?;
-    match (loaded(), categories(), items()) {
-        (Ok(overview), Ok(categories), Ok(items)) => rsx! {
+    match (loaded(), categories()) {
+        (Ok(overview), Ok(categories)) => rsx! {
             div { class: "page-heading",
                 p { class: "eyebrow", "ATENDENTE COMERCIAL" }
                 h1 { "Seu catálogo, com acesso controlado." }
@@ -20,7 +18,6 @@ pub fn Attendant() -> Element {
             Configuration {
                 overview,
                 categories,
-                items,
                 onrefresh: move |_| data.restart(),
             }
         },
@@ -50,13 +47,26 @@ fn elapsed(now: i64, then: i64) -> String {
 fn Configuration(
     overview: Overview,
     categories: Vec<Category>,
-    items: Vec<SharedItem>,
     onrefresh: EventHandler<()>,
 ) -> Element {
     let mut settings = use_signal(|| overview.settings.clone());
     let mut busy = use_signal(|| false);
     let mut message = use_signal(String::new);
     let mut search = use_signal(String::new);
+    let mut cursor = use_signal(|| None::<String>);
+    let mut history = use_signal(Vec::<Option<String>>::new);
+    let page = use_server_future(move || {
+        super::api::shareable_items(numamatsu_portfolio::catalog::domain::PageQuery {
+            search: search(),
+            cursor: cursor(),
+            ..Default::default()
+        })
+    })?;
+    let loaded = page.suspend()?;
+    let (items, next_cursor) = match loaded() {
+        Ok(page) => page,
+        Err(error) => return rsx! { numamatsu_ui::Notice { message: error.to_string() } },
+    };
     rsx! {
         div { class: "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]",
             form {
@@ -140,7 +150,7 @@ fn Configuration(
                             r#type: "search",
                             placeholder: "Nome ou ID",
                             value: search(),
-                            oninput: move |e| search.set(e.value()),
+                            oninput: move |e| { cursor.set(None); history.write().clear(); search.set(e.value()); },
                         }
                     }
                     div { class: "max-h-80 overflow-y-auto rounded-xl border border-slate-200 p-3",
@@ -184,7 +194,16 @@ fn Configuration(
                         }
                     }
                     p { class: "mt-2 text-xs text-slate-500",
-                        "Mostrando até 100 resultados. Use a busca para encontrar um item específico."
+                        "Busca aplicada a todo o catálogo. Cada página mostra até 50 itens."
+                    }
+                    div { class: "actions",
+                        button { r#type: "button", class: "button secondary", disabled: history.read().is_empty(), onclick: move |_| {
+                            if let Some(prior) = history.write().pop() { cursor.set(prior); }
+                        }, "Anterior" }
+                        button { r#type: "button", class: "button secondary", disabled: next_cursor.is_none(), onclick: {
+                            let next = next_cursor.clone();
+                            move |_| { if let Some(next) = next.clone() { history.write().push(cursor()); cursor.set(Some(next)); } }
+                        }, "Próxima" }
                     }
                     h3 { class: "mt-6", "Informações permitidas" }
                     p { class: "text-sm text-slate-500",

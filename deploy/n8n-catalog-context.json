@@ -120,6 +120,25 @@
             "response": {
               "responseFormat": "json"
             }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "cursor",
+                    "value": "={{ $pageCount === 0 ? '' : $response.body.next_cursor }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.next_cursor }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20,
+              "requestInterval": 300
+            }
           }
         }
       },
@@ -131,6 +150,19 @@
       ],
       "id": "34ee1be3-ccfe-4338-932c-21cc2374361e",
       "name": "Buscar contexto Milacan"
+    },
+    {
+      "parameters": {
+        "jsCode": "const groups = new Map();\nfor (const [index, row] of $input.all().entries()) {\n  const pairing = Array.isArray(row.pairedItem) ? row.pairedItem : [row.pairedItem ?? {item: 0}];\n  if (pairing.length !== 1) throw new Error('Origem da mensagem ambígua');\n  const source = pairing[0].item;\n  if (!groups.has(source)) groups.set(source, {pages: [], index});\n  groups.get(source).pages.push(row.json);\n}\nif (!groups.size) throw new Error('Contexto inválido');\nreturn [...groups.values()].map(({pages, index}) => {\n  if (pages.some(p => !p.company_id || !Array.isArray(p.items) || !Array.isArray(p.categories))) throw new Error('Contexto inválido');\n  if (pages.at(-1).next_cursor) throw new Error('Catálogo excede o limite seguro desta execução. Consulte por nome/ID; não responda com contexto incompleto.');\n  if (pages.some(p => p.company_id !== pages[0].company_id)) throw new Error('Empresa inconsistente');\n  const items = [...new Map(pages.flatMap(p => p.items).map(p => [p.uuid, p])).values()];\n  const categories = [...new Map(pages.flatMap(p => p.categories).map(c => [c.id, c])).values()];\n  const context = {...pages.at(-1), items, categories, next_cursor: null};\n  if (JSON.stringify(context).length > 1000000) throw new Error('Contexto grande demais. Consulte por nome/ID antes de responder.');\n  return {json: context, pairedItem: {item: index}};\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        450,
+        320
+      ],
+      "id": "20e3f47a-c321-45fb-a7ed-47b871c0a104",
+      "name": "Unir páginas autorizadas"
     }
   ],
   "pinData": {},
@@ -181,6 +213,17 @@
       ]
     },
     "Buscar contexto Milacan": {
+      "main": [
+        [
+          {
+            "node": "Unir páginas autorizadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir páginas autorizadas": {
       "main": [
         [
           {

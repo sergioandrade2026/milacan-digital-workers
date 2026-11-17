@@ -25,24 +25,31 @@ fn access(csrf: Option<&str>) -> Result<String, ServerFnError> {
         .map_err(ServerFnError::new)
 }
 #[server]
-pub async fn prices() -> Result<Vec<PricedItem>, ServerFnError> {
+pub async fn prices(
+    query: numamatsu_portfolio::catalog::domain::PageQuery,
+) -> Result<(Vec<PricedItem>, Option<String>), ServerFnError> {
     let a = access(None)?;
+    let page = numamatsu_portfolio::infrastructure::database::Repository::configured()
+        .and_then(|r| r.items_page(&a, &query, false, None, &[]))
+        .map_err(ServerFnError::new)?;
+    let ids: Vec<_> = page.items.iter().map(|item| item.id.clone()).collect();
     let prices = numamatsu_finance::infrastructure::Repository::configured()
-        .and_then(|r| r.prices(&a))
+        .and_then(|r| r.prices_for(&a, &ids))
         .map_err(ServerFnError::new)?;
-    let items = numamatsu_portfolio::infrastructure::database::Repository::configured()
-        .and_then(|r| r.items(&a))
-        .map_err(ServerFnError::new)?;
-    Ok(items
-        .into_iter()
-        .map(|item| {
-            let price = prices.get(&item.id).cloned().unwrap_or_else(|| Price {
-                id: item.id.clone(),
-                ..Price::default()
-            });
-            PricedItem { item, price }
-        })
-        .collect())
+    let items = page.items;
+    Ok((
+        items
+            .into_iter()
+            .map(|item| {
+                let price = prices.get(&item.id).cloned().unwrap_or_else(|| Price {
+                    id: item.id.clone(),
+                    ..Price::default()
+                });
+                PricedItem { item, price }
+            })
+            .collect(),
+        page.next_cursor,
+    ))
 }
 #[server]
 pub async fn save_price(price: Price, csrf: String) -> Result<(), ServerFnError> {
@@ -66,24 +73,16 @@ pub async fn report(days: u32, production: Option<bool>) -> Result<Report, Serve
             }
         })
         .map_err(ServerFnError::new)?;
-    let items = numamatsu_portfolio::infrastructure::database::Repository::configured()
-        .and_then(|r| r.items(&a))
-        .map_err(ServerFnError::new)?;
-    let sold: std::collections::HashSet<_> = report.ranking.iter().map(|m| m.id.as_str()).collect();
-    let unsold: Vec<_> = items
-        .iter()
-        .filter(|i| i.active && !sold.contains(i.id.as_str()))
-        .collect();
-    if !unsold.is_empty() {
+    let sold: Vec<_> = report.ranking.iter().map(|m| m.id.clone()).collect();
+    let (unsold, examples) =
+        numamatsu_portfolio::infrastructure::database::Repository::configured()
+            .and_then(|r| r.unsold_summary(&a, &sold))
+            .map_err(ServerFnError::new)?;
+    if unsold > 0 {
         report.insights.push(format!(
             "{} itens não tiveram vendas no período. Destaque {} no seu portfólio.",
-            unsold.len(),
-            unsold
-                .iter()
-                .take(3)
-                .map(|i| i.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+            unsold,
+            examples.join(", ")
         ));
     }
     if let Some(leader) = report.ranking.iter().max_by_key(|m| m.revenue) {

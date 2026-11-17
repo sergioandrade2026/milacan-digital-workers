@@ -122,6 +122,35 @@ pub(crate) fn PublicCatalog(
     #[props(default = false)] preview: bool,
     #[props(default = false)] embedded: bool,
 ) -> Element {
+    let mut cursor = use_signal(|| None::<String>);
+    let mut previous = use_signal(Vec::<Option<String>>::new);
+    let mut search = use_signal(String::new);
+    let data = use_server_future(use_reactive(
+        (&slug, &items, &preview),
+        move |(slug, items, preview)| {
+            let query = numamatsu_portfolio::catalog::domain::PageQuery {
+                cursor: cursor(),
+                search: search(),
+                ..Default::default()
+            };
+            async move {
+                if preview {
+                    Ok(numamatsu_portfolio::catalog::domain::ItemPage {
+                        items,
+                        next_cursor: None,
+                    })
+                } else {
+                    super::api::public_items(slug, query).await
+                }
+            }
+        },
+    ))?;
+    let loaded = data.suspend()?;
+    let page = match loaded() {
+        Ok(page) => page,
+        Err(error) => return rsx! { numamatsu_ui::Notice { message: error.to_string() } },
+    };
+    let items = page.items;
     let groups: Vec<_> = categories
         .iter()
         .filter(|category| category.parent_id.is_none())
@@ -144,6 +173,13 @@ pub(crate) fn PublicCatalog(
                 }
                 span { class: "text-xs text-portfolio-ink/60", if items.len() == 1 { "1 item" } else { "{items.len()} itens" } }
             }
+            if !preview {
+                label { "Buscar produtos e serviços"
+                    input { r#type: "search", value: search(), oninput: move |e| {
+                        cursor.set(None); previous.write().clear(); search.set(e.value());
+                    } }
+                }
+            }
             div { class: "min-w-0 space-y-10 sm:space-y-14",
                 for (category, category_items) in groups {
                     section { key: "{category.id}", class: "min-w-0", aria_label: category.name.clone(),
@@ -163,6 +199,17 @@ pub(crate) fn PublicCatalog(
                             }
                         }
                     }
+                }
+            }
+            if !preview {
+                nav { class: "actions", aria_label: "Páginas do catálogo",
+                    button { class: "button secondary", disabled: previous.read().is_empty(), onclick: move |_| {
+                        if let Some(prior) = previous.write().pop() { cursor.set(prior); }
+                    }, "Anterior" }
+                    button { class: "button secondary", disabled: page.next_cursor.is_none(), onclick: {
+                        let next = page.next_cursor.clone();
+                        move |_| { if let Some(next) = next.clone() { previous.write().push(cursor()); cursor.set(Some(next)); } }
+                    }, "Próxima" }
                 }
             }
             if items.is_empty() {

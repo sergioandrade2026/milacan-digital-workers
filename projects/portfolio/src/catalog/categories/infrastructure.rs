@@ -26,7 +26,10 @@ impl Repository {
             c.id = id();
         }
         valid_id(&c.id)?;
-        let tx = self.connection.transaction().map_err(error)?;
+        let tx = self
+            .connection
+            .try_transaction_scope(&format!("portfolio:{account}"))
+            .map_err(crate::infrastructure::database::catalog_write_error)?;
         if !new
             && !tx
                 .query_row(
@@ -79,7 +82,10 @@ impl Repository {
     pub fn remove_category(&mut self, account: &str, id: &str) -> Result<(), String> {
         valid_id(account)?;
         valid_id(id)?;
-        let tx = self.connection.transaction().map_err(error)?;
+        let tx = self
+            .connection
+            .try_transaction_scope(&format!("portfolio:{account}"))
+            .map_err(crate::infrastructure::database::catalog_write_error)?;
         let used:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM categories WHERE account=$1 AND parent=$2) OR EXISTS(SELECT 1 FROM items WHERE account=$1 AND ((data::jsonb->>'category_id')=$2 OR (data::jsonb->>'subcategory_id')=$2))",params![account,id],|r|r.get(0)).map_err(error)?;
         if used {
             return Err(

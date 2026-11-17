@@ -23,38 +23,44 @@ pub fn report_items(db: &mut Database, account: &str, count: i64) -> Result<(), 
 pub fn catalog_mutation<T>(
     db: &mut Database,
     session: &crate::identity::domain::Session,
-    operation: impl FnOnce(
-        &str,
-        u32,
-        &numamatsu_storage::Transaction<'_>,
-    ) -> Result<(T, i64, i64), String>,
+    operation: impl FnOnce(&str, u32, &numamatsu_storage::Transaction<'_>) -> Result<(T, i64), String>,
 ) -> Result<T, String> {
     let account = crate::authorization::application::account(
         session,
         numamatsu_contracts::access::Permission::PortfolioUse,
     )?;
-    let tx = db.connection.transaction().map_err(error)?;
+    let tx = db
+        .connection
+        .try_transaction_scope(&format!("portfolio:{account}"))
+        .map_err(|e| match e {
+            numamatsu_storage::Error::Busy => e.to_string(),
+            e => error(e),
+        })?;
     if !crate::module_access::infrastructure::list(&tx, Some(account))?
         .iter()
         .any(|m| m.manifest.key == "portfolio" && m.usable())
     {
         return Err("Módulo indisponível.".into());
     }
-    let active:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM core_users u JOIN core_members m ON m.user_id=u.id JOIN core_accounts a ON a.id=m.account_id WHERE u.id=$1 AND a.id=$2 AND u.active=1 AND u.verified=1 AND a.active=1)",params![session.user.id,account],|r|r.get(0)).map_err(error)?;
-    if !active {
+    // Keep the access rows stable until commit without the global core lock.
+    use numamatsu_storage::OptionalExtension;
+    let active = tx.query_row("SELECT u.id FROM core_users u JOIN core_members m ON m.user_id=u.id JOIN core_accounts a ON a.id=m.account_id WHERE u.id=$1 AND a.id=$2 AND u.active=1 AND u.verified=1 AND a.active=1 FOR SHARE OF u,m,a", params![session.user.id,account], |r|r.get::<_,String>(0)).optional().map_err(error)?.is_some();
+    let module = tx.query_row("SELECT am.account_id FROM core_account_modules am JOIN core_modules cm ON cm.key=am.module_key WHERE am.account_id=$1 AND am.module_key='portfolio' AND am.enabled=1 AND cm.globally_enabled=1 AND cm.retired=0 AND cm.implemented=1 FOR SHARE OF am,cm", params![account], |r|r.get::<_,String>(0)).optional().map_err(error)?.is_some();
+    if !active || !module {
         return Err("Conta indisponível.".into());
     }
     let limit: u32 = i32::MAX as u32;
-    tx.lock_scope("portfolio").map_err(error)?;
-    let (result, before, count) = operation(account, limit, &tx)?;
-    if before < 0 || count < 0 || count > i64::from(limit) && count > before {
-        return Err("Limite técnico de itens excedido.".into());
+    let (result, delta) = operation(account, limit, &tx)?;
+    if !(-1..=1).contains(&delta) {
+        return Err("Variação inválida de itens.".into());
     }
-    tx.execute(
-        "UPDATE core_usage SET items=$1 WHERE account_id=$2",
-        params![count, account],
-    )
-    .map_err(error)?;
+    if delta != 0 {
+        tx.execute(
+            "UPDATE core_usage SET items=GREATEST(0,items+$1) WHERE account_id=$2",
+            params![delta, account],
+        )
+        .map_err(error)?;
+    }
     crate::audit::record(
         &tx,
         &session.user.id,

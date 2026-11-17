@@ -331,6 +331,8 @@ pub struct Context {
     pub revision: String,
     #[serde(default)]
     pub company_id: String,
+    #[serde(default)]
+    pub next_cursor: Option<String>,
     pub version: u32,
     pub business: String,
     pub instructions: String,
@@ -357,7 +359,7 @@ pub fn build_context(
             name: category.name.clone(),
         })
         .collect();
-    Context { revision:String::new(), company_id: String::new(), version: 1, business: portfolio.logo.clone(), instructions: "Você é o atendente comercial da Milacan, única empresa desta instalação. Use apenas este catálogo autorizado. Informações ausentes estão bloqueadas ou não foram informadas: não invente, não infira estoque ou preços e não encaminhe para terceiros. Consulte novamente antes de responder; não reutilize um contexto antigo.".into(), categories, items }
+    Context { next_cursor: None, revision:String::new(), company_id: String::new(), version: 1, business: portfolio.logo.clone(), instructions: "Você é o atendente comercial da Milacan, única empresa desta instalação. Use apenas este catálogo autorizado. Informações ausentes estão bloqueadas ou não foram informadas: não invente, não infira estoque ou preços e não encaminhe para terceiros. Consulte novamente antes de responder; não reutilize um contexto antigo.".into(), categories, items }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

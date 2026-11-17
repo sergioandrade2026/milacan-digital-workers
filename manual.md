@@ -360,7 +360,7 @@ Não é necessário conectar um WhatsApp ou cadastrar um token da Meta na plataf
 
 Nome, ID e tipo identificam os itens. Somente itens ativos e publicados podem ser consultados; as subcategorias acompanham sua categoria principal.
 
-O n8n recebe o catálogo completo autorizado para usar como contexto do atendente. Informações bloqueadas não são enviadas, e não há encaminhamento para outras pessoas. Alterações nas permissões passam a valer na próxima consulta.
+O n8n recebe páginas do catálogo autorizado e reúne as páginas antes de chamar o atendente. Informações bloqueadas não são enviadas, e não há encaminhamento para outras pessoas. Alterações nas permissões passam a valer na próxima consulta.
 
 Mantenha as descrições e características coerentes com as permissões: se não deseja informar preços, não escreva preços dentro desses textos. Você também pode desativar o uso dessas informações.
 
@@ -530,3 +530,12 @@ Para salvar ou alterar dados bancários de produção, informe sua senha e um no
 ### Configuração do app Meta
 
 O responsável configura o app no site da Meta e conecta as credenciais de WhatsApp no n8n. A Milacan não apresenta mais tela de login, retorno, conexão ou verificação da Meta.
+
+
+## Catálogos grandes e cadastros simultâneos
+
+As telas de catálogo e de seleção do atendente mostram 50 itens por página. Use **Anterior**, **Próxima** e a busca para encontrar qualquer produto, incluindo os mais antigos. A busca é feita no banco e não se limita à página visível. A visualização de templates é uma amostra limitada.
+
+Se dois cadastros de produtos da mesma conta ocorrerem simultaneamente, um poderá receber “Catálogo ocupado”. Aguarde a conclusão do primeiro e confira se o produto já existe antes de tentar novamente. Importações devem usar uma fila sequencial e não repetir automaticamente um cadastro cujo resultado seja desconhecido.
+
+No n8n, a atualização exige configurar a paginação no node **Buscar contexto Milacan** e adicionar **Unir páginas autorizadas** antes do AI Agent, conforme os JSONs do repositório. Preserve as credenciais, o Trigger e o número de envio já configurados no fluxo em produção. A consulta continua ocorrendo em cada nova mensagem. Não habilite repetição ilimitada: os modelos têm limite de 20 páginas e falham se o contexto ficar incompleto ou grande demais. Nesse caso, use os parâmetros `search` ou `id` para consultar um produto específico.

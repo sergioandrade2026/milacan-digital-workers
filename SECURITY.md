@@ -26,3 +26,10 @@ somente na implantação que mantém a porta em loopback e valida seu proxy.
 Controle revisões do ambiente production no GitHub e proteja os acessos externos
 com MFA. Recuperação administrativa é manual, com senha aleatória temporária
 no arquivo protegido do servidor; não remove o autenticador do Financeiro.
+
+
+O servidor Dioxus 0.7.10 usa uma correção local em
+[vendor/dioxus-server](vendor/dioxus-server/SECURITY-PATCH.md) para remover o
+`chrono` sem manutenção (RUSTSEC-2026-0543). O cache usa tempo da biblioteca
+padrão, com testes e integridade verificada por hashes. A auditoria continua
+bloqueando avisos; não foi criada uma exceção para o advisory.

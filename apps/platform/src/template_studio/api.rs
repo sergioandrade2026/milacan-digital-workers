@@ -178,7 +178,10 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
     let mut items: Vec<numamatsu_portfolio::catalog::domain::Item> = if admin || !catalog {
         vec![]
     } else {
-        let mut source = repo.items(&account).map_err(ServerFnError::new)?;
+        let mut source = repo
+            .items_page(&account, &Default::default(), true, None, &[])
+            .map_err(ServerFnError::new)?
+            .items;
         crate::wms::publication::apply(&account, &mut settings, &mut source);
         crate::finance::publication::apply(&account, &mut settings, &mut source);
         source
@@ -224,7 +227,10 @@ pub async fn public_document(
         return Ok(None);
     }
     let categories = repo.categories(&account).map_err(ServerFnError::new)?;
-    let mut source = repo.items(&account).map_err(ServerFnError::new)?;
+    let mut source = repo
+        .items_page(&account, &Default::default(), true, None, &[])
+        .map_err(ServerFnError::new)?
+        .items;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
     crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source

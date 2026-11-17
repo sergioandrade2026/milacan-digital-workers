@@ -2,6 +2,79 @@ use crate::catalog::domain::{valid_id, Item};
 use crate::infrastructure::database::{error, id, Repository};
 use numamatsu_storage::params;
 impl Repository {
+    /// Keyset pagination bounds rows before JSON decoding and finance/stock joins.
+    /// Authorization filters run in SQL, so an empty page cannot hide a later match.
+    pub fn items_page(
+        &self,
+        account: &str,
+        query: &crate::catalog::domain::PageQuery,
+        published_only: bool,
+        categories: Option<&[String]>,
+        excluded: &[String],
+    ) -> Result<crate::catalog::domain::ItemPage, String> {
+        valid_id(account)?;
+        let (sequence, cursor_id) = query.validate()?;
+        let category_filter = categories.is_some();
+        let categories = serde_json::to_string(categories.unwrap_or_default()).map_err(error)?;
+        let excluded = serde_json::to_string(excluded).map_err(error)?;
+        let limit = i64::from(query.limit) + 1;
+        let mut rows = self.connection.prepare(
+            "SELECT created_at,id,data FROM items WHERE account=$1 AND (created_at,id)<($2,$3) \
+             AND ($4=0 OR (data::jsonb->>'active'='true' AND data::jsonb->>'published'='true')) \
+             AND ($5=0 OR data::jsonb->>'category_id' IN (SELECT jsonb_array_elements_text($6::text::jsonb))) \
+             AND id NOT IN (SELECT jsonb_array_elements_text($7::text::jsonb)) \
+             AND ($9<>'' OR $8='' OR strpos(lower(data::jsonb->>'name'),lower($8))>0 OR strpos(lower($8),lower(data::jsonb->>'name'))>0 OR id=$8) \
+             AND ($9='' OR id=$9 OR id=(SELECT item_id FROM portfolio_item_aliases WHERE account=$1 AND old_id=$9)) \
+             ORDER BY created_at DESC,id DESC LIMIT $10 OFFSET $11"
+        ).map_err(error)?.query_map(params![account,sequence,cursor_id,published_only,category_filter,categories,excluded,query.search.trim(),query.id.trim(),limit,i64::from(query.offset)],
+            |r| Ok((r.get::<_, i64>(0)?,r.get::<_, String>(1)?,r.get::<_, String>(2)?))
+        ).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
+        let has_more = rows.len() > query.limit as usize;
+        rows.truncate(query.limit as usize);
+        let next_cursor = if has_more {
+            rows.last().map(|(n, id, _)| format!("{n}:{id}"))
+        } else {
+            None
+        };
+        let items = rows
+            .into_iter()
+            .map(|(_, _, data)| {
+                let mut item: Item = serde_json::from_str(&data).map_err(error)?;
+                item.stock = None;
+                item.price = None;
+                Ok(item.with_display_id())
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(crate::catalog::domain::ItemPage { items, next_cursor })
+    }
+
+    pub fn published_category_ids(
+        &self,
+        account: &str,
+        categories: Option<&[String]>,
+        excluded: &[String],
+    ) -> Result<Vec<String>, String> {
+        valid_id(account)?;
+        let filter = categories.is_some();
+        let categories = serde_json::to_string(categories.unwrap_or_default()).map_err(error)?;
+        let excluded = serde_json::to_string(excluded).map_err(error)?;
+        self.connection.prepare("SELECT DISTINCT data::jsonb->>'category_id' FROM items WHERE account=$1 AND data::jsonb->>'active'='true' AND data::jsonb->>'published'='true' AND ($2=0 OR data::jsonb->>'category_id' IN (SELECT jsonb_array_elements_text($3::text::jsonb))) AND id NOT IN (SELECT jsonb_array_elements_text($4::text::jsonb))")
+            .map_err(error)?.query_map(params![account,filter,categories,excluded],|r|r.get(0)).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)
+    }
+    pub fn unsold_summary(
+        &self,
+        account: &str,
+        sold: &[String],
+    ) -> Result<(i64, Vec<String>), String> {
+        valid_id(account)?;
+        let sold = serde_json::to_string(sold).map_err(error)?;
+        let (count, names): (i64,String) = self.connection.query_row(
+            "WITH unsold AS (SELECT created_at,id,data::jsonb->>'name' AS name FROM items WHERE account=$1 AND data::jsonb->>'active'='true' AND id NOT IN (SELECT jsonb_array_elements_text($2::text::jsonb))) SELECT count(*),COALESCE((SELECT jsonb_agg(name) FROM (SELECT name FROM unsold ORDER BY created_at DESC,id DESC LIMIT 3) sample),'[]'::jsonb)::text FROM unsold",
+            params![account,sold], |r|Ok((r.get(0)?,r.get(1)?))
+        ).map_err(error)?;
+        Ok((count, serde_json::from_str(&names).map_err(error)?))
+    }
+    /// Compatibility for internal tools/tests. HTTP handlers use items_page.
     pub fn items(&self, account: &str) -> Result<Vec<Item>, String> {
         valid_id(account)?;
         let mut q = self
@@ -68,7 +141,10 @@ impl Repository {
             .map_err(error)
     }
     pub fn save_item(&mut self, account: &str, item: Item, limit: i64) -> Result<String, String> {
-        let tx = self.connection.transaction().map_err(error)?;
+        let tx = self
+            .connection
+            .try_transaction_scope(&format!("portfolio:{account}"))
+            .map_err(crate::infrastructure::database::catalog_write_error)?;
         let id = Self::save_item_in(&tx, account, item, limit)?;
         tx.commit().map_err(error)?;
         Ok(id)
@@ -89,7 +165,6 @@ impl Repository {
         item: Item,
         limit: i64,
     ) -> Result<String, String> {
-        tx.lock_scope("portfolio").map_err(error)?;
         valid_id(account)?;
         let mut item = item;
         item.stock = None;
@@ -100,7 +175,7 @@ impl Repository {
         }
         item.sku = item.id.clone();
         let item = item.validate()?;
-        if new {
+        if new && limit < i64::from(i32::MAX) {
             let n: i64 = tx
                 .query_row(
                     "SELECT count(*) FROM items WHERE account=$1",
@@ -111,13 +186,15 @@ impl Repository {
             if n >= limit {
                 return Err("Limite de itens do plano atingido.".into());
             }
-        } else if !tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM items WHERE account=$1 AND id=$2)",
-                params![account, item.id],
-                |r| r.get::<_, bool>(0),
-            )
-            .map_err(error)?
+        }
+        if !new
+            && !tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM items WHERE account=$1 AND id=$2)",
+                    params![account, item.id],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(error)?
         {
             return Err("Item não encontrado.".into());
         }
@@ -153,7 +230,10 @@ impl Repository {
         Ok(item.id)
     }
     pub fn remove_item(&mut self, account: &str, id: &str) -> Result<(), String> {
-        let tx = self.connection.transaction().map_err(error)?;
+        let tx = self
+            .connection
+            .try_transaction_scope(&format!("portfolio:{account}"))
+            .map_err(crate::infrastructure::database::catalog_write_error)?;
         let photos = Self::remove_item_in(&tx, account, id)?;
         tx.commit().map_err(error)?;
         self.cleanup_item_files(account, &photos);
@@ -166,7 +246,6 @@ impl Repository {
     ) -> Result<Vec<String>, String> {
         valid_id(account)?;
         valid_id(id)?;
-        tx.lock_scope("portfolio").map_err(error)?;
         let photos = tx
             .prepare("SELECT id FROM images WHERE account=$1 AND item=$2")
             .map_err(error)?

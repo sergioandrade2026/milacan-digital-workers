@@ -59,11 +59,19 @@ pub fn PortfolioSettings() -> Element {
 }
 #[component]
 fn Catalog() -> Element {
-    let mut data = use_server_future(super::api::items)?;
+    let mut cursor = use_signal(|| None::<String>);
+    let mut previous = use_signal(Vec::<Option<String>>::new);
+    let mut search = use_signal(String::new);
+    let mut data = use_server_future(move || {
+        super::api::items(numamatsu_portfolio::catalog::domain::PageQuery {
+            cursor: cursor(),
+            search: search(),
+            ..Default::default()
+        })
+    })?;
     let categories = use_server_future(super::api::categories)?;
     let mut editing = use_signal(|| None::<Item>);
     let mut message = use_signal(String::new);
-    let mut search = use_signal(String::new);
     let mut deleting = use_signal(|| None::<String>);
     let mut busy = use_signal(|| false);
     let cats = categories
@@ -87,19 +95,19 @@ fn Catalog() -> Element {
             input {
                 r#type: "search",
                 value: search(),
-                oninput: move |e| search.set(e.value()),
+                oninput: move |e| { previous.write().clear(); cursor.set(None); search.set(e.value()); },
             }
         }
         match &*data.read() {
-            Some(Ok(items)) => rsx! {
-                if items.is_empty() {
+            Some(Ok(page)) => rsx! {
+                if page.items.is_empty() {
                     numamatsu_ui::Empty {
                         title: "Comece seu catálogo",
                         description: "Crie uma categoria e adicione seu primeiro produto ou serviço.",
                     }
                 }
                 div { class: "catalog-grid",
-                    for item in items.iter().filter(|i| i.name.to_lowercase().contains(&search().to_lowercase())) {
+                    for item in &page.items {
                         article { key: "{item.id}", class: "card product-card",
                             if let Some(image) = item.images.first() {
                                 Photo { id: image.clone() }
@@ -148,6 +156,16 @@ fn Catalog() -> Element {
                             }
                         }
                     }
+                }
+                nav { class: "actions", aria_label: "Páginas do catálogo",
+                    button { class: "button secondary", disabled: previous.read().is_empty(), onclick: move |_| {
+                        let prior = previous.write().pop();
+                        if let Some(prior) = prior { cursor.set(prior); }
+                    }, "Anterior" }
+                    button { class: "button secondary", disabled: page.next_cursor.is_none(), onclick: {
+                        let next = page.next_cursor.clone();
+                        move |_| { if let Some(next) = next.clone() { previous.write().push(cursor()); cursor.set(Some(next)); } }
+                    }, "Próxima" }
                 }
             },
             Some(Err(e)) => rsx! {

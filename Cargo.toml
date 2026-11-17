@@ -32,3 +32,6 @@ numamatsu-finance = { path = "projects/finance" }
 # Framework-compatible backport of RUSTSEC-2026-0253; see vendor/lru/SECURITY-PATCH.md.
 [patch.crates-io]
 lru = { path = "vendor/lru" }
+
+# Remove the unmaintained chrono dependency while retaining the stable framework.
+dioxus-server = { path = "vendor/dioxus-server" }

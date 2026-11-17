@@ -10,6 +10,12 @@ pub fn root() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data"))
 }
+pub(crate) fn catalog_write_error(e: numamatsu_storage::Error) -> String {
+    match e {
+        numamatsu_storage::Error::Busy => e.to_string(),
+        e => error(e),
+    }
+}
 pub(crate) fn error(e: impl std::fmt::Display) -> String {
     eprintln!("Portfolio storage: {e}");
     "Não foi possível salvar os dados do Portfólio.".into()
@@ -60,7 +66,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), String> {
             |r| r.get(0),
         )
         .map_err(error)?;
-    if latest > 8 {
+    if latest > 9 {
         return Err("Banco do Portfólio mais recente que esta aplicação.".into());
     }
     use numamatsu_storage::OptionalExtension;
@@ -73,6 +79,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), String> {
         (6_i64, include_str!("migrations/postgres/006.sql")),
         (7_i64, include_str!("migrations/postgres/007.sql")),
         (8_i64, include_str!("migrations/postgres/008.sql")),
+        (9_i64, include_str!("migrations/postgres/009.sql")),
     ] {
         let checksum = numamatsu_storage::checksum(sql);
         let stored: Option<String> = tx
@@ -105,6 +112,102 @@ mod tests {
     use super::*;
     use crate::catalog::domain::{Category, Item};
     use numamatsu_storage::params;
+
+    #[test]
+    fn keyset_pages_bound_rows_preserve_filters_and_find_old_products() {
+        use crate::catalog::domain::PageQuery;
+        let mut connection = numamatsu_storage::test_connection("catalog_pages").unwrap();
+        migrate(&mut connection).unwrap();
+        let repo = Repository {
+            connection,
+            root: std::env::temp_dir(),
+        };
+        let account = "a".repeat(32);
+        let category = "c".repeat(32);
+        for n in 0..125 {
+            let item = Item {
+                id: format!("{n:032x}"),
+                name: format!("Produto {n}"),
+                category_id: category.clone(),
+                ..Item::new()
+            };
+            repo.connection
+                .execute(
+                    "INSERT INTO items(account,id,data) VALUES($1,$2,$3)",
+                    params![account, item.id, serde_json::to_string(&item).unwrap()],
+                )
+                .unwrap();
+        }
+        let (unsold, examples) = repo
+            .unsold_summary(&account, &[format!("{:032x}", 0)])
+            .unwrap();
+        assert_eq!(unsold, 124);
+        assert_eq!(examples.len(), 3);
+        let mut query = PageQuery::default();
+        let mut seen = std::collections::HashSet::new();
+        let mut pages = 0;
+        loop {
+            let page = repo.items_page(&account, &query, true, None, &[]).unwrap();
+            assert!(page.items.len() <= 50);
+            for item in page.items {
+                assert!(seen.insert(item.id));
+            }
+            pages += 1;
+            match page.next_cursor {
+                Some(cursor) => query.cursor = Some(cursor),
+                None => break,
+            }
+        }
+        assert_eq!((seen.len(), pages), (125, 3));
+        let search = PageQuery {
+            search: "Produto 0".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            repo.items_page(&account, &search, true, None, &[])
+                .unwrap()
+                .items[0]
+                .name,
+            "Produto 0"
+        );
+        assert!(repo
+            .items_page(&"b".repeat(32), &search, true, None, &[])
+            .unwrap()
+            .items
+            .is_empty());
+        let excluded: Vec<_> = (60..125).map(|n| format!("{n:032x}")).collect();
+        let page = repo
+            .items_page(
+                &account,
+                &PageQuery::default(),
+                true,
+                Some(&[category]),
+                &excluded,
+            )
+            .unwrap();
+        assert_eq!(page.items.len(), 50);
+        assert!(page.items.iter().all(|i| !excluded.contains(&i.id)));
+        assert!(page.next_cursor.is_some());
+        assert!(repo
+            .items_page(&account, &PageQuery::default(), true, Some(&[]), &[])
+            .unwrap()
+            .items
+            .is_empty());
+        for invalid in [
+            PageQuery {
+                limit: 101,
+                ..Default::default()
+            },
+            PageQuery {
+                cursor: Some("invalid".into()),
+                ..Default::default()
+            },
+        ] {
+            assert!(repo
+                .items_page(&account, &invalid, false, None, &[])
+                .is_err());
+        }
+    }
 
     #[test]
     fn uuid_reset_preserves_aliases_images_and_tenant_exclusions_once() {

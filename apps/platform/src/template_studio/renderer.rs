@@ -158,6 +158,7 @@ fn render_node(
                     categories: categories.to_vec(),
                     items: items.to_vec(),
                     embedded: true,
+                    preview: preview.is_some(),
                 }
             }
         }.unwrap_or_default(),

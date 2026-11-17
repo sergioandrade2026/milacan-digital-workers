@@ -20,6 +20,13 @@ s=(ROOT/'vendor/lru/src/lib.rs').read_text();a=s.index('    pub fn pop<Q>');b=s.
 actual=hashlib.sha256(s[a:b].encode()).hexdigest()
 expected=(ROOT/'vendor/lru/pop.sha256').read_text().strip()
 if actual!=expected:errors.append('lru: reviewed pop() backport changed')
+# Freeze the stable-framework patch that removes chrono, including all source.
+vendor=ROOT/'vendor/dioxus-server'
+reviewed=json.loads((vendor/'source.sha256.json').read_text())
+files=[vendor/'Cargo.toml',vendor/'LICENSE-MIT',vendor/'LICENSE-APACHE']+sorted((vendor/'src').rglob('*.rs'))
+actual={str(p.relative_to(vendor)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+if actual!=reviewed:errors.append('dioxus-server: reviewed time/cache patch changed')
+if re.search(r'^name = "chrono"$',(ROOT/'Cargo.lock').read_text(),re.M):errors.append('chrono must not return to the dependency graph')
 # Stable published migrations must retain their manifest checksums.
 manifest=json.loads((ROOT/'scripts/security/migrations.json').read_text())
 for name,expected in manifest.items():

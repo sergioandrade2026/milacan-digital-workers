@@ -90,7 +90,7 @@ Migração independente em `attendant_migrations`, aplicada na inicialização e
 
 O perfil não mostra planos ou limites comerciais; Módulos mostra os nomes amigáveis dos recursos liberados pelo administrador. Domínios permanecem apenas como campo interno legado, sem controles na interface. WhatsApp de contato tem uma única configuração no Portfólio e aparece na página Contato; mensagem genérica nessa página, nome + ID nos itens, independentemente do Atendente estar ativo.
 
-`POST /api/v1/attendant/context` entrega todo o catálogo autorizado, sem paginação, com categorias usadas e instruções para o agente n8n. Reutiliza autenticação e bloqueios do módulo, DTO de campos permitidos e registros sem conteúdo. JSON minificado com serde_json; quando Accept-Encoding permite gzip, serializa diretamente em GzEncoder com Compression::fast (backend Rust), evitando um buffer de JSON bruto adicional. Content-Encoding gzip, Vary Accept-Encoding, Cache-Control no-store; n8n descompacta pelo protocolo HTTP. Não alegar um algoritmo universalmente mais rápido sem benchmark. Endpoints anteriores preservados para compatibilidade; novo blueprint é um fornecedor interno de contexto para o agente, não um respondedor automático de mensagens. Tela principal simplificada, conexão técnica e histórico recolhidos em detalhes.
+`POST /api/v1/attendant/context` entrega páginas do catálogo autorizado (50 itens por padrão, máximo 100), com `next_cursor`, com categorias usadas e instruções para o agente n8n. Reutiliza autenticação e bloqueios do módulo, DTO de campos permitidos e registros sem conteúdo. JSON minificado com serde_json; quando Accept-Encoding permite gzip, serializa diretamente em GzEncoder com Compression::fast (backend Rust), evitando um buffer de JSON bruto adicional. Content-Encoding gzip, Vary Accept-Encoding, Cache-Control no-store; n8n descompacta pelo protocolo HTTP. Não alegar um algoritmo universalmente mais rápido sem benchmark. Endpoints anteriores preservados para compatibilidade; novo blueprint é um fornecedor interno de contexto para o agente, não um respondedor automático de mensagens. Tela principal simplificada, conexão técnica e histórico recolhidos em detalhes.
 
 ## Galeria visual de templates do Portfólio
 
@@ -165,3 +165,23 @@ Chromium com a aplicação real local, viewport móvel e admin demonstrativo: lo
 ## Correção da verificação de segurança — 16/11/2026
 
 O CI bloqueava antes da implantação por RUSTSEC-2026-0523/0524 (`quinn-proto` 0.11.18) e RUSTSEC-2026-0538 (`quinn-udp` 0.5.15). O lockfile foi atualizado para 0.11.19 e 0.5.16, respectivamente, preservando a verificação `cargo audit --deny warnings`, sem exceções aos alertas. A API de contexto exige o vínculo da conta única da Milacan, sem usar configuração Meta.
+
+
+## Proteção do catálogo contra importações concorrentes — 17/11/2026
+
+A listagem administrativa, o seletor de itens do atendente e o catálogo público usam paginação por cursor `(created_at,id)` com busca no banco, não filtragem de uma lista completa em memória. Cada página tem 50 itens por padrão e no máximo 100. A migração Portfólio 009 cria o índice por conta e ordem de navegação. Templates/previews usam uma primeira página limitada; o componente público permite navegar e buscar no catálogo completo.
+
+O contexto HTTP também é paginado: `cursor`, `search`, `id`, `limit` são parâmetros de query; `next_cursor=null` indica o fim. Filtros de publicação, categoria e exclusão são aplicados em SQL antes do limite e a projeção de preço/estoque continua sendo revalidada em cada página. Nunca tratar uma página parcial como ausência de produto ou de preço.
+
+Os blueprints n8n consultam até 20 páginas sequenciais (intervalo de 300 ms), unem os dados e só depois chamam o agente uma vez. Se ainda houver cursor ou o contexto unido exceder 1 milhão de caracteres, a execução falha explicitamente; não inventa uma resposta com catálogo incompleto. Para catálogos maiores, consultar por nome/ID, em vez de aumentar indiscriminadamente o limite. Não armazenar contexto entre mensagens.
+
+Gravações de produtos não fazem mais contagens completas na rota da plataforma. O cadastro atualiza `core_usage` pelo delta (+1 criação, 0 edição, -1 exclusão), na mesma transação que os dados e a auditoria. A transação usa admissão de até 100 ms no pool e `pg_try_advisory_xact_lock` por conta, sem disputar os bloqueios globais core/portfolio. Uma escrita concorrente da mesma conta é recusada prontamente. `lock_timeout=1s`, `statement_timeout=5s` e `idle_in_transaction_session_timeout=10s` limitam a espera restante. Limites finitos no método de compatibilidade do repositório continuam sendo validados; a rota Milacan usa o limite técnico e não conta a tabela.
+
+Essas mudanças protegem novos acessos; não apagam dados criados por automações e não demonstram a causa original da indisponibilidade.
+
+A tela de preços usa a mesma paginação e consulta apenas os preços dos IDs da página. O relatório financeiro agrega contagem e até três exemplos no SQL, sem carregar todos os produtos para gerar insights. O contador de uso pressupõe uma base inicial reconciliada; sementes/ferramentas que escrevem fora da API do host devem usar `report_items` uma vez ao importar, em vez de depender de recontagem a cada edição.
+
+
+## Dependência de tempo do servidor — 17/11/2026
+
+O patch local `vendor/dioxus-server` mantém o framework/CLI estável 0.7.10 e remove `chrono` do grafo, usando `SystemTime`/`Duration` no cache SSR. Preserva nomes de arquivo em segundos Unix hexadecimais; corrige a idade negativa de entradas em memória, rejeita timestamps futuros e usa aritmética verificada na leitura. `RenderFreshness::timestamp()` retorna `SystemTime`. O patch é documentado, tem licenças preservadas, hashes de integridade e testes de validade/arquivos legados em `apps/platform/tests/dioxus_cache_time.rs`. Não adicionar ignore de RustSec; manter `cargo audit --deny warnings`.

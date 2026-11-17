@@ -2,7 +2,7 @@
 
 ## Fluxo
 
-**WhatsApp Trigger → Mensagem de texto? → Buscar contexto Milacan (HTTP) → AI Agent + Gemini → Send message**.
+**WhatsApp Trigger → Mensagem de texto? → Buscar contexto Milacan (HTTP) → Unir páginas autorizadas → AI Agent + Gemini → Send message**.
 
 A Meta envia mensagens diretamente ao n8n. O n8n consulta o contexto da plataforma em cada mensagem, entrega esse JSON junto com o texto original ao agente e envia a resposta diretamente ao remetente pelo nó WhatsApp. O filtro de texto ignora notificações de entrega/leitura e mensagens de mídia sem texto. Nenhuma mensagem do WhatsApp passa por um webhook ou fila da plataforma.
 
@@ -50,3 +50,14 @@ Para preservar a rede quando o contêiner do n8n for recriado, acrescente na com
 O usuário configura todo o app no site da Meta e conecta o WhatsApp Trigger e Send message no n8n. O callback informado à Meta deve ser o exibido pelo **WhatsApp Trigger**, inclusive seu mecanismo de verificação, e não o webhook antigo da plataforma. Não é o webhook POST do fluxo antigo. Não existe mais OAuth/Embedded Signup, relay de resposta ou armazenamento de credenciais Meta ativo na plataforma.
 
 Depois de configurar a credencial HTTP, publique o fluxo no n8n e teste uma mensagem de texto de outro WhatsApp. O código e o JSON não alteram automaticamente a instância n8n nem o aplicativo Meta.
+
+
+## Atualização para contexto paginado
+
+A API agora retorna no máximo 50 itens por padrão e 100 quando solicitado; `next_cursor` indica outra página. Nunca considerar a primeira página como o catálogo completo. `POST .../solicitar-contexto-service?cursor=CURSOR` continua sem body; `search`, `id` e `limit` são parâmetros opcionais. Cada consulta revalida módulos, publicação, exclusões e permissões de preço/estoque. A rota de contexto de um produto retorna apenas o produto selecionado, não os demais itens da conta.
+
+Em um fluxo já configurado, preserve o WhatsApp Trigger, suas URLs, as credenciais e o número de envio. Copie somente a opção **Pagination** do node HTTP e o novo node **Unir páginas autorizadas**, conectando HTTP → Unir páginas → AI Agent. A associação dos itens à mensagem original é preservada, inclusive quando uma execução recebe mensagens diferentes.
+
+Pagination: **Update a Parameter in Each Request**, parâmetro Query `cursor` com expressão `{{ $pageCount === 0 ? '' : $response.body.next_cursor }}`; conclusão **Other**, expressão `{{ !$response.body.next_cursor }}`; **Max Pages = 20**, intervalo **300 ms**. Não ativar retry ilimitado. Os JSONs já incluem essas opções.
+
+O agregador para antes do agente se houver mais páginas após o limite ou se o contexto exceder 1 milhão de caracteres. Para um catálogo maior, use `search` (nome) ou `id` antes da paginação, em vez de enviar todo o catálogo para o modelo. Essa configuração limita a carga e evita responder incorretamente que um produto/preço não existe porque estava em outra página. A cota de 60 consultas/minuto continua vigente e conta páginas, não apenas conversas.

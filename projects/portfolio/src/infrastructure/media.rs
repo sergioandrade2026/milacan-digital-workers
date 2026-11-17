@@ -15,7 +15,10 @@ impl Repository {
             valid_id(id)?;
         }
         let json = serde_json::to_string(ids).map_err(error)?;
-        let tx = self.connection.transaction().map_err(error)?;
+        let tx = self
+            .connection
+            .try_transaction_scope(&format!("portfolio:{account}"))
+            .map_err(crate::infrastructure::database::catalog_write_error)?;
         let deleted=tx.prepare("DELETE FROM images WHERE account=$1 AND item IS NULL AND id IN(SELECT jsonb_array_elements_text($2::text::jsonb)) RETURNING id").map_err(error)?.query_map(params![account,json],|r|r.get(0)).map_err(error)?.collect::<Result<Vec<String>,_>>().map_err(error)?;
         tx.commit().map_err(error)?;
         self.cleanup_item_files(account, &deleted);

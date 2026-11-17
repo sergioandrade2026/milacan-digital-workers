@@ -12,7 +12,15 @@ pub fn Finance() -> Element {
     let mut search = use_signal(String::new);
     let mut dataset = use_signal(|| Some(true));
     let mut data = use_server_future(move || super::api::report(days(), dataset()))?;
-    let mut prices = use_server_future(super::api::prices)?;
+    let mut cursor = use_signal(|| None::<String>);
+    let mut previous = use_signal(Vec::<Option<String>>::new);
+    let mut prices = use_server_future(move || {
+        super::api::prices(numamatsu_portfolio::catalog::domain::PageQuery {
+            cursor: cursor(),
+            search: search(),
+            ..Default::default()
+        })
+    })?;
     let mut editing = use_signal(|| None::<PricedItem>);
     let report = data
         .read()
@@ -20,7 +28,7 @@ pub fn Finance() -> Element {
         .and_then(|r| r.as_ref().ok())
         .cloned()
         .unwrap_or_default();
-    let items = prices
+    let (items, next_cursor) = prices
         .read()
         .as_ref()
         .and_then(|r| r.as_ref().ok())
@@ -42,11 +50,15 @@ pub fn Finance() -> Element {
         if tab()=="payments"{PaymentTransactions{}}else if tab()=="insights" {section {class:"space-y-4",h2 {class:"mb-5 text-xl font-semibold","Insights do período"}for (index,insight) in report.insights.iter().enumerate(){article {class:"card flex items-start gap-4",key:"{index}",span {class:"flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600",numamatsu_ui::Icon{name:"modules",class:"size-5"}}p {class:"!m-0 leading-7","{insight}"}}}}}
         else if tab()=="kpis" {Indicators {report:report.clone()}}
         else if tab()=="prices" {
-            label {class:"mb-5 block","Pesquisar produto ou serviço" input {value:search(),maxlength:200,oninput:move |e|search.set(e.value())}}
-            div {class:"grid max-h-[70vh] gap-4 overflow-y-auto p-1 sm:grid-cols-2",for entry in items.iter().filter(|p|p.item.name.to_lowercase().contains(&search().to_lowercase())) {article {class:"card",key:"{entry.item.id}",div {class:"row-heading",h2 {class:"break-words","{entry.item.name}"}span {class:"badge",if entry.item.kind=="service"{"Serviço"}else{"Produto"}}}p {class:"!text-xl !font-semibold !text-slate-900","{money(entry.price.total())}"}
+            label {class:"mb-5 block","Pesquisar produto ou serviço" input {value:search(),maxlength:200,oninput:move |e|{previous.write().clear();cursor.set(None);search.set(e.value());}}}
+            div {class:"grid max-h-[70vh] gap-4 overflow-y-auto p-1 sm:grid-cols-2",for entry in items.iter() {article {class:"card",key:"{entry.item.id}",div {class:"row-heading",h2 {class:"break-words","{entry.item.name}"}span {class:"badge",if entry.item.kind=="service"{"Serviço"}else{"Produto"}}}p {class:"!text-xl !font-semibold !text-slate-900","{money(entry.price.total())}"}
                 if entry.price.discount_bps>0 {p {"Desconto: {entry.price.discount_bps as f64 / 100.0}%"}}
                 button {class:"button secondary",onclick:{let p=entry.clone();move |_|editing.set(Some(p.clone()))},"Editar preço"}
             }}}
+            nav { class:"actions", aria_label:"Páginas de preços",
+                button {class:"button secondary",disabled:previous.read().is_empty(),onclick:move |_|{if let Some(prior)=previous.write().pop(){cursor.set(prior);}},"Anterior"}
+                button {class:"button secondary",disabled:next_cursor.is_none(),onclick:{let next=next_cursor.clone();move |_|{if let Some(next)=next.clone(){previous.write().push(cursor());cursor.set(Some(next));}}},"Próxima"}
+            }
             if items.is_empty(){numamatsu_ui::Empty {title:"Nenhum item cadastrado",description:"Adicione produtos e serviços no catálogo."}}
         } else {Sales {report:report.clone()}}
         if let Some(p)=editing(){PriceEditor {initial:p,onclose:move |_|editing.set(None),onsaved:move |_|{editing.set(None);prices.restart();data.restart();}}}

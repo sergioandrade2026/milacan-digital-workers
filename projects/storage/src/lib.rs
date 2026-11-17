@@ -18,6 +18,7 @@ pub fn checksum(sql: &str) -> String {
 pub enum Error {
     Database(postgres::Error),
     Configuration(String),
+    Busy,
     NoRows,
     Conversion,
 }
@@ -33,6 +34,7 @@ impl std::fmt::Display for Error {
                 }
             }
             Self::Configuration(e) => f.write_str(e),
+            Self::Busy => f.write_str("Catálogo ocupado. Aguarde antes de tentar novamente."),
             Self::NoRows => f.write_str("Record not found"),
             Self::Conversion => f.write_str("Unexpected database value"),
         }
@@ -409,6 +411,48 @@ impl Connection {
         )
         .map(|_| ())
     }
+    /// A bounded admission path for catalog writes. Unlike transaction(), this
+    /// does not queue behind the global core/module advisory lock.
+    pub fn try_transaction_scope(&mut self, scope: &str) -> Result<Transaction<'_>> {
+        if self.in_transaction.replace(true) {
+            return Err(Error::Configuration("Nested transaction".into()));
+        }
+        let checkout = blocking(|| {
+            pool()?
+                .get_timeout(Duration::from_millis(100))
+                .map_err(|_| Error::Busy)
+        });
+        let client = match checkout {
+            Ok(client) => client,
+            Err(error) => {
+                self.in_transaction.set(false);
+                return Err(error);
+            }
+        };
+        *self.client.borrow_mut() = Some(client);
+        let admitted = (|| {
+            self.execute_batch(&format!("SET search_path TO {}; BEGIN; SET LOCAL lock_timeout = '1s'; SET LOCAL statement_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '10s';", self.schema))?;
+            self.query_row(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended(current_schema() || $1,0))",
+                params![scope],
+                |r| r.get::<_, bool>(0),
+            )
+        })();
+        match admitted {
+            Ok(true) => Ok(Transaction {
+                connection: self,
+                committed: false,
+            }),
+            other => {
+                let _ = self.execute_batch("ROLLBACK");
+                self.release_transaction();
+                match other {
+                    Err(error) => Err(error),
+                    _ => Err(Error::Busy),
+                }
+            }
+        }
+    }
     fn release_transaction(&self) {
         self.in_transaction.set(false);
         let client = self.client.borrow_mut().take();
@@ -516,6 +560,37 @@ pub fn test_connection(label: &str) -> Result<Connection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalog_admission_rejects_same_scope_without_waiting_and_releases_on_rollback() {
+        let mut first = test_connection("catalog_admission").unwrap();
+        let mut second = Connection::in_schema(&first.schema).unwrap();
+        let mut independent = Connection::in_schema(&first.schema).unwrap();
+        // Separate lock contention from a pool that is still opening connections.
+        let warm: Vec<_> = (0..4).map(|_| pool().unwrap().get().unwrap()).collect();
+        drop(warm);
+        let held = first.try_transaction_scope("portfolio:a").unwrap();
+        let start = std::time::Instant::now();
+        assert!(second.try_transaction_scope("portfolio:a").is_err());
+        assert!(start.elapsed() < Duration::from_secs(2));
+        independent
+            .try_transaction_scope("portfolio:b")
+            .unwrap()
+            .commit()
+            .unwrap();
+        drop(held);
+        second
+            .try_transaction_scope("portfolio:a")
+            .unwrap()
+            .commit()
+            .unwrap();
+        // Failed admission must not leave a transaction or connection checked out.
+        second
+            .try_transaction_scope("portfolio:a")
+            .unwrap()
+            .commit()
+            .unwrap();
+    }
+
     #[test]
     fn remote_database_always_requires_verified_tls() {
         use postgres::config::SslMode;

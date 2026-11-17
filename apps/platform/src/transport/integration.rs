@@ -885,7 +885,7 @@ async fn verify_attendant(
             .status(),
         http::StatusCode::UNAUTHORIZED
     );
-    for (uuid, expected, scoped) in [(&catalog.items[0].uuid, 2_usize, &key)] {
+    for (uuid, expected, scoped) in [(&catalog.items[0].uuid, 1_usize, &key)] {
         let response = integration_context(scoped)
             .scope(api::product_context(uuid.clone()))
             .await
@@ -1467,8 +1467,14 @@ async fn verify_finance(
     let login = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
     let other = identity::login(db, "bob@example.com", "TestSecure123!").unwrap();
     let csrf = "e".repeat(64);
-    assert!(context("", &csrf).scope(api::prices()).await.is_err());
-    assert!(context(&login, &csrf).scope(api::prices()).await.is_err());
+    assert!(context("", &csrf)
+        .scope(api::prices(Default::default()))
+        .await
+        .is_err());
+    assert!(context(&login, &csrf)
+        .scope(api::prices(Default::default()))
+        .await
+        .is_err());
     let mut catalog =
         numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
     let category = catalog.categories(a).unwrap()[0].id.clone();
@@ -1517,9 +1523,10 @@ async fn verify_finance(
         .unwrap();
     assert!(catalog.item(a, &product).unwrap().price.is_none());
     assert!(context(&other, &csrf)
-        .scope(api::prices())
+        .scope(api::prices(Default::default()))
         .await
         .unwrap()
+        .0
         .iter()
         .all(|p| p.item.id != product));
     assert!(
@@ -1734,6 +1741,9 @@ async fn verify_catalog_atomicity(
         .unwrap();
     let photo = existing.images[0].clone();
     let before = r.count(account).unwrap();
+    // Earlier fixtures seed directly through the module repository, outside the host.
+    // Initialize usage once; host mutations must maintain it by delta, not recount it.
+    numamatsu_core::module_registry::report_items(db, account, before).unwrap();
     let draft = Item {
         name: "Este cadastro deve ser revertido".into(),
         description: "Teste de falha de banco".into(),
@@ -1833,5 +1843,48 @@ async fn verify_context_http(key: &str, account: &str) {
         .items
         .iter()
         .all(|i| i.price_cents.is_none() && i.stock.is_none()));
+    // A small requested page must expose a cursor, not silently truncate.
+    let first: numamatsu_commercial_attendant::domain::Context = client
+        .post(&url)
+        .query(&[("limit", "1")])
+        .bearer_auth(key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(first.items.len(), 1);
+    let cursor = first.next_cursor.unwrap();
+    let second: numamatsu_commercial_attendant::domain::Context = client
+        .post(&url)
+        .query(&[("limit", "1"), ("cursor", cursor.as_str())])
+        .bearer_auth(key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(second.items.len(), 1);
+    assert_ne!(first.items[0].uuid, second.items[0].uuid);
+    assert!(second.next_cursor.is_none());
+    assert!(second.items[0].price_cents.is_none());
+    let invalid = client
+        .post(&url)
+        .query(&[("cursor", "invalid")])
+        .bearer_auth(key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid.status(), http::StatusCode::BAD_REQUEST);
+    let invalid = client
+        .post(&url)
+        .query(&[("limit", "101")])
+        .bearer_auth(key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid.status(), http::StatusCode::BAD_REQUEST);
     task.abort();
 }

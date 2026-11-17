@@ -91,10 +91,18 @@ pub(super) struct Integration {
     settings: Settings,
     portfolio: numamatsu_portfolio::publication::domain::Settings,
     items: Vec<numamatsu_portfolio::catalog::domain::Item>,
+    next_cursor: Option<String>,
     catalog: numamatsu_portfolio::infrastructure::database::Repository,
 }
 #[cfg(feature = "server")]
 fn integration(operation: &str) -> Result<Integration, ServerFnError> {
+    integration_page(operation, None)
+}
+#[cfg(feature = "server")]
+fn integration_page(
+    operation: &str,
+    page: Option<numamatsu_portfolio::catalog::domain::PageQuery>,
+) -> Result<Integration, ServerFnError> {
     let context = crate::transport::security::context()?;
     let token = context
         .parts_mut()
@@ -143,13 +151,14 @@ fn integration(operation: &str) -> Result<Integration, ServerFnError> {
             "Não selecione empresa ou telefone nesta API.",
         ));
     }
-    integration_for(operation, repo, account)
+    integration_for_page(operation, repo, account, page)
 }
 #[cfg(feature = "server")]
-pub(super) fn integration_for(
+fn integration_for_page(
     operation: &str,
     mut repo: Repository,
     account: String,
+    page: Option<numamatsu_portfolio::catalog::domain::PageQuery>,
 ) -> Result<Integration, ServerFnError> {
     repo.take_request(&account).map_err(|_| {
         failure(
@@ -157,7 +166,7 @@ pub(super) fn integration_for(
             "Limite de consultas atingido. Aguarde um minuto.",
         )
     })?;
-    authorized_projection(operation, repo, account)
+    authorized_projection(operation, repo, account, page)
 }
 
 /// Internal revalidation keeps all access/projection checks without charging a
@@ -167,12 +176,47 @@ fn authorized_projection(
     operation: &str,
     repo: Repository,
     account: String,
+    page: Option<numamatsu_portfolio::catalog::domain::PageQuery>,
 ) -> Result<Integration, ServerFnError> {
     let settings = ensure_access(&repo, &account, operation)?;
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let mut portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
-    let mut items = catalog.items(&account).map_err(ServerFnError::new)?;
+    let mut page_query = numamatsu_portfolio::catalog::domain::PageQuery::default();
+    let request = crate::transport::security::context()?;
+    let uri = request.parts_mut().uri.to_string();
+    let url = reqwest::Url::parse(&format!("http://context.local{uri}"))
+        .map_err(|_| failure(http::StatusCode::BAD_REQUEST, "Consulta inválida."))?;
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "cursor" if !value.is_empty() => page_query.cursor = Some(value.into_owned()),
+            "search" => page_query.search = value.into_owned(),
+            "id" => page_query.id = value.into_owned(),
+            "limit" => {
+                page_query.limit = value
+                    .parse()
+                    .map_err(|_| failure(http::StatusCode::BAD_REQUEST, "Limite inválido."))?
+            }
+            _ => {}
+        }
+    }
+    if let Some(page) = page {
+        page_query = page;
+    }
+    page_query
+        .validate()
+        .map_err(|_| failure(http::StatusCode::BAD_REQUEST, "Consulta inválida."))?;
+    let excluded: Vec<_> = settings.excluded_items.iter().cloned().collect();
+    let page = catalog
+        .items_page(
+            &account,
+            &page_query,
+            true,
+            (!settings.all_categories).then_some(settings.categories.as_slice()),
+            &excluded,
+        )
+        .map_err(ServerFnError::new)?;
+    let mut items = page.items;
     crate::wms::publication::apply_for(&account, &mut portfolio, &mut items, true);
     crate::finance::publication::apply_for(&account, &mut portfolio, &mut items, true);
     Ok(Integration {
@@ -181,6 +225,7 @@ fn authorized_projection(
         settings,
         portfolio,
         items,
+        next_cursor: page.next_cursor,
         catalog,
     })
 }
@@ -212,14 +257,27 @@ pub(super) fn ensure_access(
 // Stable JSON POST endpoints for n8n. Bearer auth is independent of browser sessions.
 #[server(prefix = "/api/v1/attendant", endpoint = "catalog")]
 pub async fn catalog(query: Query) -> Result<Catalog, ServerFnError> {
-    let i = integration("catalog")?;
-    let result = numamatsu_commercial_attendant::domain::catalog(
+    let i = integration_page(
+        "catalog",
+        Some(numamatsu_portfolio::catalog::domain::PageQuery {
+            id: query.id.clone(),
+            search: query.search.clone(),
+            offset: query.offset,
+            limit: 21,
+            ..Default::default()
+        }),
+    )?;
+    let mut query = query;
+    let offset = query.offset;
+    query.offset = 0;
+    let mut result = numamatsu_commercial_attendant::domain::catalog(
         &i.settings,
         &i.portfolio,
         &i.items,
         &query,
     )
     .map_err(|_| failure(http::StatusCode::BAD_REQUEST, "Consulta inválida."))?;
+    result.next_offset = result.next_offset.map(|next| offset + next);
     i.repo
         .record(&i.account, "catalog", "ok")
         .map_err(ServerFnError::new)?;
@@ -228,17 +286,21 @@ pub async fn catalog(query: Query) -> Result<Catalog, ServerFnError> {
 #[server(prefix = "/api/v1/attendant", endpoint = "categories")]
 pub async fn categories() -> Result<Vec<Category>, ServerFnError> {
     let i = integration("categories")?;
+    let excluded: Vec<_> = i.settings.excluded_items.iter().cloned().collect();
+    let allowed = i
+        .catalog
+        .published_category_ids(
+            &i.account,
+            (!i.settings.all_categories).then_some(i.settings.categories.as_slice()),
+            &excluded,
+        )
+        .map_err(ServerFnError::new)?;
     let categories = i
         .catalog
         .categories(&i.account)
         .map_err(ServerFnError::new)?
         .into_iter()
-        .filter(|c| {
-            c.parent_id.is_none()
-                && i.items
-                    .iter()
-                    .any(|item| item.category_id == c.id && i.settings.allows(item))
-        })
+        .filter(|c| c.parent_id.is_none() && allowed.contains(&c.id))
         .map(|c| Category {
             id: c.id,
             name: c.name,
@@ -259,7 +321,18 @@ pub async fn status() -> Result<Status, ServerFnError> {
 }
 #[server(prefix = "/api/v1/attendant", endpoint = "answer")]
 pub async fn answer(question: Question) -> Result<Answer, ServerFnError> {
-    let i = integration("answer")?;
+    let i = integration_page(
+        "answer",
+        Some(numamatsu_portfolio::catalog::domain::PageQuery {
+            id: question.id.clone(),
+            search: if question.id.is_empty() {
+                question.text.clone()
+            } else {
+                String::new()
+            },
+            ..Default::default()
+        }),
+    )?;
     let response = numamatsu_commercial_attendant::domain::answer(
         &i.settings,
         &i.portfolio,
@@ -277,7 +350,13 @@ pub async fn media(
     item: String,
     image: String,
 ) -> Result<numamatsu_portfolio::catalog::domain::Photo, ServerFnError> {
-    let i = integration("image")?;
+    let i = integration_page(
+        "image",
+        Some(numamatsu_portfolio::catalog::domain::PageQuery {
+            id: item.clone(),
+            ..Default::default()
+        }),
+    )?;
     if !i.settings.images
         || !i.items.iter().any(|entry| {
             entry.id == item && i.settings.allows(entry) && entry.images.contains(&image)
@@ -412,7 +491,16 @@ fn resolve_context(
             "Catálogo indisponível.",
         ));
     }
-    let integration = integration_for("context", repo, account)?;
+    let integration = integration_for_page(
+        "context",
+        repo,
+        account,
+        uuid.as_ref()
+            .map(|id| numamatsu_portfolio::catalog::domain::PageQuery {
+                id: id.clone(),
+                ..Default::default()
+            }),
+    )?;
     if let Some(uuid) = uuid {
         if !integration
             .items
@@ -447,21 +535,27 @@ pub async fn site_context(
 }
 
 #[server]
-pub async fn shareable_items() -> Result<Vec<SharedItem>, ServerFnError> {
+pub async fn shareable_items(
+    query: numamatsu_portfolio::catalog::domain::PageQuery,
+) -> Result<(Vec<SharedItem>, Option<String>), ServerFnError> {
     let (a, _) = management(None, false)?;
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
-    Ok(catalog
-        .items(&a)
-        .map_err(ServerFnError::new)?
-        .into_iter()
-        .map(|item| SharedItem {
-            uuid: item.id.clone(),
-            id: item.display_id().into(),
-            name: item.name,
-            kind: item.kind,
-        })
-        .collect())
+    let page = catalog
+        .items_page(&a, &query, false, None, &[])
+        .map_err(ServerFnError::new)?;
+    Ok((
+        page.items
+            .into_iter()
+            .map(|item| SharedItem {
+                uuid: item.id.clone(),
+                id: item.display_id().into(),
+                name: item.name,
+                kind: item.kind,
+            })
+            .collect(),
+        page.next_cursor,
+    ))
 }
 #[cfg(feature = "server")]
 pub(super) fn service_management(csrf: Option<&str>) -> Result<Repository, ServerFnError> {
@@ -521,6 +615,10 @@ fn projected_context(integration: &Integration) -> Result<Context, ServerFnError
         &categories,
     );
     context.company_id = integration.account.clone();
+    context.next_cursor = integration.next_cursor.clone();
+    if context.next_cursor.is_some() {
+        context.instructions.push_str(" Esta resposta é uma página parcial. Consulte as próximas páginas usando next_cursor antes de afirmar que um item ou preço não existe no catálogo.");
+    }
     context.revision = numamatsu_commercial_attendant::infrastructure::context::revision(&context)
         .map_err(ServerFnError::new)?;
     Ok(context)

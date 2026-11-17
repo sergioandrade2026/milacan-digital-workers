@@ -26,9 +26,12 @@ fn access(
     Ok((db, account, repo))
 }
 #[server]
-pub async fn items() -> Result<Vec<Item>, ServerFnError> {
+pub async fn items(
+    query: numamatsu_portfolio::catalog::domain::PageQuery,
+) -> Result<numamatsu_portfolio::catalog::domain::ItemPage, ServerFnError> {
     let (_, a, r) = access(None)?;
-    r.items(&a).map_err(ServerFnError::new)
+    r.items_page(&a, &query, false, None, &[])
+        .map_err(ServerFnError::new)
 }
 #[server]
 pub async fn categories() -> Result<Vec<Category>, ServerFnError> {
@@ -45,34 +48,41 @@ pub async fn remove_category(id: String, csrf: String) -> Result<(), ServerFnErr
     let (_, a, mut r) = access(Some(&csrf))?;
     r.remove_category(&a, &id).map_err(ServerFnError::new)
 }
+#[cfg(feature = "server")]
+fn catalog_write_error(message: String) -> ServerFnError {
+    if message.starts_with("Catálogo ocupado.") {
+        ServerFnError::ServerError {
+            message,
+            code: 409,
+            details: None,
+        }
+    } else {
+        ServerFnError::new(message)
+    }
+}
 #[server]
 pub async fn save_item(item: Item, csrf: String) -> Result<(), ServerFnError> {
     let (mut db, session) = crate::transport::security::write(&csrf)?;
     use numamatsu_portfolio::infrastructure::database::Repository;
-    Repository::configured().map_err(ServerFnError::new)?;
+    Repository::configured().map_err(catalog_write_error)?;
     numamatsu_core::module_registry::catalog_mutation(&mut db, &session, |account, limit, tx| {
-        let before = Repository::count_in(tx, account)?;
+        let delta = i64::from(item.id.is_empty());
         Repository::save_item_in(tx, account, item, i64::from(limit))?;
-        Ok(((), before, Repository::count_in(tx, account)?))
+        Ok(((), delta))
     })
-    .map_err(ServerFnError::new)
+    .map_err(catalog_write_error)
 }
 #[server]
 pub async fn remove_item(id: String, csrf: String) -> Result<(), ServerFnError> {
     let (mut db, session) = crate::transport::security::write(&csrf)?;
     use numamatsu_portfolio::infrastructure::database::Repository;
-    let r = Repository::configured().map_err(ServerFnError::new)?;
+    let r = Repository::configured().map_err(catalog_write_error)?;
     let (account, photos) =
         numamatsu_core::module_registry::catalog_mutation(&mut db, &session, |account, _, tx| {
-            let before = Repository::count_in(tx, account)?;
             let photos = Repository::remove_item_in(tx, account, &id)?;
-            Ok((
-                (account.to_owned(), photos),
-                before,
-                Repository::count_in(tx, account)?,
-            ))
+            Ok(((account.to_owned(), photos), -1))
         })
-        .map_err(ServerFnError::new)?;
+        .map_err(catalog_write_error)?;
     r.cleanup_item_files(&account, &photos);
     Ok(())
 }
@@ -130,7 +140,10 @@ pub async fn preview_site(
     let mut settings = repo.settings(&account).map_err(ServerFnError::new)?;
     settings.theme = theme;
     settings.palette = palette;
-    let mut source = repo.items(&account).map_err(ServerFnError::new)?;
+    let mut source = repo
+        .items_page(&account, &Default::default(), true, None, &[])
+        .map_err(ServerFnError::new)?
+        .items;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
     crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source
@@ -191,11 +204,32 @@ pub async fn public_information(slug: String) -> Result<(Settings, String), Serv
 }
 
 #[server]
+pub async fn public_items(
+    slug: String,
+    query: numamatsu_portfolio::catalog::domain::PageQuery,
+) -> Result<numamatsu_portfolio::catalog::domain::ItemPage, ServerFnError> {
+    let (mut settings, account, repo) = publication(&slug)?;
+    let mut page = repo
+        .items_page(&account, &query, true, None, &[])
+        .map_err(ServerFnError::new)?;
+    crate::wms::publication::apply(&account, &mut settings, &mut page.items);
+    crate::finance::publication::apply(&account, &mut settings, &mut page.items);
+    page.items = page
+        .items
+        .into_iter()
+        .filter_map(|item| settings.public_item(item))
+        .collect();
+    Ok(page)
+}
+#[server]
 pub async fn public_site(
     slug: String,
 ) -> Result<(Settings, Vec<Category>, Vec<Item>), ServerFnError> {
     let (mut settings, account, r) = publication(&slug)?;
-    let mut source = r.items(&account).map_err(ServerFnError::new)?;
+    let mut source = r
+        .items_page(&account, &Default::default(), true, None, &[])
+        .map_err(ServerFnError::new)?
+        .items;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
     crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source

@@ -1,5 +1,59 @@
 use serde::{Deserialize, Serialize};
 pub const MAX_ITEM_IMAGES: usize = 12;
+pub const CATALOG_PAGE_SIZE: u32 = 50;
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PageQuery {
+    pub cursor: Option<String>,
+    pub search: String,
+    pub id: String,
+    pub limit: u32,
+    pub offset: u32,
+}
+impl Default for PageQuery {
+    fn default() -> Self {
+        Self {
+            cursor: None,
+            search: String::new(),
+            id: String::new(),
+            limit: CATALOG_PAGE_SIZE,
+            offset: 0,
+        }
+    }
+}
+impl PageQuery {
+    pub fn validate(&self) -> Result<(i64, String), String> {
+        if self.offset > 100_000
+            || (self.offset > 0 && self.cursor.is_some())
+            || self.limit == 0
+            || self.limit > 100
+            || self.search.len() > 200
+            || self.id.len() > 100
+        {
+            return Err("Consulta de catálogo inválida.".into());
+        }
+        match &self.cursor {
+            None => Ok((i64::MAX, "~".into())),
+            Some(cursor) => {
+                if cursor.len() > 64 {
+                    return Err("Cursor inválido.".into());
+                }
+                let (sequence, id) = cursor.split_once(':').ok_or("Cursor inválido.")?;
+                let sequence = sequence.parse::<i64>().map_err(|_| "Cursor inválido.")?;
+                if sequence < 0 {
+                    return Err("Cursor inválido.".into());
+                }
+                valid_id(id)?;
+                Ok((sequence, id.into()))
+            }
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ItemPage {
+    pub items: Vec<Item>,
+    pub next_cursor: Option<String>,
+}
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Category {
