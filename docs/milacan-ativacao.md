@@ -18,12 +18,8 @@ As compras antigas em modo de teste não se tornam reais. O simulador público e
 
 ## Atendimento
 
-Importe [o JSON do fluxo](../deploy/n8n-shared-whatsapp.json) no n8n existente, selecione credenciais Header Auth/Gemini e ative-o. O download administrativo entrega o mesmo arquivo, sem segredos e inicialmente inativo. O caminho de webhook e os domínios foram preservados.
+A arquitetura é Meta → n8n → consulta HTTP à plataforma → agente → envio WhatsApp no n8n. O administrador configura apenas chave de acesso ao contexto e filtros na Milacan. Nenhum App ID, App Secret, verify token, OAuth ou webhook Meta fica ativo na plataforma.
 
-O fluxo consulta contexto por HTTP em cada mensagem e responde pela plataforma com revisão do contexto. O backend verifica o vínculo Milacan e todos os módulos e campos permitidos. Tokens de outra conta histórica são bloqueados. A chave permanente de serviço também resolve somente a Milacan; o header antigo de seleção de WhatsApp é rejeitado.
+Importe `integrations/n8n/Milacan.json` para preservar o fluxo fornecido pelo usuário. Selecione a nova credencial HTTP Header Auth (`Authorization: Bearer CHAVE_DA_PLATAFORMA`) e publique. Use a URL interna `http://milacan-platform:8080/api/v1/attendant/solicitar-contexto-service` na rede `milacan-context`, ou a URL HTTPS da plataforma.
 
-Esta entrega de código não configura credenciais bancárias, não autentica a instância n8n e não comprova recebimento real. Essas etapas dependem dos acessos e dos dados reais da empresa.
-
-## App e número únicos da Meta
-
-O atendimento usa **um único app da Meta e um único número de WhatsApp da Milacan**. A configuração do app é única no administrador e a conta Milacan possui uma só conexão ativa (registro único por conta). Trocar o número substitui essa conexão e invalida credenciais temporárias anteriores; não adiciona outro número ao atendimento. Contas históricas não podem configurar, conectar ou gerar credenciais de atendimento. A plataforma valida os webhooks e encaminha as mensagens autorizadas ao n8n, sem seleção de clientes.
+A mudança não configura o site da Meta ou credenciais do n8n. O callback da Meta é o exibido pelo WhatsApp Trigger do n8n. Não reutilizar `/api/v1/attendant/meta/webhook` ou o antigo relay da plataforma. As tabelas históricas são preservadas sem uso no fluxo ativo.

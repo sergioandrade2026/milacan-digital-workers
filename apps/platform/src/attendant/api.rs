@@ -38,11 +38,7 @@ pub async fn save(mut settings: Settings, csrf: String) -> Result<(), ServerFnEr
     let (a, mut r) = management(Some(&csrf), true)?;
     let p = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
-    settings.whatsapp = business_phone(
-        &r,
-        &a,
-        &p.settings(&a).map_err(ServerFnError::new)?.whatsapp,
-    )?;
+    settings.whatsapp = p.settings(&a).map_err(ServerFnError::new)?.whatsapp;
     let categories = p.categories(&a).map_err(ServerFnError::new)?;
     if settings.categories.iter().any(|id| {
         !categories
@@ -109,12 +105,44 @@ fn integration(operation: &str) -> Result<Integration, ServerFnError> {
         .map(str::to_owned)
         .ok_or_else(|| failure(http::StatusCode::UNAUTHORIZED, "Credencial inválida."))?;
     let repo = Repository::configured().map_err(ServerFnError::new)?;
-    let account = repo.authenticate(&token).map_err(|_| {
-        failure(
-            http::StatusCode::UNAUTHORIZED,
-            "Credencial inválida ou expirada.",
-        )
-    })?;
+    let account = if token.starts_with("nms_") {
+        if !repo
+            .authenticate_service(&token)
+            .map_err(ServerFnError::new)?
+        {
+            return Err(failure(
+                http::StatusCode::UNAUTHORIZED,
+                "Credencial inválida ou expirada.",
+            ));
+        }
+        let db = numamatsu_core::runtime::database::Database::configured()
+            .map_err(ServerFnError::new)?;
+        numamatsu_core::company::selected(&db)
+            .map_err(ServerFnError::new)?
+            .ok_or_else(|| {
+                failure(
+                    http::StatusCode::FORBIDDEN,
+                    "Defina a conta Milacan na administração.",
+                )
+            })?
+    } else {
+        repo.authenticate(&token).map_err(|_| {
+            failure(
+                http::StatusCode::UNAUTHORIZED,
+                "Credencial inválida ou expirada.",
+            )
+        })?
+    };
+    if context
+        .parts_mut()
+        .headers
+        .contains_key("x-whatsapp-phone-number-id")
+    {
+        return Err(failure(
+            http::StatusCode::BAD_REQUEST,
+            "Não selecione empresa ou telefone nesta API.",
+        ));
+    }
     integration_for(operation, repo, account)
 }
 #[cfg(feature = "server")]
@@ -140,11 +168,10 @@ fn authorized_projection(
     repo: Repository,
     account: String,
 ) -> Result<Integration, ServerFnError> {
-    let mut settings = ensure_access(&repo, &account, operation)?;
+    let settings = ensure_access(&repo, &account, operation)?;
     let catalog = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let mut portfolio = catalog.settings(&account).map_err(ServerFnError::new)?;
-    settings.whatsapp = business_phone(&repo, &account, &portfolio.whatsapp)?;
     let mut items = catalog.items(&account).map_err(ServerFnError::new)?;
     crate::wms::publication::apply_for(&account, &mut portfolio, &mut items, true);
     crate::finance::publication::apply_for(&account, &mut portfolio, &mut items, true);
@@ -473,68 +500,12 @@ pub async fn company_context(
     context_response(resolve_context(None, None, Some(&company_id)))
 }
 
-/// No body parameters. A signed event grant or the trusted n8n service credential
-/// plus a previously verified receiving WhatsApp number determines the tenant.
+/// Raw JSON context API for the n8n HTTP Request node. No Meta credentials or body.
 #[cfg(feature = "server")]
 #[post("/api/v1/attendant/solicitar-contexto-service")]
 pub async fn solicitar_contexto_service(
 ) -> Result<dioxus::server::axum::response::Response, ServerFnError> {
-    let result = (|| {
-        let repo = Repository::configured().map_err(ServerFnError::new)?;
-        let request = crate::transport::security::context()?;
-        let bearer = request
-            .parts_mut()
-            .headers
-            .get(http::header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .unwrap_or("")
-            .to_owned();
-        let account = if bearer.starts_with("nms_") {
-            if !repo
-                .authenticate_service(&bearer)
-                .map_err(ServerFnError::new)?
-            {
-                return Err(failure(
-                    http::StatusCode::UNAUTHORIZED,
-                    "Credencial inválida ou expirada.",
-                ));
-            }
-            if repo
-                .integration_config()
-                .map_err(ServerFnError::new)?
-                .is_some_and(|c| !c.enabled)
-            {
-                return Err(failure(http::StatusCode::FORBIDDEN, "Integração pausada."));
-            }
-            // A permanent service credential always resolves the one installed company.
-            // Reject legacy tenant selectors rather than silently route another business.
-            if request
-                .parts_mut()
-                .headers
-                .contains_key("x-whatsapp-phone-number-id")
-            {
-                return Err(failure(
-                    http::StatusCode::BAD_REQUEST,
-                    "Use a conexão única da Milacan, sem selecionar WhatsApp ou empresa.",
-                ));
-            }
-            let db = numamatsu_core::runtime::database::Database::configured()
-                .map_err(ServerFnError::new)?;
-            numamatsu_core::company::selected(&db)
-                .map_err(ServerFnError::new)?
-                .ok_or_else(|| {
-                    failure(
-                        http::StatusCode::FORBIDDEN,
-                        "A empresa Milacan ainda não foi definida.",
-                    )
-                })?
-        } else {
-            super::meta::server::grant_from_request()?.account
-        };
-        context_data(integration_for("context", repo, account)?)
-    })();
-    context_response(result)
+    context_response(integration("context").and_then(context_data))
 }
 
 #[cfg(feature = "server")]
@@ -553,32 +524,4 @@ fn projected_context(integration: &Integration) -> Result<Context, ServerFnError
     context.revision = numamatsu_commercial_attendant::infrastructure::context::revision(&context)
         .map_err(ServerFnError::new)?;
     Ok(context)
-}
-
-#[cfg(feature = "server")]
-pub(crate) fn current_revision(account: &str) -> Result<String, ServerFnError> {
-    let repo = Repository::configured().map_err(ServerFnError::new)?;
-    projected_context(&authorized_projection("reply", repo, account.into())?).map(|c| c.revision)
-}
-
-#[cfg(feature = "server")]
-fn business_phone(
-    repo: &Repository,
-    account: &str,
-    fallback: &str,
-) -> Result<String, ServerFnError> {
-    Ok(repo
-        .meta_connection(account)
-        .map_err(ServerFnError::new)?
-        .filter(|c| {
-            c.expires == 0 || c.expires > numamatsu_commercial_attendant::infrastructure::now()
-        })
-        .map(|c| {
-            c.display_phone
-                .chars()
-                .filter(char::is_ascii_digit)
-                .collect()
-        })
-        .filter(|p: &String| !p.is_empty())
-        .unwrap_or_else(|| fallback.into()))
 }

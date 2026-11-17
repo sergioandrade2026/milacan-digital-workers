@@ -1,22 +1,17 @@
 # Milacan — especificação vigente
 
-## Refatoração para uma empresa — 15/11/2026
+## Especificação vigente — 16/11/2026
 
-Estas regras substituem as descrições históricas de multiempresa, planos e checkout simulado neste documento e nas revisões datadas.
-
-- A marca do produto é **Milacan**. A instalação e o n8n em `n8n.numamatsu.site` atendem somente a Milacan. O domínio operacional, nome do repositório, crates Rust, schema PostgreSQL, variáveis `NUMAMATSU_*`, caminhos persistentes e identificadores dos protocolos são mantidos por compatibilidade. Renomear a marca não migra DNS, certificados ou dados.
-- Não há sistema comercial de planos, assinaturas, upgrades, downgrades ou quotas vinculadas a planos. Menus, ofertas públicas e cartão de plano do perfil foram retirados. APIs antigas de alteração rejeitam o uso. Tabelas e migrações históricas ficam preservadas; novos cadastros não criam assinatura. Endpoints legados de assinatura rejeitam a operação, sem consultar condições históricas.
-- Em **Dashboard → Inter PJ · Pix**, o administrador escolhe explicitamente a conta existente da Milacan. O vínculo é único, auditado e idempotente; a tela não permite trocar para outra empresa. Outras contas históricas não recebem contexto do agente nem novas cobranças. Nenhum cadastro, venda ou catálogo é apagado ou misturado automaticamente.
-- O administrador libera ou bloqueia módulos em **Módulos**, sem plano intermediário. A ativação pela conta e as permissões dos integrantes continuam sendo verificadas. Desabilitar globalmente desativa as ativações existentes; reabilitar não as restaura automaticamente. Os dados são preservados. Limites técnicos independentes permanecem para impedir entradas inválidas.
-- O atendente opera exclusivamente sobre a conta vinculada da Milacan. Portfólio e Atendente precisam estar ativos, a conta e proprietário elegíveis e o atendimento habilitado. Preços dependem do Financeiro e da autorização de exibição/compartilhamento; estoque depende do WMS e das autorizações correspondentes. Categorias, exclusões de itens, descrição, imagens e características continuam filtradas no backend.
-- O agente obtém contexto **via HTTP a cada mensagem**, sem escolher empresa por telefone do consumidor, UUID fornecido no texto ou parâmetro do fluxo. O webhook Meta é validado pela plataforma; a credencial temporária vincula empresa, conexão, mensagem e destinatário. O endpoint `/api/v1/attendant/solicitar-contexto-service` revalida o vínculo Milacan e os módulos e retorna somente campos autorizados, JSON minificado/gzip/no-store. A resposta usa `/api/v1/attendant/responder-service`, com revisão de contexto e deduplicação. O agente não recebe credenciais bancárias.
-- O fluxo importável é `deploy/n8n-shared-whatsapp.json`, também servido pelo download administrativo e espelhado nos exemplos de contexto. Apesar do nome histórico do arquivo, atende somente a Milacan. Usa o Gemini, sem memória de catálogo, não salva execuções e vem inativo/sem credenciais. A importação, credenciais do webhook/Gemini e ativação precisam ser feitas no n8n conectado; o repositório por si só não altera a instância em execução.
-- Pix público é **exclusivamente produção Inter PJ**. Configuração administrativa aceita Client ID, Client Secret, certificado PEM, chave privada PEM sem senha, chave Pix, conta corrente opcional, validade e intervalo de consulta. O backend força ambiente e modo de produção, exige senha e TOTP/recuperação e verifica OAuth2/mTLS antes de persistir. Campos secretos vazios preservam os salvos; segredos não retornam à interface nem entram no Git.
-- Sem configuração de produção válida, a compra fica indisponível; nunca retorna ao simulador. Copiar o Pix apenas copia. A API de confirmação simulada rejeita chamadas. Somente conciliação autenticada no Inter registra pagamento real, com txid/valor/recebimento validados e idempotência. O worker continua conferindo cobranças antigas, inclusive as anteriores à refatoração. Vendas históricas de teste são preservadas para consulta e não viram receita real.
-- O backend existente mantém criptografia AES-GCM, versões de credenciais, fila durável, recuperação após falha e confirmação transacional. Nenhuma chave foi inventada e nenhum pagamento real deve ser declarado validado sem operação bancária efetiva. Habilitação bancária, credenciais e certificado devem ser os da conta PJ já criada pelo responsável.
-
-
-Fonte única de especificações para mantenedores e agentes. Plataforma modular pt-BR em `numamatsu.site`; identidade da plataforma independente da marca dos clientes. Não restaurar a aplicação legada.
+- Plataforma exclusiva da Milacan, sem planos ou assinaturas. O administrador controla módulos, e a conta ativa os recursos liberados. Dados históricos são preservados.
+- Meta e WhatsApp são configurados pelo usuário no site da Meta e no n8n. Remover da plataforma as telas/APIs de App ID, App Secret, Configuration ID, WABA, conexão OAuth/Embedded Signup, callback, verify token, relay e workers de mensagens. Nenhuma chamada à Meta deve ser necessária para salvar filtros ou consultar contexto.
+- Fluxo: **WhatsApp Trigger → filtro de mensagem de texto → POST HTTP de contexto → AI Agent/Gemini → Send message**. Remetente e texto vêm do gatilho original, sem roteamento de clientes. Notificações de entrega/leitura não geram resposta.
+- `POST /api/v1/attendant/solicitar-contexto-service` e `/api/v1/attendant/context` retornam JSON puro, sem corpo obrigatório. Autenticação por `Authorization: Bearer nms_…`, com hash no banco, rotação/revogação e expiração de 90 dias. A chave resolve somente a conta Milacan já vinculada; chaves `nma_…` continuam restritas à mesma conta. Não aceitar grants Meta `nmc_…` nem seleção de telefone/empresa por header. Sessão do navegador não substitui a chave.
+- Preservar filtros de categorias, itens excluídos, publicação, módulos e campos. Preços/estoque exigem Financeiro/WMS e permissão de exibição/compartilhamento por item. Campos bloqueados não são enviados. Contexto pausado, conta/módulo bloqueado ou credencial revogada/expirada impedem a consulta. Limite de 60 consultas/minuto, JSON minificado/gzip/no-store. Sem telefone obrigatório ou conexão Meta para liberar contexto.
+- O n8n consulta a cada mensagem, não mantém cópia do catálogo e envia a resposta diretamente pelo nó WhatsApp. As execuções do exemplo não são persistidas. Falhas HTTP interrompem o fluxo, sem usar contexto anterior.
+- A composição Docker cria `milacan-context`, com alias `milacan-platform` para a plataforma. O deploy associa somente o único n8n oficial configurado para `n8n.numamatsu.site`, após healthcheck, sem reiniciar ou reconfigurar credenciais. URL interna: `http://milacan-platform:8080/api/v1/attendant/solicitar-contexto-service`; alternativa HTTPS pública preservada. `localhost` do n8n não é a plataforma. Associação da rede deve ser preservada na composição do n8n quando ele for recriado.
+- `integrations/n8n/Milacan.json` é o arquivo enviado pelo usuário atualizado, preservando referências de credenciais, modelo Gemini, número, destinatário e nós existentes. O novo nó HTTP exige seleção de credencial Header Auth. Os modelos genéricos e o download administrativo não contêm referências pessoais. Todos são exportados inativos até configuração/publicação.
+- Marca Milacan; manter nomes técnicos, domínio, crates, schema, variáveis e volumes existentes por compatibilidade. Schemas e migrações Meta históricos ficam preservados, mas não registram endpoints ou workers ativos. Não apagar dados financeiros ou catálogos.
+- Pix Inter PJ continua exclusivamente produção, com credenciais/certificados administrados na plataforma, MFA e confirmação bancária autenticada. Não alterar essa integração ao simplificar o Atendente.
 
 ## Produto e regras
 
@@ -97,20 +92,6 @@ O perfil não mostra planos ou limites comerciais; Módulos mostra os nomes amig
 
 `POST /api/v1/attendant/context` entrega todo o catálogo autorizado, sem paginação, com categorias usadas e instruções para o agente n8n. Reutiliza autenticação e bloqueios do módulo, DTO de campos permitidos e registros sem conteúdo. JSON minificado com serde_json; quando Accept-Encoding permite gzip, serializa diretamente em GzEncoder com Compression::fast (backend Rust), evitando um buffer de JSON bruto adicional. Content-Encoding gzip, Vary Accept-Encoding, Cache-Control no-store; n8n descompacta pelo protocolo HTTP. Não alegar um algoritmo universalmente mais rápido sem benchmark. Endpoints anteriores preservados para compatibilidade; novo blueprint é um fornecedor interno de contexto para o agente, não um respondedor automático de mensagens. Tela principal simplificada, conexão técnica e histórico recolhidos em detalhes.
 
-## WhatsApp oficial da Milacan por conexão verificada
-
-O novo fluxo usa Meta Cloud API e Embedded Signup. O número do Portfólio é apenas contato público: não comprova posse nem escolhe tenant. O cliente autoriza a conexão pela Meta; o servidor troca código, valida app/permissões/escopo WABA e telefone verificado. Vínculo exclusivo por phone_number_id, token cifrado AES-256-GCM com conta como AAD; segredos fora do banco e do Git. Migração Atendente 003 aditiva, recibos e tentativas de conexão com expiração.
-
-Meta envia webhook para a plataforma, que valida desafio GET e assinatura HMAC-SHA256 do POST original. Roteia por phone_number_id + WABA confirmados e verifica bloqueios antes de encaminhar ao único n8n. Evento inclui credencial temporária autenticada com propósito e geração, válida por cinco minutos. POST /api/v1/attendant/solicitar-contexto-service não recebe parâmetros nem corpo: identidade só em Authorization. Revalida conexão, conta Milacan e módulos; usa os DTOs/filtros/exclusões para gerar contexto completo, JSON minificado/gzip/no-store. Desconectar/reconectar invalida grants anteriores. Nunca inferir tenant por telefone pessoal do consumidor ou texto.
-
-A tabela items compartilhada e os índices Portfólio 002 permanecem. Settings.excluded_items BTreeSet default vazio mantém todos marcados, inclusive novos, e aplica exclusões a todos os caminhos. Rotas legadas por UUID/empresa/slug só aceitam chaves por conta nma_; chave central nms_ não é mais aceita para resolver contextos entre contas. Admin mostra preparação da Meta; cliente não configura endpoints nem segredos. Mensagens públicas voltam a texto simples: genérica no contato; nome e ID comercial no produto, sem acrescentar UUIDs para roteamento.
-
-Guia operacional em integrations/meta/README.md e blueprint em integrations/n8n/. A configuração externa da Meta, aprovação para empresas terceiras, agente e envio real no n8n ainda exigem credenciais/acesso e validação ponta a ponta; não declarar conectado/publicado só por compilar. Deduplicação local com recibos e lease não garante exactly-once remoto: n8n deve ser idempotente por event_id. Nenhum encaminhamento para terceiros quando houver bloqueio.
-
-## Configuração da integração pelo administrador
-
-Toda a lógica de conexão/roteamento/filtros permanece no app. `/admin/atendente-comercial` possui formulário Meta/n8n e controle de pausa global; DTO administrativo não contém segredos salvos. IDs, versão, URL, indicadores de segredo e estado são públicos apenas ao administrador autenticado. Save/generate exigem admin e CSRF; vazio preserva segredo, sob lock transacional. Meta 004 cifra a configuração global em AES-256-GCM com AAD específico. Chave de proteção gerada pelo app, arquivo privado atômico/persistente fora do banco; falha fechada se a chave desaparecer após haver dados cifrados. Chave de ambiente antiga preservada por compatibilidade. Configuração salva tem prioridade sobre env, inclusive pausa; sem restart e sem endpoint por cliente. Alterar app ID com vínculos existentes é bloqueado. Guias operacionais atualizados; manual continua objetivo e sem instruções de infraestrutura.
-
 ## Galeria visual de templates do Portfólio
 
 Site e configurações substitui selects de template/paleta por cartões visuais Executivo/Minimalista. Modal nativo dialog com foco contido, Escape/cancelamento, paletas Grafite/Oceano/Champagne e prévia real sem persistir até Aplicar. Iframes próprios de `/portfolio-preview/:theme/:palette` reutilizam PortfolioFrame/Hero/Catalog e fotos autenticadas da conta; vazios usam exemplos locais ilustrativos. Preview filtra publicação/privacidade, não aceita conta/slug externo, não grava e é noindex/no-store. Mudança de paleta altera classes CSS no iframe já carregado, sem requisição de persistência; viewport 390/1024 com ResizeObserver e limpeza ao desmontar. Header SAMEORIGIN/frame-ancestors self somente na rota privada de preview; demais páginas mantêm DENY/none. API apply_appearance autentica/CSRF, whitelist de tema/paleta, lock na linha da conta e atualiza só esses dois campos; preserva contatos, identidade, privacidade e campos ainda não salvos no formulário. Primeiro cadastro exige nome/slug salvos antes de aplicar. Tailwind mobile first: uma coluna no celular, duas a partir de sm, painel modal de paletas ao lado em lg, rodapé de ações sempre acessível.
@@ -159,21 +140,6 @@ Módulo `finance`, permissão `finance.use` (proprietário/gestor por padrão; d
 
 Checkout `/p/:slug/comprar/:item`: exige conta Milacan, produto/publicação/módulos válidos e configuração Inter de produção. Valida nome e CPF; o CPF do pedido bancário é criptografado. QR/código vêm do Inter. Somente conciliação autenticada confirma a venda; copiar não confirma. Pedidos simulados históricos são preservados, mas não há nova simulação pública. Validade é configurada no administrador. Sem movimentação automática de estoque nesta entrega. Consulte `docs/inter-pix-backend.md`.
 
-POST `/api/v1/attendant/solicitar-contexto-service` não aceita seleção de empresa. Grant assinado resolve a mensagem da Milacan. A chave permanente `nms_`, quando usada para consulta de contexto, resolve exclusivamente a conta Milacan vinculada pelo administrador, sem header de telefone; o header antigo `x-whatsapp-phone-number-id` é rejeitado. Revogação, expiração, pausa e módulos são rechecados. O fluxo recomendado usa grants por mensagem; sem contexto autorizado, a execução para. Não persistir catálogo ou usar respostas antigas como fonte.
-
-
-### WhatsApp Milacan: fluxo único e envio pela plataforma
-
-A Milacan possui uma conexão Meta verificada (WABA/phone_number_id), autorizada no aplicativo configurado pelo administrador. Não há seleção de empresas externas. O servidor bloqueia eventos das contas históricas e mantém autenticação, geração da conexão e validação do destinatário. Não prometer autorização de produção sem a liberação efetiva da Meta nem inventar IDs/segredos.
-
-O fluxo recomendado é `deploy/n8n-shared-whatsapp.json`: Webhook autenticado → contexto por grant → Gemini sem memória → resposta via Milacan → confirmação. Nenhum token OAuth ou credencial Meta de cliente vai ao n8n. Apenas a chave global de entrada e uma credencial Gemini são configuradas no n8n. O subfluxo anterior com WhatsApp Trigger e chave nms_ fica para compatibilidade, foi substituído pelo fluxo exclusivo da Milacan.
-
-Migração Atendente 005: fila durável de mensagens cifradas, ordem de chegada por conversa, pool de quatro workers independentes, novas tentativas limitadas, expiração e supressão de duplicatas. Meta webhook confirma após persistir, não espera o Gemini. Tokens de evento são assinados, duram cinco minutos e ficam vinculados à conta, número receptor, geração da conexão, mensagem de origem e destinatário original.
-
-POST `/api/v1/attendant/responder-service` aceita exclusivamente `{text,context_revision}` e grant `nmc_` em Authorization. Nunca aceitar conta, número de origem, destinatário ou token Meta no corpo. Revalida módulos, conta, conexão e hash da projeção autorizada antes do envio. Hash é produzido de forma incremental sem segunda cópia JSON. Mudanças no catálogo/permissões invalidam respostas preparadas com contexto anterior. OAuth do cliente é decifrado somente no servidor e usado em `/{version}/{phone_id}/messages`; pedido inclui o ID da mensagem original e um identificador opaco para reconciliação de status. Respostas registradas não são reenviadas em duplicatas; resultados incertos ficam bloqueados até confirmação, evitando envios duplicados. Nenhum POST real a Meta/n8n deve ocorrer em testes; usar servidor HTTP local simulado.
-
-O WhatsApp conectado prevalece sobre o contato público do Portfólio nas configurações do atendente. Desconectar invalida os grants pela remoção/geração da conexão e cancela mensagens pendentes. O contato público do Portfólio continua independente. Download administrativo do fluxo em `/api/v1/attendant/fluxo-compartilhado` não contém credenciais.
-
 
 ### Invariantes corrigidas na revisão de 06/11/2026
 
@@ -181,33 +147,13 @@ Storage faz leasing curto por consulta: repositórios ociosos não reservam cone
 
 `module_registry::catalog_mutation` fornece a Transaction ao callback, que retorna resultado, contagem anterior e posterior. Usar `Repository::save_item_in/remove_item_in/count_in` com essa mesma transação; não chamar `save_item/remove_item` com uma segunda conexão dentro do callback. Locks seguem core → portfolio. Uso, item, vínculos de imagens e auditoria confirmam juntos. Remoção física de arquivos somente após commit. Acima da cota, permitir edições e reduções; bloquear crescimento.
 
-Planos antigos ficam apenas no histórico e não decidem permissões ou quotas. Login compara o hash verificado novamente dentro da transação de criação da sessão. WhatsApp desconecta e cancela a fila atomicamente. WMS/Financeiro/Atendente recusam versões de banco futuras.
+Planos antigos ficam apenas no histórico e não decidem permissões ou quotas. Login compara o hash verificado novamente dentro da transação de criação da sessão. WMS/Financeiro/Atendente recusam versões de banco futuras.
 
 Mídia: máximo de 12 imagens por item, 8 partes incompletas e 48 imagens não vinculadas por conta; partes expiram após uma hora e órfãos são limpos após 24 horas ao enviar. Descarte somente de IDs próprios e não vinculados; preservar imagens de itens salvos. Decodificação tem duas vagas e até oito esperas. Migração Portfólio 007 indexa órfãos. Ver relatório técnico `docs/auditoria-2026-11-06.md` para evidências e alerta transitivo lru ainda pendente no Dioxus.
 
 ## Correções de conexão e atualização — 10/11/2026
 
 O Financeiro remove o polling de relatório a cada 15 segundos, pois restart do use_server_future pode suspender a página. Atualizar dados consulta relatórios e preços sob ação do usuário; filtros e salvamento de preço continuam reativos. A verificação automática de Pix no Checkout não foi removida.
-
-O cadastro Meta passa por preparação seguida de clique nativo em Continuar na Meta; FB.login não é executado automaticamente após requisições assíncronas. A preparação expira em 120 segundos e a interação aberta em 300 segundos. O diagnóstico usa somente estados conhecidos e indicadores de presença, nunca credenciais.
-
-Na entrega compartilhada, o claim limita cada conta a duas execuções com lease ativo. Um advisory lock transacional por schema/conta e uma nova leitura impedem ultrapassar esse teto por corrida entre conversas distintas. A consulta inicial continua com SKIP LOCKED e ordenação por conversa. A revisão interna do contexto mantém autorização e projeção, mas não consome outra consulta externa da cota. O workflow exportado recusa lotes de múltiplos itens por execução.
-
-Estas alterações não configuram a Meta, não substituem o workflow em produção e não implementam ainda outbox canônico ou migração do caminho legado de credenciais globais. Publicação autorizada pelo usuário em 10/11/2026 pelo workflow de verificação e deploy da main.
-
-### Recuperação da conexão Meta por ativos autorizados
-
-Código OAuth sem FINISH pode seguir ao servidor após a espera complementar. A resolução usa apenas o target_ids de whatsapp_business_management em debug_token autenticado, com exatamente uma WABA distinta; app/permissões/expiração, telefone verificado/coexistência e unicidade por cliente continuam obrigatórios. Ausência e ambiguidade são erros acionáveis. Retorno accessToken sem code não é convertido em conexão nem persistido. O checklist administrativo mostra os IDs públicos salvos, distingue permissões de ativos e orienta conferir o portfólio correto. Estas correções não criam nem alteram ativos na Meta; a autorização real e o compartilhamento do WhatsApp continuam necessários.
-
-
-### Conexão WhatsApp por navegação completa — 11/11/2026
-
-A pedido do usuário, a conexão via SDK/popup foi removida e substituída por páginas HTML isoladas e OAuth na mesma aba. A autorização continua usando o aplicativo e Configuration ID da Milacan, com Embedded Signup v4/coexistência. É obrigatório cadastrar na Meta o retorno exato https://numamatsu.site/api/v1/attendant/meta/oauth/callback. O webhook de mensagens não mudou.
-
-O POST inicial exige sessão/CSRF/origem e gera state por conta, hash no banco, uso único e TTL dez minutos. O retorno GET só renderiza uma ponte; o POST na própria origem restaura cookies Strict sem relaxá-los e revalida a empresa antes de consumir state ou trocar o código. Backend exige os mesmos checks de app/escopos/WABA/número Business verificado e exclusividade, e inclui redirect_uri na troca OAuth. Não há SDK, popup, iframe ou mensagens do Facebook no frontend. CSP do painel não precisa mais de recursos Meta; as páginas da conexão têm política ainda mais restrita.
-
-A fila, os grants por atendimento, o isolamento entre empresas e o único n8n permanecem. Não há alteração de banco ou migração destrutiva. A autorização do usuário nesta conversa inclui identificar, refatorar, corrigir e publicar o necessário. A conclusão real depende de configurar o retorno e validar a conta elegível na Meta; testes simulados não comprovam essa autorização. Consulte docs/whatsapp-business-coexistencia.md.
-
 
 ### Sessão após links externos — 11/11/2026
 
@@ -216,14 +162,6 @@ Foi corrigido o caso em que um link externo para o painel levava ao login e a te
 Chromium com a aplicação real local, viewport móvel e admin demonstrativo: login normal; link externo ao painel administrativo; link externo ao login com sessão ativa; e formulário antigo enquanto outra aba autentica. Todos passaram. Script de reprodução local em /workspace/work/whatsapp-debug/login-browser.cjs, sem dependência adicionada à aplicação. A dependência rustix também foi atualizada para 1.1.6 por RUSTSEC-2026-0486; auditoria negando warnings aprovada.
 
 
-### Correção do formulário OAuth — 12/11/2026
-
-A página nova de conexão usava no-referrer, que no Chromium transforma Origin em null nos POSTs de formulário. Isso fazia oauth/start falhar antes de abrir a Meta. Reproduzido no Chromium com formulário nativo, sem alterar cookies ou origem artificialmente. Corrigido com Referrer-Policy same-origin apenas nas páginas OAuth e preservação dessa política pelo gateway; o restante continua no-referrer. CSRF e origem exata continuam sendo verificados. Os testes agora conferem a política efetiva e os cabeçalhos enviados pelo navegador nos dois POSTs.
-
-## App e número únicos da Meta
-
-O atendimento usa **um único app da Meta e um único número de WhatsApp da Milacan**. A configuração do app é única no administrador e a conta Milacan possui uma só conexão ativa (registro único por conta). Trocar o número substitui essa conexão e invalida credenciais temporárias anteriores; não adiciona outro número ao atendimento. Contas históricas não podem configurar, conectar ou gerar credenciais de atendimento. A plataforma valida os webhooks e encaminha as mensagens autorizadas ao n8n, sem seleção de clientes.
-
 ## Correção da verificação de segurança — 16/11/2026
 
-O CI bloqueava antes da implantação por RUSTSEC-2026-0523/0524 (`quinn-proto` 0.11.18) e RUSTSEC-2026-0538 (`quinn-udp` 0.5.15). O lockfile foi atualizado para 0.11.19 e 0.5.16, respectivamente, preservando a verificação `cargo audit --deny warnings`, sem exceções aos alertas. A conexão e a gestão do Atendente também exigem o vínculo da conta única da Milacan; o app Meta global e o registro único de conexão por conta limitam o atendimento efetivo a um app e um número.
+O CI bloqueava antes da implantação por RUSTSEC-2026-0523/0524 (`quinn-proto` 0.11.18) e RUSTSEC-2026-0538 (`quinn-udp` 0.5.15). O lockfile foi atualizado para 0.11.19 e 0.5.16, respectivamente, preservando a verificação `cargo audit --deny warnings`, sem exceções aos alertas. A API de contexto exige o vínculo da conta única da Milacan, sem usar configuração Meta.

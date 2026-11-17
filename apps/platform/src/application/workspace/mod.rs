@@ -219,7 +219,7 @@ fn AuthorizedShell(session: Session) -> Element {
         Route::Team {} => "Equipe",
         Route::AdminFinance {} => "Financeiro · Inter PJ",
         Route::AdminTemplates {} => "Portfólio · Templates",
-        Route::AdminAttendant {} => "Atendente Comercial · WhatsApp e n8n",
+        Route::AdminAttendant {} => "Atendente Comercial · API de contexto",
         Route::Attendant {} => "Atendente Comercial",
         Route::AdminPlans {} | Route::Plans {} => "Módulos",
         Route::AdminModules {} | Route::Modules {} => "Módulos",

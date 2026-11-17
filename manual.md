@@ -2,9 +2,9 @@
 
 # Manual do usuário — Milacan
 
-<p style="color: #008000;"><strong>Última atualização — 16/11/2026:</strong> plataforma exclusiva da Milacan, módulos liberados pelo administrador sem planos, atendimento com um app Meta e um número de WhatsApp, contexto autorizado e compras por Pix real do Inter PJ.</p>
+<p style="color: #008000;"><strong>Última atualização — 16/11/2026:</strong> plataforma exclusiva da Milacan, módulos liberados pelo administrador sem planos, Meta e WhatsApp configurados diretamente no n8n, consulta HTTP de contexto filtrado na plataforma e compras por Pix real do Inter PJ.</p>
 
-<p><strong>Atualização anterior — 10/11/2026:</strong> o Financeiro tem atualização manual dos dados, e a conexão do WhatsApp prepara o acesso antes de abrir a janela da Meta.</p>
+<p><strong>Atualização anterior — 10/11/2026:</strong> o Financeiro tem atualização manual dos dados.</p>
 
 <p><strong>Atualização de 20/10/2026:</strong> as configurações ficam dentro de cada módulo. O Portfólio tem uma biblioteca com busca, prévias de todas as páginas e dois modelos prontos. O editor separa apresentação, páginas e campos.</p>
 
@@ -274,7 +274,7 @@ Controle quais ferramentas a plataforma libera para os clientes, incluindo **Por
 - **Controle de disponibilidade:** libera ou bloqueia o módulo para todas as contas.
 - **Remover:** solicita confirmação para retirar o módulo da plataforma e desativá-lo nas contas. Os cadastros existentes são preservados.
 
-Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, o cliente também precisa configurar o atendimento e conectar seu WhatsApp pela Meta.
+Bloquear o Portfólio impede também o acesso aos sites públicos. Ao liberar um módulo novamente, cada cliente precisa reativá-lo em **Módulos**. Para utilizar o Atendente Comercial, é necessário liberar o contexto na plataforma e configurar o WhatsApp diretamente no n8n.
 
 ### Templates
 
@@ -317,52 +317,39 @@ Clique em **Salvar alterações**. Um mesmo campo pode aparecer em várias pági
 
 A equipe que prepara o HTML deve usar IDs únicos em cada página e classes Tailwind para o visual. Links como `sobre.html` ou `/sobre` são ajustados para o endereço de cada cliente. Imagens devem usar endereços HTTPS. Arquivos HTML devem estar em UTF-8 e ter até 1 MB cada. Scripts enviados dentro do HTML não são importados.
 
-### WhatsApp oficial e n8n
+### API de contexto do n8n
 
-Em **Administração → Módulos → Atendente Comercial**, clique em **Configurar** para abrir **WhatsApp oficial · Meta e n8n**. Esta configuração é única para a Milacan; os clientes não preenchem esses campos.
+Em **Administração → Módulos → Atendente Comercial → Configurar**, a plataforma mostra o endereço da API e a chave de acesso. A configuração do app é feita no site da Meta; recebimento e envio de WhatsApp ficam no n8n.
 
-| Campo ou opção | Como usar |
-| --- | --- |
-| ID do aplicativo Meta | Copie o identificador do aplicativo empresarial criado na Meta. |
-| ID da configuração de cadastro | Copie o identificador da configuração que permite conectar o WhatsApp da Milacan. |
-| Versão da API | Informe a versão indicada para o aplicativo, como v23.0. |
-| Segredo do aplicativo Meta | Copie o segredo do aplicativo. Ao reabrir a página, deixe vazio para manter o valor cadastrado. |
-| Endereço de recebimento na Meta | Copie o endereço exibido e cadastre-o no WhatsApp da Meta. Este campo não é editável. |
-| Token de verificação da Meta | Informe ou gere um token e cadastre o mesmo valor na Meta. |
-| URL de produção do fluxo n8n | Cole o endereço do fluxo ativo em n8n.numamatsu.site. Não use o endereço de teste. |
-| Chave de recebimento do n8n | Informe ou gere uma chave e use o mesmo valor na autenticação do fluxo n8n. |
-| Gerar novo token | Preenche um novo valor. Copie-o para o serviço correspondente antes de salvar. |
-| Mostrar novo valor / Ocultar novo valor | Mostra ou esconde somente o valor digitado ou gerado agora. Não revela valores salvos anteriormente. |
-| Integração ativa | Marcado: permite a conexão oficial. Desmarcado e salvo: pausa o atendimento da Milacan, preservando as configurações. |
-| Salvar configuração | Grava os dados e aplica as mudanças, sem reiniciar a plataforma. |
+- **Gerar chave:** cria uma chave para consultar o contexto. Copie o valor antes de sair. A validade é de 90 dias.
+- **Substituir chave:** invalida a chave anterior. Atualize a credencial HTTP no n8n.
+- **Revogar chave:** bloqueia novas consultas com aquela chave.
+- **Baixar fluxo n8n:** entrega um exemplo para importar no n8n.
+- **Definir conta Milacan:** abre a definição da conta única atendida pela instalação, se ainda não foi feita.
 
-Os segredos não voltam preenchidos ao abrir a página. Um campo secreto vazio mantém o valor cadastrado; preenchê-lo substitui esse valor. Ao trocar um token, atualize também a Meta ou o n8n. O aplicativo da Meta não pode ser trocado enquanto houver WhatsApps vinculados.
-
-Salvar esta página não cria nem aprova o aplicativo na Meta e não ativa o fluxo no n8n. Conclua essas etapas nos respectivos serviços e teste a conexão antes de liberar os clientes.
+No nó **Buscar contexto Milacan** do n8n, selecione uma credencial **Header Auth**. No campo **Name**, informe **Authorization**. Em **Value**, coloque **Bearer**, um espaço e a chave da plataforma. Essa chave não é um token da Meta.
 
 ## 11. Atendente Comercial
 
-O atendimento é exclusivo da Milacan e utiliza **um app da Meta e um número de WhatsApp**. A configuração do app é única no administrador. Conectar outro número substitui a conexão anterior, sem adicionar um segundo atendimento.
+O atendente é exclusivo da Milacan. O WhatsApp recebe e envia mensagens diretamente no n8n, com o app configurado pelo responsável no site da Meta. A plataforma fornece somente o contexto autorizado.
 
 O Atendente Comercial permite consultar produtos e serviços pelo WhatsApp, por meio da conexão da empresa com o n8n. Não altera o catálogo nem encaminha perguntas para outras pessoas.
 
 ### Começar
 
-1. Em **Módulos**, ative **Portfólio** e **Atendente Comercial**.
-2. Abra **Atendente Comercial** no menu ou pela engrenagem.
-3. Cadastre o WhatsApp da empresa em **Portfólio → Site e configurações → WhatsApp de contato**.
-4. Escolha as categorias e informações permitidas.
-5. Marque **Atendimento ativo** e clique em **Salvar configurações**.
-6. Em **Conexão com a Meta**, clique em **Conectar WhatsApp** e autorize o número da empresa na janela oficial.
-7. Aguarde a indicação **Conectado**. Você não precisa configurar endereços ou chaves.
+1. Em **Módulos**, ative **Portfólio** e **Atendente Comercial**, liberados pelo administrador.
+2. Abra **Atendente Comercial**.
+3. Escolha as categorias, os itens e as informações permitidas.
+4. Marque **Contexto disponível ao n8n** e clique em **Salvar configurações**.
+5. O administrador gera a chave em **Módulos → Atendente Comercial → Configurar** e configura a requisição HTTP do fluxo n8n.
 
-Cadastrar um número no Portfólio não comprova que ele pertence à empresa. A conexão do atendente só é autorizada após a confirmação pela Meta. Se aparecer que a conexão está sendo preparada, aguarde a administração concluir essa etapa.
+Não é necessário conectar um WhatsApp ou cadastrar um token da Meta na plataforma. O WhatsApp de contato do Portfólio continua opcional e serve aos botões públicos do site.
 
 ### Opções do atendimento
 
 | Opção | Como usar |
 | --- | --- |
-| Atendimento ativo | Permite consultas. Desmarque e salve para pausar imediatamente. |
+| Contexto disponível ao n8n | Permite consultas. Desmarque e salve para pausar imediatamente. |
 | Todas as categorias principais | Libera todos os grupos do catálogo publicado. |
 | Categorias selecionadas | Desmarque a opção anterior para escolher grupos específicos. Sem seleção, nenhum item é liberado. |
 | Descrição | Permite usar o texto de descrição dos itens. |
@@ -383,19 +370,17 @@ Todos os itens começam marcados. Use **Buscar produtos e serviços** para local
 
 Um item desmarcado não é enviado ao atendente, nem suas imagens ou informações. Novos itens entram marcados automaticamente. As regras de publicação e categorias continuam valendo.
 
-### Conexão gerenciada pela plataforma
+### Atendimento no n8n
 
-Cada empresa conecta seu próprio WhatsApp. O atendente reconhece a empresa pela conexão, mesmo quando a mensagem recebida não informa nenhum produto.
+O fluxo recebe a mensagem, consulta a plataforma, fornece o contexto ao agente e envia a resposta ao remetente. As configurações e credenciais do app Meta ficam fora da plataforma.
 
-Use **Desconectar** para interromper a conexão desta conta. Para autorizar novamente, clique em **Conectar WhatsApp**. Se aparecer **Reconectar**, renove a autorização pela Meta. Um mesmo WhatsApp não pode ser conectado a duas contas da plataforma.
-
-O número de contato do Portfólio continua sendo usado nos botões públicos de WhatsApp, mesmo com o atendente desligado. Cadastre o número conectado se deseja que esses visitantes sejam atendidos por ele.
+Para pausar a consulta de dados, desmarque **Contexto disponível ao n8n** e salve. Para interromper todo o atendimento, pause o fluxo no n8n. Revogar a chave também bloqueia a consulta.
 
 ### Histórico recente
 
-Abra esta opção para consultar os registros. Mostra consultas, bloqueios e alterações dos últimos 7 dias. Não apresenta o texto das mensagens, senhas, chaves ou valores comerciais. Para mudar as configurações e gerenciar a conexão, é necessário ter permissão para gerenciar os módulos da conta.
+Abra esta opção para consultar os registros. Mostra consultas, bloqueios e alterações dos últimos 7 dias. Não apresenta o texto das mensagens, senhas, chaves ou valores comerciais. Para mudar as configurações do contexto, é necessário ter permissão para gerenciar os módulos da conta.
 
-Se uma consulta falhar, confira se o atendimento, a conta e os dois módulos estão ativos e se os itens desejados estão marcados para compartilhamento. Muitas consultas seguidas podem exigir uma espera de um minuto.
+Se uma consulta falhar, confira se o contexto, a conta e os dois módulos estão ativos e se os itens desejados estão marcados para compartilhamento. Muitas consultas seguidas podem exigir uma espera de um minuto.
 
 ## 12. Gestão de estoques
 
@@ -502,19 +487,6 @@ Com Financeiro desativado, o botão volta a **Entrar em contato** pelo WhatsApp 
 Em **Gestão de estoques**, abra **Configurar estoque** no produto. Use **Mostrar estoque no portfólio** para exibir a quantidade e **Compartilhar estoque com o Atendente Comercial** para autorizar o atendente. O módulo precisa estar ativo. Serviços não possuem estoque.
 
 
-## Conectar o WhatsApp da sua empresa
-
-<p>Em <strong>Atendente Comercial</strong>, clique em <strong>Conectar WhatsApp</strong>. Na página de conexão, clique em <strong>Continuar na Meta</strong>. A autorização abre na mesma aba. Na Meta, entre na sua conta, escolha o negócio e confirme o número da empresa. Cada empresa usa seu próprio WhatsApp. O contato público do Portfólio pode ser outro número.</p>
-
-<p>Para interromper uma tentativa, volte ao atendimento. Se aparecer somente login e permissões do Facebook sem a seleção do WhatsApp, peça à administração para conferir a configuração da conexão na Meta. Concluir apenas o login do Facebook não confirma a conexão do WhatsApp.</p>
-
-Você não precisa ter um n8n, configurar endereços de integração ou cadastrar senhas técnicas na Milacan. Depois de conectar, escolha os produtos e as informações que deseja compartilhar e salve as configurações do atendimento. Para trocar ou revogar o acesso, use **Desconectar**. Se a autorização vencer, use **Conectar WhatsApp** novamente.
-
-<p>Se a Meta devolver a autorização, mas não identificar a conta no retorno da janela, a plataforma tenta confirmar a única conta de WhatsApp autorizada. Havendo mais de uma conta, será necessário refazer o cadastro selecionando a desejada. Se nenhuma conta ou número estiver compartilhado, o aviso explicará a pendência. Aprovar somente as permissões do Facebook não conecta um número.</p>
-
-A conexão fica disponível quando a configuração oficial da Milacan está liberada. Essa configuração é única para a plataforma e é feita pelo administrador. Em **Administração → Módulos → Atendente Comercial**, o administrador encontra o botão **Baixar fluxo único** e os dados necessários para configurar a Meta e o n8n para a Milacan.
-
-
 Cada produto ou serviço pode ter até **12 imagens**. Ao remover uma imagem nova ou fechar o cadastro sem salvar, os novos arquivos não utilizados são descartados. As imagens de itens já salvos são preservadas.
 
 
@@ -555,8 +527,6 @@ Na configuração do Financeiro, abra **Segurança bancária**. Informe sua senh
 
 Para salvar ou alterar dados bancários de produção, informe sua senha e um novo código do autenticador. Cada código funciona uma única vez. Se já o utilizou, aguarde o próximo código do aplicativo. Um código de recuperação guardado também pode ser usado uma única vez.
 
-### Conectar mantendo o WhatsApp Business no celular
+### Configuração do app Meta
 
-Use **Atendente Comercial → Conectar WhatsApp** e siga o cadastro do aplicativo WhatsApp Business existente. A Meta pode pedir login no Facebook antes da confirmação pelo celular. O QR, quando disponível para sua conta, é apresentado pela Meta. Não exclua sua conta nem aceite migrar o número para uso exclusivo na API.
-
-Se a Meta informar que o endereço de retorno não é permitido ou que a configuração está incompleta, peça ao administrador para abrir **Módulos → Atendente Comercial → Configurar → Preparar a conexão do WhatsApp Business na Meta** e concluir as opções no painel da Meta. A disponibilidade depende da aprovação e da elegibilidade da conta.
+O responsável configura o app no site da Meta e conecta as credenciais de WhatsApp no n8n. A Milacan não apresenta mais tela de login, retorno, conexão ou verificação da Meta.

@@ -53,12 +53,6 @@ impl Settings {
         {
             return Err("WhatsApp inválido.".into());
         }
-        if self.enabled && self.whatsapp.is_empty() {
-            return Err(
-                "Cadastre o WhatsApp de contato nas configurações do Portfólio antes de iniciar."
-                    .into(),
-            );
-        }
         if self.categories.len() > 200 {
             return Err("Selecione até 200 categorias.".into());
         }

@@ -56,6 +56,9 @@ test "$ready" = 1
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/ >/dev/null
 # Optional proxy setup must never trigger an application/schema downgrade.
 trap - ERR
+if ! bash "$(dirname "$0")/connect-n8n-context.sh"; then
+    echo "::warning::n8n context network was not attached; use the HTTPS context API URL until configured."
+fi
 if NUMAMATSU_DEPLOY_LOCK_HELD=1 bash "$(dirname "$0")/activate-custom-domains.sh"; then
     :
 else

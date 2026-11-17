@@ -140,13 +140,13 @@ fn whatsapp_identifies_exact_id_and_ambiguity_does_not_guess() {
     .is_empty());
 }
 #[test]
-fn enabled_attendant_requires_valid_whatsapp_and_settings_are_validated() {
+fn context_does_not_require_whatsapp_and_settings_are_validated() {
     assert!(Settings {
         enabled: true,
         ..Settings::default()
     }
     .validate()
-    .is_err());
+    .is_ok());
     assert!(Settings {
         enabled: true,
         whatsapp: "+55 (11) 99999-9999".into(),

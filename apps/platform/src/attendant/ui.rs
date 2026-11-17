@@ -14,10 +14,9 @@ pub fn Attendant() -> Element {
                 p { class: "eyebrow", "ATENDENTE COMERCIAL" }
                 h1 { "Seu catálogo, com acesso controlado." }
                 p {
-                    "Configure o atendimento do WhatsApp e escolha quais informações podem ser consultadas."
+                    "Escolha os dados que o n8n poderá consultar por HTTP. A conexão com a Meta é configurada fora da plataforma."
                 }
             }
-            super::meta_ui::WhatsAppConnection {}
             Configuration {
                 overview,
                 categories,
@@ -84,7 +83,7 @@ fn Configuration(
                         busy.set(false);
                     }
                 },
-                h2 { "Configurações do atendimento" }
+                h2 { "Configurações do contexto" }
                 fieldset { disabled: busy(),
                     label { class: "checkbox-label",
                         input {
@@ -92,7 +91,7 @@ fn Configuration(
                             checked: settings().enabled,
                             onchange: move |e| settings.write().enabled = e.checked(),
                         }
-                        "Atendimento ativo"
+                        "Contexto disponível ao n8n"
                     }
                     h3 { class: "mt-5", "Catálogo permitido" }
                     label { class: "checkbox-label",
@@ -256,9 +255,10 @@ fn Configuration(
                                         "key" => "Chave de acesso",
                                         "answer" => "Resposta",
                                         "catalog" => "Catálogo",
+                                        "context" => "Contexto HTTP",
                                         "image" => "Imagem",
                                         "categories" => "Categorias",
-                                        _ => "Conexão",
+                                        _ => "Consulta",
                                     }
                                 }
                                 span {

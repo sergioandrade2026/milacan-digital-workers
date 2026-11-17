@@ -3,38 +3,53 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const workflow = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../deploy/n8n-shared-whatsapp.json'), 'utf8'));
-const validate = workflow.nodes.find(n => n.name === 'Validar evento').parameters.jsCode;
-const run = items => vm.runInNewContext(`(function(){${validate}})()`, { $input: { all: () => items } });
-const item = (id, token) => ({ json: { body: {
-  version: 2, event_id: id, context_token: token, message: { text: { body: 'Olá' } },
-} } });
+const root = path.join(__dirname, '../../../..');
+const workflow = JSON.parse(fs.readFileSync(path.join(root, 'deploy/n8n-shared-whatsapp.json'), 'utf8'));
+const node = name => workflow.nodes.find(n => n.name === name);
 
-test('the shared workflow refuses batches rather than reusing the first tenant context', () => {
-  assert.throws(() => run([]), /exatamente uma mensagem/);
-  assert.throws(() => run([item('a', 'nmc_a'), item('b', 'nmc_b')]), /exatamente uma mensagem/);
-  const result = run([item('a', 'nmc_a')]);
-  assert.equal(result.length, 1);
-  assert.equal(result[0].json.context_token, 'nmc_a');
-  assert.equal(result[0].json.event_id, 'a');
+test('WhatsApp talks directly to n8n; platform only supplies HTTP context', () => {
+  assert.equal(node('WhatsApp Trigger').type, 'n8n-nodes-base.whatsAppTrigger');
+  assert.equal(node('Send message').type, 'n8n-nodes-base.whatsApp');
+  assert.equal(workflow.connections['Buscar contexto Milacan'].main[0][0].node, 'AI Agent');
+  assert.equal(workflow.connections['AI Agent'].main[0][0].node, 'Send message');
+  assert.equal(node('Buscar contexto Milacan').parameters.method, 'POST');
+  assert.equal(node('Buscar contexto Milacan').parameters.genericAuthType, 'httpHeaderAuth');
+  assert.match(node('Buscar contexto Milacan').parameters.url, /^http:\/\/milacan-platform:8080\//);
+  assert.ok(!workflow.nodes.some(n => n.type === 'n8n-nodes-base.webhook'));
+  assert.ok(!JSON.stringify(workflow).includes('responder-service'));
 });
 
-test('a malformed shared event cannot start a context request', () => {
-  assert.throws(() => run([{ json: { body: { version: 2 } } }]), /Evento inválido/);
+test('agent reads the original question and only the fresh authorized HTTP context', () => {
+  const agent = node('AI Agent').parameters;
+  assert.match(agent.text, /WhatsApp Trigger/);
+  assert.match(agent.text, /\.item\.json/);
+  assert.match(node('Send message').parameters.recipientPhoneNumber, /\.item\.json/);
+  assert.doesNotMatch(node('Send message').parameters.recipientPhoneNumber, /first\(/);
+  const expression = agent.options.systemMessage.slice(3, -3).trim();
+  const evaluate = value => vm.runInNewContext(expression, { $json: value });
+  assert.throws(() => evaluate({}), /Contexto autorizado inválido/);
+  const prompt = evaluate({ company_id: 'milacan', instructions: 'Somente os campos autorizados', items: [{ name: 'Produto permitido' }] });
+  assert.match(prompt, /Milacan/);
+  assert.match(prompt, /Produto permitido/);
+  assert.match(prompt, /Somente os campos autorizados/);
+  assert.match(node('Send message').parameters.recipientPhoneNumber, /WhatsApp Trigger.*from/);
 });
 
-const validateContext = workflow.nodes.find(n => n.name === 'Validar contexto Milacan').parameters.jsCode;
-const context = value => vm.runInNewContext(`(function(){${validateContext}})()`, { $input: { first: () => ({ json: value }) } });
-test('Milacan requires a fresh authorized context before asking the model', () => {
-  for (const value of [{}, { company_id: 'milacan', items: [] }, { company_id: 'milacan', items: [], revision: 'a'.repeat(64) }]) {
-    assert.throws(() => context(value), /Contexto autorizado indisponível/);
+test('delivery notifications cannot enter the HTTP/agent/send path', () => {
+  const guard = node('Mensagem de texto?').parameters.conditions.conditions[0].leftValue.slice(3, -3).trim();
+  const run = value => vm.runInNewContext(guard, { $json: value });
+  assert.equal(run({ statuses: [{ status: 'delivered' }] }), '');
+  assert.equal(run({ messages: [{ type: 'image' }] }), '');
+  assert.equal(run({ messages: [{ type: 'text', text: { body: 'Olá' } }] }), 'Olá');
+  assert.deepEqual(workflow.connections['Mensagem de texto?'].main[1], []);
+});
+
+test('configured export preserves the existing model, WhatsApp credentials and receiver', () => {
+  const configured = JSON.parse(fs.readFileSync(path.join(root, 'integrations/n8n/Milacan.json'), 'utf8'));
+  for (const name of ['WhatsApp Trigger', 'Google Gemini Chat Model', 'Send message']) {
+    assert.ok(configured.nodes.find(n => n.name === name).credentials);
   }
-  const allowed = { company_id: 'milacan', items: [], revision: 'a'.repeat(64), instructions: 'Somente campos autorizados' };
-  assert.equal(context(allowed)[0].json, allowed);
-  const http = workflow.nodes.find(n => n.id === 'context').parameters;
-  assert.equal(http.method, 'POST');
-  assert.equal(http.sendBody, undefined);
-  assert.ok(http.headerParameters.parameters.some(h => h.name === 'Authorization' && h.value.includes('context_token')));
-  assert.ok(!http.headerParameters.parameters.some(h => /company|phone|tenant/i.test(h.name)));
-  assert.match(workflow.nodes.find(n => n.id === 'agent').parameters.messages.messageValues[0].message, /Milacan/);
+  assert.equal(configured.nodes.find(n => n.name === 'Google Gemini Chat Model').parameters.modelName, 'models/gemini-3.1-flash-lite');
+  assert.equal(configured.active, false);
+  assert.equal(configured.settings.saveDataSuccessExecution, 'none');
 });

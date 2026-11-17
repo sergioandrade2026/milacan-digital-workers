@@ -106,6 +106,6 @@ jobs:
           destination="$EC2_USER@$EC2_HOST"
           staging="/home/$EC2_USER/deploy-$GITHUB_SHA"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mkdir -p '$staging' && chmod 700 '$staging'"
-          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/numamatsu-image.tar.gz" deploy/compose.yaml deploy/deploy-container.sh deploy/configure-custom-domains.sh deploy/activate-custom-domains.sh deploy/build-custom-domain-config.py deploy/check-custom-domain-config.py deploy/numamatsu-domains.caddy "$destination:$staging/"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/numamatsu-image.tar.gz" deploy/compose.yaml deploy/deploy-container.sh deploy/connect-n8n-context.sh deploy/configure-custom-domains.sh deploy/activate-custom-domains.sh deploy/build-custom-domain-config.py deploy/check-custom-domain-config.py deploy/numamatsu-domains.caddy "$destination:$staging/"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "bash '$staging/deploy-container.sh' '$GITHUB_SHA' '$staging/numamatsu-image.tar.gz'"
           curl --fail --silent --show-error --retry 5 --retry-delay 3 https://numamatsu.site/ >/dev/null

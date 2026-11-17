@@ -137,11 +137,6 @@ fn main() {
         std::process::exit(1)
     });
     #[cfg(feature = "server")]
-    attendant::delivery::start().unwrap_or_else(|e| {
-        eprintln!("{e}");
-        std::process::exit(1)
-    });
-    #[cfg(feature = "server")]
     portfolio::domains::start_worker();
     #[cfg(feature = "server")]
     numamatsu_finance::inter::service::start_worker(finance::publication::enabled).unwrap_or_else(
@@ -152,8 +147,8 @@ fn main() {
     );
     #[cfg(feature = "server")]
     dioxus::server::serve(|| async {
-        Ok(transport::gateway::protect(attendant::oauth::routes(
-            dioxus::server::router(application::App),
+        Ok(transport::gateway::protect(dioxus::server::router(
+            application::App,
         )))
     });
     #[cfg(not(feature = "server"))]

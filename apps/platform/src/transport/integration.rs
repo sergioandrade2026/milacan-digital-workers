@@ -396,7 +396,7 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
             .production_charges_enabled
     );
     verify_public_portfolio_pages(&mut db, &sessions, &admin).await;
-    verify_attendant(&mut db, &sessions, &admin, &setup_token, &setup_csrf).await;
+    verify_attendant(&mut db, &sessions, &admin).await;
     verify_stock(&mut db, &sessions, &admin).await;
     verify_finance(&mut db, &sessions, &admin).await;
     verify_catalog_atomicity(&mut db, &sessions[0], &admin).await;
@@ -696,8 +696,6 @@ async fn verify_attendant(
     db: &mut Database,
     sessions: &[numamatsu_core::identity::domain::Session],
     admin: &numamatsu_core::identity::domain::Session,
-    admin_token: &str,
-    admin_csrf: &str,
 ) {
     use crate::attendant::api;
     use numamatsu_commercial_attendant::{domain::*, infrastructure::Repository};
@@ -723,10 +721,6 @@ async fn verify_attendant(
     let legacy_csrf = "8".repeat(64);
     assert!(context(&legacy_login, &legacy_csrf)
         .scope(api::overview())
-        .await
-        .is_err());
-    assert!(context(&legacy_login, &legacy_csrf)
-        .scope(crate::attendant::meta::connection())
         .await
         .is_err());
     assert!(context(&legacy_login, &legacy_csrf)
@@ -773,253 +767,79 @@ async fn verify_attendant(
         .items
         .iter()
         .all(|item| item.price_cents.is_none() && item.stock.is_none()));
-    {
-        // Real request-context checks, with isolated server configuration and no Meta/n8n calls.
-        use numamatsu_commercial_attendant::infrastructure::{meta::*, now};
-        struct MetaEnvironment(Vec<(&'static str, Option<std::ffi::OsString>)>);
-        impl Drop for MetaEnvironment {
-            fn drop(&mut self) {
-                for (k, v) in &self.0 {
-                    if let Some(v) = v {
-                        std::env::set_var(k, v)
-                    } else {
-                        std::env::remove_var(k)
-                    }
-                }
-            }
-        }
-        let values = [
-            ("META_APP_ID", "123"),
-            ("META_SIGNUP_CONFIG_ID", "456"),
-            ("META_APP_SECRET", "fixture-app-secret"),
-            (
-                "META_VERIFY_TOKEN",
-                "fixture-verify-token-at-least-32-characters",
-            ),
-            (
-                "META_TOKEN_ENCRYPTION_KEY",
-                "abababababababababababababababababababababababababababababababab",
-            ),
-            (
-                "NUMAMATSU_N8N_WEBHOOK_URL",
-                "https://n8n.numamatsu.site/webhook/fixture",
-            ),
-            (
-                "NUMAMATSU_N8N_WEBHOOK_KEY",
-                "fixture-n8n-token-at-least-32-characters",
-            ),
-        ];
-        let _restore = MetaEnvironment(
-            values
-                .iter()
-                .map(|(k, _)| (*k, std::env::var_os(k)))
-                .collect(),
-        );
-        for (k, v) in values {
-            std::env::set_var(k, v);
-        }
-        verify_redirect_oauth(db, a, b).await;
-        let c = VerifiedConnection {
-            account: a.into(),
-            phone_id: "123456".into(),
-            waba_id: "456789".into(),
-            display_phone: "+5511999999999".into(),
-            token: "fixture-encrypted".into(),
-            expires: 0,
-            generation: random(),
-        };
-        repo.save_meta_connection(&c).unwrap();
-        let grant = Grant {
-            account: a.into(),
-            phone_id: c.phone_id.clone(),
-            generation: c.generation.clone(),
-            message_id: "fixture-message".into(),
-            recipient: "5511888888888".into(),
-            expires: now() + 300,
-        };
-        let ticket = issue("fixture-app-secret", &grant).unwrap();
-        let response = integration_context(&ticket)
-            .scope(api::solicitar_contexto_service())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), http::StatusCode::OK);
-        let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
-            .await
-            .unwrap();
-        let projected: Context = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(projected.company_id, a);
-        assert_eq!(projected.items.len(), 2);
-        assert!(!projected
-            .items
-            .iter()
-            .any(|i| i.price_cents.is_some() || i.stock.is_some()));
-        assert_eq!(
-            integration_context(&other)
-                .scope(api::solicitar_contexto_service())
-                .await
-                .unwrap()
-                .status(),
-            http::StatusCode::UNAUTHORIZED
-        );
-        let mut excluded = settings.clone();
-        excluded
-            .excluded_items
-            .insert(projected.items[0].uuid.clone());
-        repo.save(a, excluded).unwrap();
-        let response = integration_context(&ticket)
-            .scope(api::solicitar_contexto_service())
-            .await
-            .unwrap();
-        let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
-            .await
-            .unwrap();
-        let projected: Context = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(projected.items.len(), 1);
-        repo.save(
-            a,
-            Settings {
-                enabled: false,
-                ..settings.clone()
-            },
-        )
+    // The service key uses the same filtered projection, without Meta configuration or connection.
+    let service_key = repo.rotate_service().unwrap();
+    let response = integration_context(&service_key)
+        .scope(api::solicitar_contexto_service())
+        .await
         .unwrap();
-        assert_eq!(
-            integration_context(&ticket)
-                .scope(api::solicitar_contexto_service())
-                .await
-                .unwrap()
-                .status(),
-            http::StatusCode::FORBIDDEN
-        );
-        repo.save(a, settings.clone()).unwrap();
-        repo.disconnect_meta(a).unwrap();
-        assert_eq!(
-            integration_context(&ticket)
-                .scope(api::solicitar_contexto_service())
-                .await
-                .unwrap()
-                .status(),
-            http::StatusCode::UNAUTHORIZED
-        );
-        let invalid = integration_context("");
-        assert_eq!(
-            invalid
-                .scope(crate::attendant::meta::webhook(
-                    http::Request::builder()
-                        .body(dioxus::server::axum::body::Body::from("{}"))
-                        .unwrap()
-                ))
-                .await
-                .unwrap()
-                .status(),
-            http::StatusCode::UNAUTHORIZED
-        );
-        let request=http::Request::builder().uri("/api/v1/attendant/meta/webhook?hub.mode=subscribe&hub.verify_token=fixture-verify-token-at-least-32-characters&hub.challenge=1234").body(()).unwrap();
-        let response = dioxus::fullstack::FullstackContext::new(request.into_parts().0)
-            .scope(crate::attendant::meta::verify_webhook())
+    assert_eq!(response.status(), http::StatusCode::OK);
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+        .await
+        .unwrap();
+    let projected: Context = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(projected.company_id, a);
+    assert_eq!(projected.items.len(), 2);
+    assert!(projected
+        .items
+        .iter()
+        .all(|i| i.price_cents.is_none() && i.stock.is_none()));
+    repo.save(
+        a,
+        Settings {
+            excluded_items: [projected.items[0].uuid.clone()].into_iter().collect(),
+            ..settings.clone()
+        },
+    )
+    .unwrap();
+    let response = integration_context(&service_key)
+        .scope(api::solicitar_contexto_service())
+        .await
+        .unwrap();
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 5 * 1024 * 1024)
+        .await
+        .unwrap();
+    let filtered: Context = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(filtered.items.len(), 1);
+    assert!(!filtered
+        .items
+        .iter()
+        .any(|i| i.uuid == projected.items[0].uuid));
+    repo.save(
+        a,
+        Settings {
+            enabled: false,
+            ..settings.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        integration_context(&service_key)
+            .scope(api::solicitar_contexto_service())
             .await
-            .unwrap();
-        assert_eq!(response.status(), http::StatusCode::OK);
-        assert_eq!(
-            dioxus::server::axum::body::to_bytes(response.into_body(), 256)
-                .await
-                .unwrap()
-                .as_ref(),
-            b"1234"
-        );
-        {
-            use crate::attendant::admin as settings_api;
-            use numamatsu_commercial_attendant::meta::IntegrationInput;
-            let admin_request = || context(admin_token, admin_csrf);
-            assert!(context("", "")
-                .scope(settings_api::integration_configuration())
-                .await
-                .is_err());
-            assert!(admin_request()
-                .scope(settings_api::generate_secret("invalid".into()))
-                .await
-                .is_err());
-            let generated = admin_request()
-                .scope(settings_api::generate_secret(admin_csrf.into()))
-                .await
-                .unwrap();
-            assert_eq!(generated.len(), 64);
-            let (overview, _) = admin_request()
-                .scope(settings_api::integration_configuration())
-                .await
-                .unwrap();
-            assert!(overview.app_secret_set);
-            assert!(!overview.saved);
-            let input = IntegrationInput {
-                enabled: true,
-                app_id: overview.app_id,
-                config_id: overview.config_id,
-                version: "v24.0".into(),
-                n8n_url: overview.n8n_url,
-                ..IntegrationInput::default()
-            };
-            assert!(admin_request()
-                .scope(settings_api::save_configuration(
-                    input.clone(),
-                    "invalid".into()
-                ))
-                .await
-                .is_err());
-            admin_request()
-                .scope(settings_api::save_configuration(
-                    input.clone(),
-                    admin_csrf.into(),
-                ))
-                .await
-                .unwrap();
-            let (saved, _) = admin_request()
-                .scope(settings_api::integration_configuration())
-                .await
-                .unwrap();
-            assert!(saved.saved);
-            assert_eq!(saved.version, "v24.0");
-            let json = serde_json::to_string(&saved).unwrap();
-            for secret in [
-                "fixture-app-secret",
-                "fixture-verify-token-at-least-32-characters",
-                "fixture-n8n-token-at-least-32-characters",
-            ] {
-                assert!(!json.contains(secret));
-            }
-            assert_eq!(
-                crate::attendant::meta::server::Config::load()
-                    .unwrap()
-                    .secret,
-                "fixture-app-secret"
-            );
-            assert!(admin_request()
-                .scope(settings_api::save_configuration(
-                    IntegrationInput {
-                        n8n_url: "https://evil.test/webhook/a".into(),
-                        ..input.clone()
-                    },
-                    admin_csrf.into()
-                ))
-                .await
-                .is_err());
-            admin_request()
-                .scope(settings_api::save_configuration(
-                    IntegrationInput {
-                        enabled: false,
-                        ..input.clone()
-                    },
-                    admin_csrf.into(),
-                ))
-                .await
-                .unwrap();
-            assert!(crate::attendant::meta::server::Config::load().is_err());
-            admin_request()
-                .scope(settings_api::save_configuration(input, admin_csrf.into()))
-                .await
-                .unwrap();
-            assert!(crate::attendant::meta::server::Config::load().is_ok());
-        }
-    }
+            .unwrap()
+            .status(),
+        http::StatusCode::FORBIDDEN
+    );
+    repo.save(a, settings.clone()).unwrap();
+    verify_context_http(&service_key, a).await;
+    repo.revoke_service().unwrap();
+    assert_eq!(
+        integration_context(&service_key)
+            .scope(api::solicitar_contexto_service())
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        integration_context("nmc_removed_meta_grant")
+            .scope(api::solicitar_contexto_service())
+            .await
+            .unwrap()
+            .status(),
+        http::StatusCode::UNAUTHORIZED
+    );
     let compressed = integration_context(&key);
     compressed.parts_mut().headers.insert(
         http::header::ACCEPT_ENCODING,
@@ -1334,21 +1154,6 @@ async fn verify_attendant(
         .await
         .is_err());
     assert!(context(&login, &csrf)
-        .scope(crate::attendant::admin::integration_configuration())
-        .await
-        .is_err());
-    assert!(context(&login, &csrf)
-        .scope(crate::attendant::admin::save_configuration(
-            numamatsu_commercial_attendant::meta::IntegrationInput::default(),
-            csrf.clone()
-        ))
-        .await
-        .is_err());
-    assert!(context(&login, &csrf)
-        .scope(crate::attendant::admin::generate_secret(csrf.clone()))
-        .await
-        .is_err());
-    assert!(context(&login, &csrf)
         .scope(api::rotate_service(csrf.clone()))
         .await
         .is_err());
@@ -1653,7 +1458,7 @@ async fn verify_finance(
     use crate::finance::api;
     use numamatsu_commercial_attendant::{
         domain::{Query, Settings as Assistant},
-        infrastructure::{meta::VerifiedConnection, Repository as AssistantRepo},
+        infrastructure::Repository as AssistantRepo,
     };
     use numamatsu_core::module_access::application as modules;
     use numamatsu_finance::domain::Price;
@@ -1858,43 +1663,6 @@ async fn verify_finance(
         .unwrap();
     assert!(!scoped.items.iter().any(|p| p.uuid == product));
     assistant.save(a, settings).unwrap();
-    for (account, phone) in [(a, "700001"), (b, "700002")] {
-        assistant
-            .save_meta_connection(&VerifiedConnection {
-                account: account.into(),
-                phone_id: phone.into(),
-                waba_id: "900001".into(),
-                display_phone: String::new(),
-                token: String::new(),
-                expires: 0,
-                generation: "test".into(),
-            })
-            .unwrap();
-    }
-    struct RestoreKey(Option<std::ffi::OsString>);
-    impl Drop for RestoreKey {
-        fn drop(&mut self) {
-            if let Some(v) = &self.0 {
-                std::env::set_var("META_TOKEN_ENCRYPTION_KEY", v)
-            } else {
-                std::env::remove_var("META_TOKEN_ENCRYPTION_KEY")
-            }
-        }
-    }
-    let _key = RestoreKey(std::env::var_os("META_TOKEN_ENCRYPTION_KEY"));
-    std::env::set_var("META_TOKEN_ENCRYPTION_KEY", "ab".repeat(32));
-    verify_shared_whatsapp(a, b).await;
-    assistant
-        .save_meta_connection(&VerifiedConnection {
-            account: a.into(),
-            phone_id: "700001".into(),
-            waba_id: "900001".into(),
-            display_phone: String::new(),
-            token: String::new(),
-            expires: 0,
-            generation: "test".into(),
-        })
-        .unwrap();
     let service = assistant.rotate_service().unwrap();
     for phone in ["700001", "700002", "999999"] {
         let request = integration_context(&service);
@@ -1944,249 +1712,6 @@ async fn verify_finance(
         .scope(api::confirm(slug, product, rejected_token, csrf.clone()))
         .await
         .is_err());
-}
-
-async fn verify_shared_whatsapp(a: &str, b: &str) {
-    use crate::attendant::{
-        api,
-        meta::server::Config,
-        relay::{self, ReplyInput},
-    };
-    use numamatsu_commercial_attendant::infrastructure::{meta::*, now, Repository};
-    use serde_json::json;
-    use std::io::{Read, Write};
-    let config = Config::load().unwrap();
-    let mut repo = Repository::configured().unwrap();
-    for (account, phone, token) in [
-        (a, "700001", "tenant-a-oauth-fixture"),
-        (b, "700002", "tenant-b-oauth-fixture"),
-    ] {
-        repo.save_meta_connection(&VerifiedConnection {
-            account: account.into(),
-            phone_id: phone.into(),
-            waba_id: format!("{phone}0"),
-            display_phone: "+5511999999999".into(),
-            token: seal(
-                &config.encryption_key,
-                account,
-                &json!({"access_token":token}).to_string(),
-            )
-            .unwrap(),
-            expires: 0,
-            generation: format!("{phone}-generation"),
-        })
-        .unwrap();
-    }
-    // Connecting the business WhatsApp must not require a public contact number.
-    let mut portfolio =
-        numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
-    let original = portfolio.settings(a).unwrap();
-    let mut no_public_contact = original.clone();
-    no_public_contact.whatsapp.clear();
-    portfolio.save_settings(a, no_public_contact).unwrap();
-    let mut db = Database::configured().unwrap();
-    let login = identity::login(&mut db, "alice@example.com", "NewSecure123!").unwrap();
-    let csrf = "f".repeat(64);
-    context(&login, &csrf)
-        .scope(api::save(repo.settings(a).unwrap(), csrf.clone()))
-        .await
-        .unwrap();
-    assert_eq!(repo.settings(a).unwrap().whatsapp, "5511999999999");
-    assert!(portfolio.settings(a).unwrap().whatsapp.is_empty());
-    portfolio.save_settings(a, original).unwrap();
-    let body=json!({"object":"whatsapp_business_account","entry":[
-        {"id":"7000010","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"700001"},"messages":[{"id":"shared-source-a","from":"5511888888888","type":"text","text":{"body":"Olá A"}}]}}]},
-        {"id":"7000020","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"700002"},"messages":[{"id":"shared-source-b","from":"5521777777777","type":"text","text":{"body":"Olá B"}}]}}]},
-        {"id":"wrong-waba","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"700001"},"messages":[{"id":"must-not-be-queued","from":"5511888888888","type":"text","text":{"body":"forged business"}}]}}]}
-    ]}).to_string();
-    crate::attendant::meta::server::process_webhook(&config, body.as_bytes())
-        .await
-        .unwrap();
-    crate::attendant::meta::server::process_webhook(&config, body.as_bytes())
-        .await
-        .unwrap();
-    let first = repo.next_meta_job().unwrap().unwrap();
-    assert!(
-        repo.next_meta_job().unwrap().is_none(),
-        "Legacy business must not enter the Milacan n8n queue"
-    );
-    assert_eq!(first.account, a);
-    assert!(!first.payload.contains("Olá"));
-    assert!(open(&config.encryption_key, b, &first.payload).is_err());
-    let grant = |job: &numamatsu_commercial_attendant::infrastructure::delivery::Job| Grant {
-        account: job.account.clone(),
-        phone_id: job.phone_id.clone(),
-        generation: job.generation.clone(),
-        message_id: job.message_id.clone(),
-        recipient: job.recipient.clone(),
-        expires: now() + 300,
-    };
-    let ga = grant(&first);
-    let foreign_grant = Grant {
-        account: b.into(),
-        phone_id: "700002".into(),
-        generation: "700002-generation".into(),
-        message_id: "foreign".into(),
-        recipient: "5521777777777".into(),
-        expires: now() + 300,
-    };
-    assert!(api::current_revision(b).is_err());
-    assert!(relay::send(
-        &config,
-        foreign_grant,
-        ReplyInput {
-            text: "Não enviar".into(),
-            context_revision: "a".repeat(64)
-        },
-        "http://127.0.0.1:1"
-    )
-    .await
-    .is_err());
-    let quota = numamatsu_storage::Connection::configured().unwrap();
-    let requests =
-        || {
-            quota.query_row(
-        "SELECT COALESCE(sum(requests),0)::bigint FROM attendant_limits WHERE account=$1",
-        numamatsu_storage::params![ga.account], |r| r.get::<_,i64>(0),
-    ).unwrap()
-        };
-    let before_revision = requests();
-    let rev = api::current_revision(&ga.account).unwrap();
-    assert_eq!(
-        requests(),
-        before_revision,
-        "internal revision checks must not consume context quota"
-    );
-    let old = repo.settings(&ga.account).unwrap();
-    let mut changed = old.clone();
-    changed.description = !changed.description;
-    repo.save(&ga.account, changed).unwrap();
-    assert!(relay::send(
-        &config,
-        ga.clone(),
-        ReplyInput {
-            text: "Resposta obsoleta".into(),
-            context_revision: rev
-        },
-        "http://127.0.0.1:1"
-    )
-    .await
-    .is_err());
-    repo.save(&ga.account, old).unwrap();
-    assert!(serde_json::from_value::<ReplyInput>(
-        json!({"text":"hello","context_revision":"a".repeat(64),"to":"another number"})
-    )
-    .is_err());
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let provider = std::thread::spawn(move || {
-        let mut requests = Vec::new();
-        for index in 0..1 {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
-            let mut bytes = Vec::new();
-            let mut chunk = [0u8; 4096];
-            let split = loop {
-                let n = stream.read(&mut chunk).unwrap();
-                assert!(n > 0);
-                bytes.extend_from_slice(&chunk[..n]);
-                if let Some(pos) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
-                    break pos + 4;
-                }
-            };
-            let headers = String::from_utf8(bytes[..split].to_vec()).unwrap();
-            let len = headers
-                .lines()
-                .find_map(|l| {
-                    l.to_lowercase()
-                        .strip_prefix("content-length:")
-                        .map(|v| v.trim().parse::<usize>().unwrap())
-                })
-                .unwrap();
-            while bytes.len() < split + len {
-                let n = stream.read(&mut chunk).unwrap();
-                assert!(n > 0);
-                bytes.extend_from_slice(&chunk[..n]);
-            }
-            requests.push((
-                headers,
-                serde_json::from_slice::<serde_json::Value>(&bytes[split..split + len]).unwrap(),
-            ));
-            let body = format!("{{\"messages\":[{{\"id\":\"provider-{index}\"}}]}}");
-            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
-        }
-        requests
-    });
-    {
-        let g = &ga;
-        let rev = api::current_revision(&g.account).unwrap();
-        let result = relay::send(
-            &config,
-            g.clone(),
-            ReplyInput {
-                text: "Resposta autorizada".into(),
-                context_revision: rev.clone(),
-            },
-            &base,
-        )
-        .await
-        .unwrap();
-        assert_eq!(result.status, "sent");
-        let repeated = relay::send(
-            &config,
-            g.clone(),
-            ReplyInput {
-                text: "Outra tentativa do Gemini".into(),
-                context_revision: rev,
-            },
-            &base,
-        )
-        .await
-        .unwrap();
-        assert_eq!(repeated.status, "already_sent");
-    }
-    let requests = provider.join().unwrap();
-    for ((headers, payload), g) in requests.iter().zip([&ga]) {
-        assert!(headers.contains(&format!("/{}/{}/messages", config.version, g.phone_id)));
-        assert!(headers.to_lowercase().contains(if g.account == a {
-            "bearer tenant-a-oauth-fixture"
-        } else {
-            "bearer tenant-b-oauth-fixture"
-        }));
-        assert_eq!(payload["to"], g.recipient);
-        assert_eq!(payload["context"]["message_id"], g.message_id);
-    }
-    let ticket = issue(&config.secret, &ga).unwrap();
-    let rev = api::current_revision(&ga.account).unwrap();
-    let request = dioxus::server::axum::http::Request::builder()
-        .body(dioxus::server::axum::body::Body::from(
-            json!({"text":"Resposta repetida","context_revision":rev}).to_string(),
-        ))
-        .unwrap();
-    assert_eq!(
-        integration_context(&ticket)
-            .scope(relay::responder_service(request))
-            .await
-            .unwrap()
-            .status(),
-        http::StatusCode::OK
-    );
-    let bad = dioxus::server::axum::http::Request::builder()
-        .body(dioxus::server::axum::body::Body::from("{}"))
-        .unwrap();
-    assert_eq!(
-        integration_context("invalid")
-            .scope(relay::responder_service(bad))
-            .await
-            .unwrap()
-            .status(),
-        http::StatusCode::UNAUTHORIZED
-    );
-    repo.finish_meta_job(&first, "delivered").unwrap();
-    repo.disconnect_meta(&ga.account).unwrap();
-    assert!(repo.validate_meta_grant(&ga).is_err());
 }
 
 async fn verify_catalog_atomicity(
@@ -2271,157 +1796,42 @@ async fn verify_catalog_atomicity(
     assert_eq!(usage, before);
 }
 
-async fn verify_redirect_oauth(db: &mut Database, a: &str, b: &str) {
-    use dioxus::server::axum::Router;
-    use numamatsu_commercial_attendant::infrastructure::Repository;
-    let alice = identity::login(db, "alice@example.com", "NewSecure123!").unwrap();
-    let bob = identity::login(db, "bob@example.com", "TestSecure123!").unwrap();
-    let csrf = "a".repeat(64);
-    let cookie = |token: &str| format!("{}={token}; {}={csrf}", name("session"), name("csrf"));
-    let router = super::gateway::protect(crate::attendant::oauth::routes(Router::new()));
+async fn verify_context_http(key: &str, account: &str) {
+    use dioxus::server::{DioxusRouterExt, FullstackState};
+    let router = super::gateway::protect(
+        dioxus::server::axum::Router::new()
+            .register_server_functions()
+            .with_state(FullstackState::headless()),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
+    let url = format!(
+        "http://{}/api/v1/attendant/solicitar-contexto-service",
+        listener.local_addr().unwrap()
+    );
     let task =
         tokio::spawn(async move { dioxus::server::axum::serve(listener, router).await.unwrap() });
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap();
-    let base = format!("{url}/api/v1/attendant/meta");
-    let page = client
-        .get(format!("{base}/connect"))
-        .header("cookie", cookie(&alice))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(page.status(), http::StatusCode::OK);
-    let csp = page.headers()["content-security-policy"].to_str().unwrap();
-    assert!(csp.contains("script-src 'self'"));
-    assert!(!csp.contains("facebook"));
-    assert!(!csp.contains("unsafe-eval"));
-    assert_eq!(page.headers()["cache-control"], "no-store");
-    assert_eq!(page.headers()["referrer-policy"], "same-origin");
-    assert!(page.text().await.unwrap().contains("Continuar na Meta"));
-    let rejected = client
-        .post(format!("{base}/oauth/start"))
-        .header("cookie", cookie(&alice))
-        .header("origin", "https://attacker.invalid")
-        .form(&[("csrf", &csrf)])
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(rejected.status(), http::StatusCode::BAD_REQUEST);
-    let started = client
-        .post(format!("{base}/oauth/start"))
-        .header("cookie", cookie(&alice))
-        .header("origin", origin())
-        .form(&[("csrf", &csrf)])
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(started.status(), http::StatusCode::OK);
-    assert_eq!(started.headers()["referrer-policy"], "same-origin");
-    let html = started.text().await.unwrap();
-    let href = html
-        .split("id=\"meta-authorize\" href=\"")
-        .nth(1)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap()
-        .replace("&amp;", "&");
-    let auth = reqwest::Url::parse(&href).unwrap();
-    let state = auth
-        .query_pairs()
-        .find(|(key, _)| key == "state")
-        .unwrap()
-        .1
-        .to_string();
-    // A different authenticated tenant cannot use or consume Alice's state.
-    let rejected = client
-        .post(format!("{base}/oauth/complete"))
-        .header("cookie", cookie(&bob))
-        .header("origin", origin())
-        .form(&[
-            ("csrf", csrf.as_str()),
-            ("code", "FAKE"),
-            ("state", state.as_str()),
-        ])
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(rejected.status(), http::StatusCode::BAD_REQUEST);
-    assert!(Repository::configured()
-        .unwrap()
-        .consume_meta_attempt(b, &state)
-        .is_err());
-    Repository::configured()
-        .unwrap()
-        .consume_meta_attempt(a, &state)
-        .unwrap();
-    // A replay is rejected locally, before any outbound call to Meta.
-    let rejected = client
-        .post(format!("{base}/oauth/complete"))
-        .header("cookie", cookie(&alice))
-        .header("origin", origin())
-        .form(&[
-            ("csrf", csrf.as_str()),
-            ("code", "FAKE"),
-            ("state", state.as_str()),
-        ])
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(rejected.status(), http::StatusCode::BAD_REQUEST);
-    // A cross-site GET needs no session and never stores or authorizes anything.
-    let returned = client
-        .get(format!("{base}/oauth/callback"))
-        .query(&[("code", "FAKE"), ("state", state.as_str())])
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(returned.status(), http::StatusCode::OK);
-    assert_eq!(returned.headers()["referrer-policy"], "same-origin");
-    assert!(returned.headers()["set-cookie"]
-        .to_str()
-        .unwrap()
-        .contains("SameSite=Strict"));
-    assert!(returned.text().await.unwrap().contains("meta-return"));
-    assert!(Repository::configured()
-        .unwrap()
-        .meta_connection(a)
-        .unwrap()
-        .is_none());
-    // No-body and unauthenticated writes cannot proceed.
-    let rejected = client
-        .post(format!("{base}/oauth/complete"))
-        .body("")
-        .send()
-        .await;
-    assert!(rejected.is_ok());
-    // Optional real-browser regression against these authenticated HTTP routes.
-    // No Meta requests are made: the browser substitutes the provider page and
-    // returns an invalid state, which must be rejected after (not by) CSRF.
-    if let Ok(script) = std::env::var("NUMAMATSU_OAUTH_BROWSER_TEST") {
-        let fixture_origin = origin();
-        let fixture_cookie = cookie(&alice);
-        let output = tokio::task::spawn_blocking(move || {
-            std::process::Command::new("node")
-                .arg(script)
-                .env("OAUTH_FIXTURE_SERVER", url)
-                .env("OAUTH_FIXTURE_ORIGIN", fixture_origin)
-                .env("OAUTH_FIXTURE_COOKIE", fixture_cookie)
-                .output()
-                .expect("start browser regression")
-        })
-        .await
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "browser regression: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        println!("{}", String::from_utf8_lossy(&output.stdout));
-    }
+    let client = reqwest::Client::new();
+    let removed = url.replace("/solicitar-contexto-service", "/meta/webhook");
+    assert_eq!(
+        client.get(removed).send().await.unwrap().status(),
+        http::StatusCode::NOT_FOUND
+    );
+    let removed = url.replace("/solicitar-contexto-service", "/responder-service");
+    assert_eq!(
+        client.post(removed).send().await.unwrap().status(),
+        http::StatusCode::NOT_FOUND
+    );
+    let rejected = client.post(&url).send().await.unwrap();
+    assert_eq!(rejected.status(), http::StatusCode::UNAUTHORIZED);
+    let response = client.post(&url).bearer_auth(key).send().await.unwrap();
+    assert_eq!(response.status(), http::StatusCode::OK);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let data: numamatsu_commercial_attendant::domain::Context = response.json().await.unwrap();
+    assert_eq!(data.company_id, account);
+    assert_eq!(data.items.len(), 2);
+    assert!(data
+        .items
+        .iter()
+        .all(|i| i.price_cents.is_none() && i.stock.is_none()));
     task.abort();
 }

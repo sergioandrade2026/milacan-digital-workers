@@ -9,6 +9,11 @@ services:
       - app.env
     environment:
       NUMAMATSU_TRUST_PROXY: "1"
+    networks:
+      default: {}
+      context:
+        aliases:
+          - milacan-platform
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
@@ -26,3 +31,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  default: {}
+  context:
+    name: milacan-context
+    driver: bridge

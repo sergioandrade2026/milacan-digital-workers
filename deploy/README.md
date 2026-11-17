@@ -2,7 +2,7 @@
 
 O destino é `ubuntu@34.230.211.207`, com Docker e Nginx Proxy Manager.
 O proxy de `numamatsu.site` encaminha para `127.0.0.1:8080`; o n8n usa a porta 5678.
-O deploy da plataforma não altera n8n nem o Proxy Manager.
+O deploy não altera credenciais ou configurações do n8n nem do Proxy Manager. A única associação ao n8n é a rede local de consulta de contexto, sem reinício.
 
 ## Atualizar pelo GitHub
 
@@ -109,13 +109,8 @@ inativas, e nunca redefine a senha a cada deploy. Para recuperar um administrado
 existente, use o comando `server admin EMAIL --reset`, com senha interativa, no
 contêiner da aplicação.
 
-## WhatsApp oficial da Meta
+## Contexto HTTP do Atendente
 
-Configure os campos em **Administração → Módulos → WhatsApp oficial e n8n**; consulte [o guia de preparação](../integrations/meta/README.md). Os segredos ficam cifrados no banco, e o app gera sua chave de proteção em `/data/core/private-integrations/meta-encryption.key`, no volume persistente. Preserve esse arquivo e inclua-o no backup privado; o deploy não o substitui. Em instalações que já utilizavam `META_TOKEN_ENCRYPTION_KEY`, preserve a variável existente até uma migração de chaves.
+Meta e WhatsApp são configurados diretamente no site da Meta e no n8n. A plataforma não recebe webhooks Meta nem envia mensagens. Configure somente a chave de leitura e os filtros do contexto em **Módulos → Atendente Comercial → Configurar**.
 
-Não é necessário editar `app.env` ou reiniciar para salvar os dados da integração. Sem configuração completa, o restante da plataforma continua funcionando. Criar/aprovar o aplicativo Meta e importar/ativar o fluxo n8n ainda são etapas externas; o deploy não as executa automaticamente.
-
-
-### Agendador de reposição de estoque
-
-O mesmo processo da plataforma inicia o worker do módulo Gestão de estoques, sem cron ou n8n adicional. O comando `migrate` aplica as tabelas e índices sem iniciar envios. O worker verifica os itens a cada ciclo e respeita o intervalo de cada item; conta, plano e módulo são revalidados antes de enviar. Configurações do fornecedor são cifradas. Preserve `/data/core/private-integrations/wms-encryption.key` junto com o volume de dados e os backups; sem essa chave os POSTs antigos não podem ser lidos. Não configure fornecedores reais em testes. O módulo fica disponível para o administrador incluir nos planos desejados.
+A composição cria a rede `milacan-context` e o alias `milacan-platform`. O deploy conecta o único n8n oficial com domínio `n8n.numamatsu.site` após o healthcheck. Não altera tokens, volumes ou app Meta e não reinicia o n8n. Se não identificar um contêiner único, emite aviso e mantém a alternativa HTTPS. Detalhes e JSON em [integração n8n](../integrations/n8n/README.md).
