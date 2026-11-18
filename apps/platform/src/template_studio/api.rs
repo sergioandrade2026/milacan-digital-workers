@@ -19,7 +19,8 @@ fn repository(
         crate::transport::security::read()?
     };
     let account = if admin {
-        numamatsu_core::authorization::application::admin(&session).map_err(ServerFnError::new)?;
+        numamatsu_core::authorization::application::templates(&session)
+            .map_err(ServerFnError::new)?;
         String::new()
     } else {
         numamatsu_core::module_access::application::require(&db, &session, "portfolio")
@@ -132,7 +133,7 @@ pub type Rendered = (
 #[server]
 pub async fn preview_document(template: String, page: String) -> Result<Rendered, ServerFnError> {
     let (db, session) = crate::transport::security::read()?;
-    let admin = session.user.platform_admin;
+    let admin = session.user.platform_admin || session.template_editor;
     let repo = numamatsu_portfolio::infrastructure::database::Repository::configured()
         .map_err(ServerFnError::new)?;
     let account = if admin {

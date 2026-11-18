@@ -16,6 +16,8 @@ pub fn GuestOnly() -> Element {
             Route::InitialAdmin {}
         } else if session.user.platform_admin {
             Route::Admin {}
+        } else if session.template_editor {
+            Route::TemplateStudio {}
         } else {
             Route::Profile {}
         }),

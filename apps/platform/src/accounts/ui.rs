@@ -2,6 +2,19 @@ use dioxus::prelude::*;
 use numamatsu_contracts::access::Permission;
 use numamatsu_core::{accounts::domain::Profile as AccountProfile, identity::domain::Session};
 #[component]
+pub fn AdminProfile() -> Element {
+    let session: Session = use_context();
+    if !session.user.platform_admin {
+        return rsx! { p { "Acesso restrito à administração." } };
+    }
+    rsx! {
+        h1 { "Meu perfil" }
+        p { class: "muted", "Atualize seu nome, e-mail e senha de administrador." }
+        Credentials {}
+    }
+}
+
+#[component]
 pub fn Profile() -> Element {
     let data = use_server_future(super::api::profile)?;
     let loaded = data.suspend()?;

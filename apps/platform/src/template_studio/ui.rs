@@ -3,6 +3,7 @@ use numamatsu_portfolio::templates::domain::{Design, DesignInfo, Field, Page};
 
 #[component]
 pub fn AdminTemplates() -> Element {
+    let session: numamatsu_core::identity::domain::Session = use_context();
     let initial = use_server_future(super::api::admin_templates)?;
     let mut data = use_signal(|| {
         initial
@@ -21,12 +22,12 @@ pub fn AdminTemplates() -> Element {
     let mut new_description = use_signal(String::new);
     let designs = data();
     rsx! {
-        Link {
+        if session.user.platform_admin { Link {
             to: crate::application::Route::AdminModules {
             },
             class: "mb-5 inline-flex min-h-11 items-center text-sm font-medium text-indigo-700",
             "← Módulos da plataforma"
-        }
+        } }
         div { class: "page-heading",
             p { class: "eyebrow", "CONFIGURAÇÕES · PORTFÓLIO" }
             h1 { "Templates do Portfólio" }

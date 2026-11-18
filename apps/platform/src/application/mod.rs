@@ -98,6 +98,8 @@ pub enum Route {
     PortfolioSettings {},
     #[route("/admin")]
     Admin {},
+    #[route("/admin/perfil")]
+    AdminProfile {},
     #[route("/admin/usuarios")]
     AdminUsers {},
     #[route("/admin/contas")]
@@ -110,6 +112,8 @@ pub enum Route {
     AdminAttendant {},
     #[route("/admin/templates")]
     AdminTemplates {},
+    #[route("/templates")]
+    TemplateStudio {},
     #[route("/admin/financeiro")]
     AdminFinance {},
     #[route("/admin/modulos")]
@@ -119,7 +123,7 @@ pub enum Route {
     #[route("/:..segments")]
     NotFound { segments: Vec<String> },
 }
-use crate::accounts::ui::Profile;
+use crate::accounts::ui::{AdminProfile, Profile};
 use crate::administration::ui::{Admin, AdminAccounts, AdminPlans, AdminTypes, AdminUsers};
 use crate::attendant::admin::AdminAttendant;
 use crate::attendant::ui::Attendant;
@@ -137,6 +141,10 @@ use crate::template_studio::{
     renderer::{CustomPublicPage, TemplatePreview},
     ui::AdminTemplates,
 };
+#[component]
+fn TemplateStudio() -> Element {
+    rsx! { AdminTemplates {} }
+}
 use crate::wms::ui::Stock;
 #[component]
 pub fn App() -> Element {

@@ -239,6 +239,10 @@ Esta área é exclusiva dos administradores da plataforma. Em **Usuários**, as 
 
 Entre com o acesso fornecido pelo responsável. Se aparecer **Defina sua senha de administrador**, informe em **Senha atual** a senha que acabou de usar para entrar. Depois preencha a nova senha e sua confirmação e clique em **Salvar senha e acessar painel**. Depois, use essa senha nos próximos acessos.
 
+### Meu perfil do administrador
+
+No menu da administração, abra **Meu perfil** (`/admin/perfil`). Em **Contato e segurança**, informe a senha atual, a nova senha e a confirmação. Clique em **Salvar dados de acesso**. A senha deve ter de 8 a 128 caracteres, com uma letra maiúscula, um número e um símbolo, sem espaços. Você também pode alterar nome e e-mail; para manter a senha, deixe os campos de nova senha vazios. As outras sessões são encerradas ao salvar.
+
 ### Clientes
 
 Consulte as contas individuais e organizações e localize o cliente que deseja atualizar.
@@ -539,3 +543,7 @@ As telas de catálogo, preços e seleção do atendente mostram 12 itens por pá
 Se dois cadastros de produtos da mesma conta ocorrerem simultaneamente, um poderá receber “Catálogo ocupado”. Aguarde a conclusão do primeiro e confira se o produto já existe antes de tentar novamente. Importações devem usar uma fila sequencial e não repetir automaticamente um cadastro cujo resultado seja desconhecido.
 
 No n8n, a atualização exige configurar a paginação no node **Buscar contexto Milacan** e adicionar **Unir páginas autorizadas** antes do AI Agent, conforme os JSONs do repositório. Preserve as credenciais, o Trigger e o número de envio já configurados no fluxo em produção. A consulta continua ocorrendo em cada nova mensagem. Não habilite repetição ilimitada: os modelos têm limite de 20 páginas e falham se o contexto ficar incompleto ou grande demais. Nesse caso, use os parâmetros `search` ou `id` para consultar um produto específico.
+
+### Acesso da equipe de automação
+
+A conta de editor de templates entra pela tela de login e abre apenas **Templates** (`/templates`). Pode consultar, criar, editar, disponibilizar e excluir templates e suas páginas. Não é administrador, não pertence à conta da empresa e não recebe acesso a clientes, usuários, catálogo, módulos, n8n, financeiro ou configurações bancárias. O provisionamento é uma operação explícita no servidor; a conta não é recriada nem tem a senha redefinida ao reiniciar.

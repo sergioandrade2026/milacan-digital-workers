@@ -52,10 +52,13 @@ fn AuthorizedShell(session: Session) -> Element {
     let route: Route = use_route();
     let nav = use_navigator();
     let admin = session.user.platform_admin;
+    let template_editor = session.template_editor && !admin;
+    let template_route = matches!(route, Route::TemplateStudio {});
     let must_change_password = session.user.must_change_password;
     let admin_route = matches!(
         route,
         Route::Admin {}
+            | Route::AdminProfile {}
             | Route::AdminUsers {}
             | Route::AdminAccounts {}
             | Route::AdminPlans {}
@@ -68,10 +71,18 @@ fn AuthorizedShell(session: Session) -> Element {
     use_effect(move || {
         if must_change_password {
             nav.replace(Route::InitialAdmin {});
+        } else if template_editor && !template_route {
+            nav.replace(Route::TemplateStudio {});
+        } else if !template_editor && template_route {
+            nav.replace(if admin {
+                Route::Admin {}
+            } else {
+                Route::Profile {}
+            });
         } else if admin && !admin_route {
             nav.replace(Route::Admin {});
         }
-        if !admin && admin_route {
+        if !admin && !template_editor && admin_route {
             nav.replace(Route::Profile {});
         }
     });
@@ -80,18 +91,33 @@ fn AuthorizedShell(session: Session) -> Element {
     if must_change_password {
         return rsx! { Link { to: Route::InitialAdmin {}, "Defina sua senha para continuar" } };
     }
-    if admin != admin_route {
+    if (template_editor && !template_route)
+        || (!template_editor && (admin != admin_route || template_route))
+    {
         return rsx! {
             p { "Abrindo seu espaço…" }
         };
     }
-    let mut links = if admin {
+    let mut links = if template_editor {
+        vec![(
+            Route::TemplateStudio {},
+            "Templates",
+            "modules",
+            template_route,
+        )]
+    } else if admin {
         vec![
             (
                 Route::Admin {},
                 "Dashboard",
                 "dashboard",
                 matches!(route, Route::Admin {}),
+            ),
+            (
+                Route::AdminProfile {},
+                "Meu perfil",
+                "profile",
+                matches!(route, Route::AdminProfile {}),
             ),
             (
                 Route::AdminUsers {},
@@ -134,7 +160,7 @@ fn AuthorizedShell(session: Session) -> Element {
             ),
         ]
     };
-    if !admin {
+    if !admin && !template_editor {
         links.push((
             Route::Notifications {},
             "Notificações",
@@ -218,7 +244,7 @@ fn AuthorizedShell(session: Session) -> Element {
         Route::Notifications {} => "Notificações",
         Route::Team {} => "Equipe",
         Route::AdminFinance {} => "Financeiro · Inter PJ",
-        Route::AdminTemplates {} => "Portfólio · Templates",
+        Route::TemplateStudio {} | Route::AdminTemplates {} => "Portfólio · Templates",
         Route::AdminAttendant {} => "Atendente Comercial · API de contexto",
         Route::Attendant {} => "Atendente Comercial",
         Route::AdminPlans {} | Route::Plans {} => "Módulos",
@@ -293,7 +319,7 @@ fn AuthorizedShell(session: Session) -> Element {
                     div { class: "min-w-0",
                         p { class: "m-0 truncate text-sm font-medium text-slate-200", "{session.user.name}" }
                         p { class: "m-0 text-xs leading-5 text-slate-500",
-                            if admin { "Administrador" } else { "Conta do cliente" }
+                            if admin { "Administrador" } else if template_editor { "Editor de templates" } else { "Conta do cliente" }
                         }
                     }
                 }
@@ -307,10 +333,10 @@ fn AuthorizedShell(session: Session) -> Element {
                     }
                     span { class: "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-100",
                         numamatsu_ui::Icon { name: if admin { "shield" } else { "profile" }, class: "size-3.5" }
-                        if admin { "Admin" } else { "Cliente" }
+                        if admin { "Admin" } else if template_editor { "Templates" } else { "Cliente" }
                     }
                 }
-                if !admin {
+                if !admin && !template_editor {
                     div {class:"border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8",
                         label {class:"!mb-0 max-w-md", "Conta em uso",
                             select {value:session.account_id.clone().unwrap_or_default(),disabled:busy(),onchange:move |e|{let id=e.value();async move {busy.set(true);let result=async {let csrf=crate::identity::api::csrf().await?;crate::identity::api::switch_account(id,csrf).await}.await;match result {Ok(())=>{let _=document::eval("window.location.replace('/app/perfil')").await;},Err(e)=>{error.set(e.to_string());busy.set(false);}}}},

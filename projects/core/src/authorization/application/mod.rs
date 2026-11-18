@@ -1,5 +1,15 @@
 use crate::identity::domain::Session;
 use numamatsu_contracts::access::Permission;
+pub fn templates(session: &Session) -> Result<(), String> {
+    if (session.user.platform_admin || session.template_editor)
+        && !session.user.must_change_password
+    {
+        Ok(())
+    } else {
+        Err("Acesso restrito ao editor de templates.".into())
+    }
+}
+
 pub fn admin(session: &Session) -> Result<(), String> {
     if session.user.platform_admin && !session.user.must_change_password {
         Ok(())

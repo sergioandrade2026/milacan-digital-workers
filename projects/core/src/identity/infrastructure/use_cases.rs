@@ -216,7 +216,17 @@ pub fn login(db: &mut Database, email: &str, password: &str) -> Result<String, S
     let username = email.trim();
     let generated_username =
         username.len() == 32 && username.bytes().all(|c| c.is_ascii_hexdigit());
-    let email = if generated_username {
+    let editor_email: Option<String> = if !admin_alias
+        && !generated_username
+        && !username.contains('@')
+    {
+        db.connection.query_row("SELECT u.email FROM core_users u JOIN core_template_editors e ON e.user_id=u.id WHERE e.username=$1", params![username.to_ascii_lowercase()], |r| r.get(0)).optional().map_err(error)?
+    } else {
+        None
+    };
+    let email = if let Some(email) = editor_email {
+        email
+    } else if generated_username {
         username.to_ascii_lowercase()
     } else {
         domain::email(if admin_alias {
@@ -356,7 +366,16 @@ pub fn session(db: &Database, token: &str) -> Result<Session, String> {
         }
         role = Some(resolved);
     }
+    let template_editor: bool = db
+        .connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM core_template_editors WHERE user_id=$1)",
+            params![id],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
     Ok(Session {
+        template_editor,
         user,
         accounts,
         account_id,
@@ -625,6 +644,36 @@ impl crate::identity::ports::Repository for crate::runtime::database::Database {
     fn recovery(&mut self, email: &str) -> Result<Option<(String, String)>, String> {
         recovery(self, email)
     }
+}
+
+/// Operator-only, create-only restricted identity. Password supplied outside source control.
+pub fn provision_template_editor(
+    db: &mut Database,
+    username: &str,
+    password: &str,
+) -> Result<(), String> {
+    if !(3..=32).contains(&username.len())
+        || !username.starts_with(|c: char| c.is_ascii_lowercase())
+        || !username
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+        || password.is_empty()
+        || password.len() > 128
+    {
+        return Err("Usuário ou senha inválidos.".into());
+    }
+    let email = format!("{username}@templates.milacan.local");
+    let id = ArgonSecrets.token()[..32].to_owned();
+    let hash = ArgonSecrets.hash(password)?;
+    let tx = db.connection.transaction().map_err(error)?;
+    tx.execute("INSERT INTO core_users(id,name,email,password_hash,platform_admin,verified) VALUES($1,'Equipe de templates',$2,$3,0,1)", params![id,email,hash]).map_err(error)?;
+    tx.execute(
+        "INSERT INTO core_template_editors(user_id,username) VALUES($1,$2)",
+        params![id, username],
+    )
+    .map_err(error)?;
+    crate::audit::record(&tx, &id, None, "template_editor.provisioned", &id)?;
+    tx.commit().map_err(error)
 }
 
 #[cfg(test)]

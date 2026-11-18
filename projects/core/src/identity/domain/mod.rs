@@ -18,6 +18,8 @@ pub struct User {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Session {
+    #[serde(default)]
+    pub template_editor: bool,
     pub user: User,
     pub accounts: Vec<AccountSummary>,
     pub account_id: Option<String>,

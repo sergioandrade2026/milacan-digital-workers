@@ -58,6 +58,8 @@ pub fn Login() -> Element {
                                         Route::InitialAdmin {}
                                     } else if s.user.platform_admin {
                                         Route::Admin {}
+                                    } else if s.template_editor {
+                                        Route::TemplateStudio {}
                                     } else {
                                         Route::Profile {}
                                     },

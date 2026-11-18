@@ -66,6 +66,48 @@ fn main() {
             println!("Migrações PostgreSQL aplicadas.");
             return;
         }
+        if std::env::args().nth(1).as_deref() == Some("template-editor") {
+            let username = std::env::args().nth(2).expect("Informe o usuário");
+            let mut password = String::new();
+            std::io::stdin()
+                .read_line(&mut password)
+                .expect("Informe a senha via stdin");
+            numamatsu_core::identity::infrastructure::use_cases::provision_template_editor(
+                &mut db,
+                &username,
+                password.trim_end_matches(['\r', '\n']),
+            )
+            .unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+            let verified = (|| -> Result<(), String> {
+                use numamatsu_core::{
+                    authorization::application as access, identity::application as identity,
+                };
+                let token =
+                    identity::login(&mut db, &username, password.trim_end_matches(['\r', '\n']))?;
+                let session = identity::session(&db, &token)?;
+                let restricted = session.template_editor
+                    && !session.user.platform_admin
+                    && session.accounts.is_empty()
+                    && session.account_id.is_none()
+                    && session.permissions.is_empty()
+                    && access::templates(&session).is_ok()
+                    && access::admin(&session).is_err();
+                identity::logout(&mut db, &token)?;
+                if !restricted {
+                    return Err("Falha na validação do acesso restrito.".into());
+                }
+                Ok(())
+            })();
+            verified.unwrap_or_else(|e| {
+                eprintln!("{e}");
+                std::process::exit(1)
+            });
+            println!("Login validado: editor de templates; admin=false; contas=0; permissões da empresa=0.");
+            return;
+        }
         if std::env::args().nth(1).as_deref() == Some("local-admin") {
             numamatsu_core::identity::infrastructure::use_cases::provision_local_admin(&mut db)
                 .unwrap_or_else(|e| {

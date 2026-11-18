@@ -24,5 +24,6 @@
   "projects/portfolio/src/infrastructure/migrations/postgres/007.sql": "34998e8967aea9bea6556b2ef72aa77c1eda7b82508f52e7550701dbf013791d",
   "projects/portfolio/src/infrastructure/migrations/postgres/008.sql": "5d6a4d16c4165a1b95f03099798e6ebe25585fc7346bef99efa9ed38897d12c4",
   "projects/core/src/accounts/infrastructure/migrations/postgres/004.sql": "1fc91f991fb68b75eb1579556cefefd15884eb7f2c2ddb18855c32ee513dd1a4",
-  "projects/portfolio/src/infrastructure/migrations/postgres/009.sql": "241e7bf7c9b8987b7c2b3d8003e3e08bc34bfbe88b1b63d5087f433d3ef76266"
+  "projects/portfolio/src/infrastructure/migrations/postgres/009.sql": "241e7bf7c9b8987b7c2b3d8003e3e08bc34bfbe88b1b63d5087f433d3ef76266",
+  "projects/core/src/identity/infrastructure/migrations/postgres/003.sql": "fcfeb5cd054962616ccf65da0a00ffd2afa0f4d8cac911a58e5488bcec17862d"
 }

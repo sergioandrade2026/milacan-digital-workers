@@ -884,3 +884,35 @@ fn company_binding_is_admin_only_singleton_and_persistent() {
     let db = Database::open(&schema).unwrap();
     assert_eq!(crate::company::selected(&db).unwrap().as_deref(), Some(id));
 }
+
+#[test]
+fn template_editor_login_has_no_administrator_or_account_permissions() {
+    let mut db = db();
+    let admin = admin(&mut db);
+    let provision = crate::identity::infrastructure::use_cases::provision_template_editor;
+    provision(&mut db, "robot", PASSWORD).unwrap();
+    assert!(provision(&mut db, "robot", PASSWORD).is_err());
+    assert!(identity::login(&mut db, "robot", "wrong").is_err());
+    let token = identity::login(&mut db, "robot", PASSWORD).unwrap();
+    let editor = identity::session(&db, &token).unwrap();
+    assert!(editor.template_editor);
+    assert!(!editor.user.platform_admin);
+    assert!(
+        editor.account_id.is_none() && editor.accounts.is_empty() && editor.permissions.is_empty()
+    );
+    assert!(crate::authorization::application::templates(&editor).is_ok());
+    assert!(crate::authorization::application::templates(&admin).is_ok());
+    assert!(crate::authorization::application::admin(&editor).is_err());
+    for permission in Permission::ALL {
+        assert!(crate::authorization::application::account(&editor, permission).is_err());
+    }
+    let (_, customer) = customer(&mut db, "reader@example.test");
+    assert!(crate::authorization::application::templates(&customer).is_err());
+    db.connection
+        .execute(
+            "DELETE FROM core_template_editors WHERE user_id=$1",
+            params![editor.user.id],
+        )
+        .unwrap();
+    assert!(!identity::session(&db, &token).unwrap().template_editor);
+}

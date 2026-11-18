@@ -337,6 +337,107 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
     identity::logout(&mut db, &tokens[0]).unwrap();
     assert!(identity::session(&db, &tokens[0]).is_err());
     let admin = identity::session(&db, &setup_token).unwrap();
+    // A global template editor has full template control without an account or admin role.
+    numamatsu_core::identity::infrastructure::use_cases::provision_template_editor(
+        &mut db,
+        "template_robot",
+        "TemplateSecure123!",
+    )
+    .unwrap();
+    let editor_login = identity::login(&mut db, "template_robot", "TemplateSecure123!").unwrap();
+    context(&editor_login, &csrf)
+        .scope(async {
+            use numamatsu_portfolio::templates::domain::{Design, Page, PageInfo};
+            let api = crate::template_studio::api::admin_templates()
+                .await
+                .unwrap();
+            assert!(!api.is_empty());
+            assert!(crate::template_studio::api::save_design(
+                Design {
+                    name: "Invalid CSRF".into(),
+                    ..Default::default()
+                },
+                "invalid".into()
+            )
+            .await
+            .is_err());
+            let id = crate::template_studio::api::save_design(
+                Design {
+                    name: "Automation template".into(),
+                    ..Default::default()
+                },
+                csrf.clone(),
+            )
+            .await
+            .unwrap();
+            let page = crate::template_studio::api::save_page(
+                id.clone(),
+                Page {
+                    info: PageInfo {
+                        name: "Home".into(),
+                        file_name: "index.html".into(),
+                        ..Default::default()
+                    },
+                    html: "<h1 id='hero'>Hello</h1>".into(),
+                    ..Default::default()
+                },
+                csrf.clone(),
+            )
+            .await
+            .unwrap();
+            let mut design = crate::template_studio::api::admin_templates()
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|d| d.design.id == id)
+                .unwrap()
+                .design;
+            design.description = "Updated by editor".into();
+            crate::template_studio::api::save_design(design, csrf.clone())
+                .await
+                .unwrap();
+            let mut stored = crate::template_studio::api::admin_page(id.clone(), page.clone())
+                .await
+                .unwrap();
+            stored.html = "<h1 id='hero'>Updated</h1>".into();
+            crate::template_studio::api::save_page(id.clone(), stored, csrf.clone())
+                .await
+                .unwrap();
+            crate::template_studio::api::set_available(id.clone(), true, csrf.clone())
+                .await
+                .unwrap();
+            let (_, settings, categories, items) =
+                crate::template_studio::api::preview_document(id.clone(), String::new())
+                    .await
+                    .unwrap();
+            assert_eq!(settings.slug, "previa");
+            assert!(categories.is_empty() && items.is_empty());
+            assert!(crate::administration::api::users(String::new(), 0)
+                .await
+                .is_err());
+            assert!(crate::administration::api::accounts(0).await.is_err());
+            assert!(
+                crate::modules::api::global_toggle("portfolio".into(), true, csrf.clone())
+                    .await
+                    .is_err()
+            );
+            assert!(
+                crate::finance::admin::configuration(sessions[0].account_id.clone().unwrap())
+                    .await
+                    .is_err()
+            );
+            crate::template_studio::api::set_available(id.clone(), false, csrf.clone())
+                .await
+                .unwrap();
+            crate::template_studio::api::delete_page(id.clone(), page, csrf.clone())
+                .await
+                .unwrap();
+            crate::template_studio::api::delete_design(id, csrf.clone())
+                .await
+                .unwrap();
+        })
+        .await;
+    identity::logout(&mut db, &editor_login).unwrap();
     let account = sessions[0].account_id.clone().unwrap();
     assert!(context(&tokens[0], &csrf)
         .scope(crate::finance::admin::bind_company(
