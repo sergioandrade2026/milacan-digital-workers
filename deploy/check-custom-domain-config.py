@@ -41,7 +41,13 @@ def check(before, after):
                     raise ValueError('Platform certificate policy became on-demand; activation cancelled.')
                 break
     expected = 'http://127.0.0.1:8080/api/v1/domains/allow-tls'
-    ask = after.get('apps', {}).get('tls', {}).get('automation', {}).get('on_demand', {}).get('ask')
+    on_demand = after.get('apps', {}).get('tls', {}).get('automation', {}).get('on_demand', {})
+    ask = on_demand.get('ask')
+    permission = on_demand.get('permission')
+    if permission is not None:
+        if ask or not isinstance(permission, dict) or permission.get('module') != 'http':
+            raise ValueError('The custom-domain certificate authorization module is incorrect.')
+        ask = permission.get('endpoint')
     if ask != expected:
         raise ValueError('The custom-domain certificate authorization endpoint is incorrect.')
     return sorted(host for host in hosts if '*' not in host)

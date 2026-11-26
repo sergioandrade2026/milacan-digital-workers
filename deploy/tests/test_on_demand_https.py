@@ -92,8 +92,19 @@ https://:{tls_port} {{
                                 response.begin()
                                 return response.status, response.read(), cert
 
-                    self.assertEqual(request('numamatsu.site')[:2], (200, b'MAIN'))
-                    self.assertEqual(request('n8n.numamatsu.site')[:2], (200, b'N8N'))
+                    # The CA file is created before the asynchronous site certificates.
+                    # Wait for both explicit sites before testing on-demand issuance.
+                    for host, body in [('numamatsu.site', b'MAIN'), ('n8n.numamatsu.site', b'N8N')]:
+                        deadline = time.monotonic() + 10
+                        while True:
+                            try:
+                                response = request(host)
+                                break
+                            except (OSError, ssl.SSLError):
+                                if time.monotonic() >= deadline:
+                                    raise
+                                time.sleep(0.1)
+                        self.assertEqual(response[:2], (200, body))
                     with self.assertRaises(ssl.SSLError):
                         request('not-authorized.customer.test')
                     allowed.add('approved.customer.test')
@@ -108,6 +119,9 @@ https://:{tls_port} {{
                     self.assertEqual(request('approved.customer.test')[0], 404)
                     self.assertEqual(request('numamatsu.site')[:2], (200, b'MAIN'))
                     self.assertEqual(request('n8n.numamatsu.site')[:2], (200, b'N8N'))
+                except Exception:
+                    print((root / 'caddy.log').read_text())
+                    raise
                 finally:
                     proc.terminate()
                     try:
