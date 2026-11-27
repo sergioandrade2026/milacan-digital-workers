@@ -26,6 +26,9 @@ impl MemberRole {
         }
     }
     pub fn permits(self, p: Permission) -> bool {
+        if p == Permission::PlansManage {
+            return false;
+        }
         match self {
             Self::Owner => true,
             Self::Manager => p != Permission::TeamManage,

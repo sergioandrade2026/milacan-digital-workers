@@ -547,3 +547,8 @@ No n8n, a atualização exige configurar a paginação no node **Buscar contexto
 ### Acesso da equipe de automação
 
 A conta de editor de templates entra pela tela de login e abre apenas **Templates** (`/templates`). Pode consultar, criar, editar, disponibilizar e excluir templates e suas páginas. Não é administrador, não pertence à conta da empresa e não recebe acesso a clientes, usuários, catálogo, módulos, n8n, financeiro ou configurações bancárias. O provisionamento é uma operação explícita no servidor; a conta não é recriada nem tem a senha redefinida ao reiniciar.
+
+
+## Domínios próprios sem planos
+
+O cadastro, a autorização de HTTPS e a abertura de domínios próprios não consultam assinaturas, versões de planos ou cotas comerciais. A tela mostra apenas a quantidade de domínios cadastrados, sem “de 1000”. Um domínio precisa ter vínculo único, DNS e propriedade verificados, conta ativa e Portfólio disponível conforme a administração de módulos. A permissão legada de gerenciar planos não é concedida às sessões nem aos integrantes. As tabelas e migrações antigas permanecem apenas como histórico compatível, sem controlar o acesso ao recurso.

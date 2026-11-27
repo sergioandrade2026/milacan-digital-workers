@@ -94,9 +94,8 @@ fn access(csrf: Option<&str>) -> Result<String, ServerFnError> {
     Ok(a)
 }
 #[server]
-pub async fn list() -> Result<(Vec<Domain>, u32, String, String, bool), ServerFnError> {
+pub async fn list() -> Result<(Vec<Domain>, String, String, bool), ServerFnError> {
     let a = access(None)?;
-    let max_domains = 1000; // Technical ceiling, independent of commercial plans.
     let ipv4 = match std::env::var("NUMAMATSU_DOMAIN_IPV4") {
         Ok(ip) => ip,
         Err(_) => dns(&target(), "A")
@@ -122,7 +121,7 @@ pub async fn list() -> Result<(Vec<Domain>, u32, String, String, bool), ServerFn
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .is_some_and(|v| v["enabled"].as_bool() == Some(true));
-    Ok((entries, max_domains, target(), ipv4, ready))
+    Ok((entries, target(), ipv4, ready))
 }
 #[cfg(feature = "server")]
 fn target() -> String {
@@ -310,16 +309,15 @@ pub fn DomainManager() -> Element {
     rsx! {
      section{class:"card mt-6",h2{"Domínio próprio"}
       match &*data.read(){
-       Some(Ok((entries,limit,target,ipv4,ready)))=>rsx!{
+       Some(Ok((entries,target,ipv4,ready)))=>rsx!{
         div{class:"mt-3",span{class:"badge",if *ready{"HTTPS automático pronto"}else{"HTTPS em preparação"}}}
      if !*ready{p{class:"mt-3 text-sm text-slate-600","Você pode configurar o DNS. A abertura segura do domínio ficará disponível quando a preparação terminar."}}
-     p{class:"mt-2 text-sm text-slate-600","Domínios configurados: {entries.len()} de {limit}"}
-        if *limit==0{p{class:"mt-3 text-sm text-slate-600","Domínios próprios indisponíveis nesta instalação."}}
+     p{class:"mt-2 text-sm text-slate-600","Domínios configurados: {entries.len()}"}
         form{class:"mt-5 flex flex-col gap-3 sm:flex-row sm:items-end",onsubmit:move|e|{
          e.prevent_default();async move{busy.set(true);success.set(false);let result=async{let csrf=crate::identity::api::csrf().await?;add(host(),csrf).await}.await;match result{Ok(_)=>{host.set(String::new());success.set(true);message.set("Domínio cadastrado. Configure os registros DNS abaixo.".into());data.restart();},Err(e)=>message.set(e.to_string())}busy.set(false);}
         },
-         label{class:"grid min-w-0 flex-1 gap-2",span{"Domínio"}input{placeholder:"www.suaempresa.com.br",value:host(),required:true,maxlength:253,disabled:busy()||entries.len()>=*limit as usize,oninput:move|e|host.set(e.value())}}
-         button{class:"button primary",disabled:busy()||entries.len()>=*limit as usize,"Conectar domínio"}
+         label{class:"grid min-w-0 flex-1 gap-2",span{"Domínio"}input{placeholder:"www.suaempresa.com.br",value:host(),required:true,maxlength:253,disabled:busy(),oninput:move|e|host.set(e.value())}}
+         button{class:"button primary",disabled:busy(),"Conectar domínio"}
         }
         div{class:"mt-6 grid gap-5",for entry in entries{
          article{key:"{entry.host}",class:"rounded-2xl border border-slate-200 p-4 sm:p-5",

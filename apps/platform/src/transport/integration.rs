@@ -268,6 +268,74 @@ async fn http_customer_cannot_change_another_tenant_or_platform_configuration() 
                     .await
                     .is_err()
             );
+            // Exercise the same API used by the domain screen, without a subscription.
+            crate::portfolio::api::save_settings(
+                numamatsu_portfolio::publication::domain::Settings {
+                    slug: "sem-planos".into(),
+                    logo: "Milacan".into(),
+                    ..Default::default()
+                },
+                csrf.clone(),
+            )
+            .await
+            .unwrap();
+            let host = "sem-plano.loja.com".to_owned();
+            assert!(
+                crate::portfolio::domains::add(host.clone(), "invalid".into())
+                    .await
+                    .is_err()
+            );
+            crate::portfolio::domains::add(host.clone(), csrf.clone())
+                .await
+                .unwrap();
+            crate::portfolio::domains::add("segundo.loja.com".into(), csrf.clone())
+                .await
+                .unwrap();
+            let (domains, _, _, _) = crate::portfolio::domains::list().await.unwrap();
+            assert_eq!(domains.len(), 2);
+            let entry = domains.iter().find(|d| d.host == host).unwrap();
+            let tls = context("", "");
+            tls.parts_mut().uri = format!("/api/v1/domains/allow-tls?domain={host}")
+                .parse()
+                .unwrap();
+            assert_eq!(
+                tls.clone()
+                    .scope(crate::portfolio::domains::allow_tls())
+                    .await
+                    .unwrap()
+                    .status(),
+                403
+            );
+            // Simulate successful DNS proof; this test must not depend on public DNS.
+            let account = sessions[0].account_id.as_deref().unwrap();
+            let repo =
+                numamatsu_portfolio::infrastructure::database::Repository::configured().unwrap();
+            repo.verify_domain(account, &entry.host, &entry.token, true)
+                .unwrap();
+            assert_eq!(
+                tls.scope(crate::portfolio::domains::allow_tls())
+                    .await
+                    .unwrap()
+                    .status(),
+                200
+            );
+            let site_context = context("", "");
+            site_context
+                .parts_mut()
+                .headers
+                .insert(http::header::HOST, host.parse().unwrap());
+            let site = site_context
+                .scope(crate::portfolio::domains::current_site())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(site.slug, "sem-planos");
+            crate::portfolio::domains::remove(host, csrf.clone())
+                .await
+                .unwrap();
+            crate::portfolio::domains::remove("segundo.loja.com".into(), csrf.clone())
+                .await
+                .unwrap();
             assert!(crate::memberships::api::remove_member(
                 sessions[1].user.id.clone(),
                 csrf.clone()

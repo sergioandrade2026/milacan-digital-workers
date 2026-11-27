@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
     ProfileWrite,
+    // Legacy serialized value only; never granted to current sessions.
     PlansManage,
     ModulesManage,
     TeamManage,
@@ -11,9 +12,8 @@ pub enum Permission {
     FinanceUse,
 }
 impl Permission {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::ProfileWrite,
-        Self::PlansManage,
         Self::ModulesManage,
         Self::TeamManage,
         Self::PortfolioUse,

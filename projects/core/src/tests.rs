@@ -769,7 +769,7 @@ fn invitations_require_consent_and_scope_permissions_to_the_company() {
     )
     .is_err());
     identity::switch_account(&mut db, &token, person.account_id.as_deref().unwrap()).unwrap();
-    assert!(identity::session(&db, &token)
+    assert!(!identity::session(&db, &token)
         .unwrap()
         .permissions
         .contains(&Permission::PlansManage));

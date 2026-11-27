@@ -102,11 +102,6 @@ pub fn remove(
         numamatsu_storage::params![key],
     )
     .map_err(error)?;
-    tx.execute(
-        "DELETE FROM core_plan_modules WHERE module_key=$1",
-        numamatsu_storage::params![key],
-    )
-    .map_err(error)?;
     crate::audit::record(&tx, &session.user.id, None, "module.removed", key)?;
     tx.commit().map_err(error)
 }

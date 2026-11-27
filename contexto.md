@@ -187,3 +187,8 @@ A tela de preços usa a mesma paginação e consulta apenas os preços dos IDs d
 O patch local `vendor/dioxus-server` mantém o framework/CLI estável 0.7.10 e remove `chrono` do grafo, usando `SystemTime`/`Duration` no cache SSR. Preserva nomes de arquivo em segundos Unix hexadecimais; corrige a idade negativa de entradas em memória, rejeita timestamps futuros e usa aritmética verificada na leitura. `RenderFreshness::timestamp()` retorna `SystemTime`. O patch é documentado, tem licenças preservadas, hashes de integridade e testes de validade/arquivos legados em `apps/platform/tests/dioxus_cache_time.rs`. Não adicionar ignore de RustSec; manter `cargo audit --deny warnings`.
 
 O build de CSS usa `@tailwindcss/postcss` 4.3.5 e PostCSS 8.5.33 por `npm run css`, sem a dependência de watcher/picomatch da CLI. Ativos Tailwind e o bundle de templates são versionados localmente.
+
+
+## Domínios próprios sem planos
+
+O cadastro, a autorização de HTTPS e a abertura de domínios próprios não consultam assinaturas, versões de planos ou cotas comerciais. A tela mostra apenas a quantidade de domínios cadastrados, sem “de 1000”. Um domínio precisa ter vínculo único, DNS e propriedade verificados, conta ativa e Portfólio disponível conforme a administração de módulos. A permissão legada de gerenciar planos não é concedida às sessões nem aos integrantes. As tabelas e migrações antigas permanecem apenas como histórico compatível, sem controlar o acesso ao recurso.

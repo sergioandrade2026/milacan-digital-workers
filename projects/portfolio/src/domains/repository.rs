@@ -20,20 +20,6 @@ impl Repository {
             |r| r.get::<_, String>(0),
         )
         .map_err(error)?;
-        let limit:i64=tx.query_row("SELECT v.max_domains FROM core_subscriptions s JOIN core_plan_versions v ON v.plan_key=s.plan_key WHERE s.account_id=$1 AND v.version=(SELECT max(version) FROM core_plan_versions WHERE plan_key=s.plan_key)",params![a],|r|r.get(0)).map_err(error)?;
-        let count: i64 = tx
-            .query_row(
-                "SELECT count(*) FROM portfolio_domains WHERE account=$1",
-                params![a],
-                |r| r.get(0),
-            )
-            .map_err(error)?;
-        if count >= limit {
-            return Err(
-                "Seu plano não permite adicionar mais domínios. Consulte os planos disponíveis."
-                    .into(),
-            );
-        }
         tx.execute(
             "INSERT INTO portfolio_domains(host,account,token,created) VALUES($1,$2,$3,$4)",
             params![host, a, format!("numamatsu-{}{}", id(), id()), now()],
@@ -72,7 +58,7 @@ impl Repository {
         Ok(())
     }
     pub fn domain_slug(&self, host: &str) -> Result<Option<(String, String)>, String> {
-        self.connection.query_row("SELECT d.account,s.slug FROM portfolio_domains d JOIN settings s ON s.account=d.account JOIN core_accounts a ON a.id=d.account JOIN core_subscriptions sub ON sub.account_id=d.account JOIN core_plan_versions v ON v.plan_key=sub.plan_key WHERE d.host=$1 AND d.verified_at>0 AND d.checked_at>$2 AND a.active=1 AND v.version=(SELECT max(version) FROM core_plan_versions WHERE plan_key=sub.plan_key) AND v.max_domains>0 AND (SELECT count(*) FROM portfolio_domains WHERE account=d.account)<=v.max_domains",params![host,now()-86400],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)
+        self.connection.query_row("SELECT d.account,s.slug FROM portfolio_domains d JOIN settings s ON s.account=d.account JOIN core_accounts a ON a.id=d.account WHERE d.host=$1 AND d.verified_at>0 AND d.checked_at>$2 AND a.active=1",params![host,now()-86400],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(error)
     }
     pub fn domain_checks(&self) -> Result<Vec<(String, String, String)>, String> {
         self.connection.prepare("SELECT account,host,token FROM portfolio_domains WHERE verified_at>0 AND checked_at<$1 ORDER BY checked_at LIMIT 30").map_err(error)?.query_map(params![now()-21600],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(error)?.collect::<Result<_,_>>().map_err(error)
@@ -84,7 +70,8 @@ mod tests {
     use super::*;
     fn fixture() -> Repository {
         let connection = numamatsu_storage::test_connection("domains").unwrap();
-        connection.execute_batch("CREATE TABLE core_accounts(id TEXT PRIMARY KEY,active BIGINT DEFAULT 1);CREATE TABLE core_subscriptions(account_id TEXT,plan_key TEXT);CREATE TABLE core_plan_versions(plan_key TEXT,version BIGINT,max_domains BIGINT);CREATE TABLE core_usage(account_id TEXT,domains BIGINT DEFAULT 0);CREATE TABLE settings(account TEXT,slug TEXT);INSERT INTO core_accounts(id) VALUES('a'),('b');INSERT INTO core_subscriptions VALUES('a','paid'),('b','paid');INSERT INTO core_plan_versions VALUES('paid',1,1);INSERT INTO core_usage(account_id) VALUES('a'),('b');INSERT INTO settings VALUES('a','loja-a'),('b','loja-b');").unwrap();
+        // Deliberately no subscription or plan tables: domains are not a paid entitlement.
+        connection.execute_batch("CREATE TABLE core_accounts(id TEXT PRIMARY KEY,active BIGINT DEFAULT 1);CREATE TABLE core_usage(account_id TEXT,domains BIGINT DEFAULT 0);CREATE TABLE settings(account TEXT,slug TEXT);INSERT INTO core_accounts(id) VALUES('a'),('b');INSERT INTO core_usage(account_id) VALUES('a'),('b');INSERT INTO settings VALUES('a','loja-a'),('b','loja-b');").unwrap();
         connection
             .execute_batch(include_str!(
                 "../infrastructure/migrations/postgres/008.sql"
@@ -96,10 +83,12 @@ mod tests {
         }
     }
     #[test]
-    fn domains_are_unique_tenant_scoped_quota_checked_and_verified() {
+    fn domains_work_without_plans_and_keep_ownership_and_verification() {
         let mut r = fixture();
         r.add_domain("a", "www.loja.com.br").unwrap();
-        assert!(r.add_domain("a", "outro.loja.com.br").is_err());
+        r.add_domain("a", "outro.loja.com.br").unwrap();
+        assert_eq!(r.domains("a").unwrap().len(), 2);
+        r.remove_domain("a", "outro.loja.com.br").unwrap();
         assert!(r.add_domain("b", "www.loja.com.br").is_err());
         assert!(r.domains("b").unwrap().is_empty());
         assert!(r.domain_slug("www.loja.com.br").unwrap().is_none());
@@ -119,16 +108,6 @@ mod tests {
         assert!(r.domain_slug(&d.host).unwrap().is_none());
         r.connection
             .execute("UPDATE core_accounts SET active=1 WHERE id='a'", params![])
-            .unwrap();
-        r.connection
-            .execute(
-                "INSERT INTO core_plan_versions VALUES('paid',2,0)",
-                params![],
-            )
-            .unwrap();
-        assert!(r.domain_slug(&d.host).unwrap().is_none());
-        r.connection
-            .execute("DELETE FROM core_plan_versions WHERE version=2", params![])
             .unwrap();
         r.connection
             .execute("UPDATE portfolio_domains SET checked_at=0", params![])
@@ -153,7 +132,7 @@ mod tests {
         assert_ne!(r.domains("b").unwrap()[0].token, d.token);
     }
     #[test]
-    fn concurrent_requests_cannot_exceed_quota() {
+    fn concurrent_distinct_domains_do_not_have_a_plan_quota() {
         let r = fixture();
         let schema: String = r
             .connection
@@ -180,7 +159,7 @@ mod tests {
                 .map(|h| h.join().unwrap())
                 .filter(|ok| *ok)
                 .count(),
-            1
+            2
         );
     }
 }
