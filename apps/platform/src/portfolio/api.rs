@@ -157,11 +157,10 @@ pub async fn preview_site(
     ))
 }
 #[cfg(feature = "server")]
-pub(crate) fn publication(
+fn publication_access(
     slug: &str,
 ) -> Result<
     (
-        Settings,
         String,
         numamatsu_portfolio::infrastructure::database::Repository,
     ),
@@ -180,6 +179,21 @@ pub(crate) fn publication(
 
     numamatsu_core::module_registry::public_access(&db, &account, "portfolio")
         .map_err(ServerFnError::new)?;
+    Ok((account, r))
+}
+
+#[cfg(feature = "server")]
+pub(crate) fn publication(
+    slug: &str,
+) -> Result<
+    (
+        Settings,
+        String,
+        numamatsu_portfolio::infrastructure::database::Repository,
+    ),
+    ServerFnError,
+> {
+    let (account, r) = publication_access(slug)?;
     let mut settings = r.settings(&account).map_err(ServerFnError::new)?;
     if !crate::wms::publication::enabled(&account) {
         settings.hide_stock = true;
@@ -269,7 +283,8 @@ pub async fn public_photo(
     item: String,
     image: String,
 ) -> Result<Photo, ServerFnError> {
-    let (_, account, r) = publication(&slug)?;
+    // Photos need publication permission, not finance/stock/settings queries.
+    let (account, r) = publication_access(&slug)?;
     let visible = r.item(&account, &item).map_err(ServerFnError::new)?;
     if !visible.active || !visible.published || !visible.images.contains(&image) {
         return Err(ServerFnError::new("Imagem indisponível."));

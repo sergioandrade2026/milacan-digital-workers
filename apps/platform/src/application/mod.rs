@@ -231,7 +231,13 @@ fn PageFrame() -> Element {
                 | Route::NotFound { .. }
         )
     {
-        return rsx! {main{class:"auth-page",h1{"Página não encontrada"}}};
+        #[cfg(feature = "server")]
+        dioxus::fullstack::FullstackContext::commit_http_status(http::StatusCode::NOT_FOUND, None);
+        return rsx! {
+            document::Title { "Página não encontrada" }
+            document::Meta { name: "robots", content: "noindex,nofollow" }
+            main { class: "auth-page", h1 { "Página não encontrada" } }
+        };
     }
     rsx! { Seo {} Outlet::<Route> {} }
 }

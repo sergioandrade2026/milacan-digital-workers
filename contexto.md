@@ -192,3 +192,12 @@ O build de CSS usa `@tailwindcss/postcss` 4.3.5 e PostCSS 8.5.33 por `npm run cs
 ## Domínios próprios sem planos
 
 O cadastro, a autorização de HTTPS e a abertura de domínios próprios não consultam assinaturas, versões de planos ou cotas comerciais. A tela mostra apenas a quantidade de domínios cadastrados, sem “de 1000”. Um domínio precisa ter vínculo único, DNS e propriedade verificados, conta ativa e Portfólio disponível conforme a administração de módulos. A permissão legada de gerenciar planos não é concedida às sessões nem aos integrantes. As tabelas e migrações antigas permanecem apenas como histórico compatível, sem controlar o acesso ao recurso.
+
+## Recuperação do domínio próprio — 27/11/2026
+
+- O domínio próprio aponta exclusivamente para o portfólio publicado na raiz, sem `/p/slug`. Login, painel e administração permanecem em `numamatsu.site`; rotas privadas em um domínio de portfólio respondem 404.
+- A coleta de pilhas em produção identificou os dois trabalhadores SSR esperando chamadas PostgreSQL de `PublicPhoto`, inclusive criação de schema e configuração de sessão. Não foi um erro de DNS ou certificado.
+- O transporte do banco usa `tokio-postgres` com um runtime de I/O dedicado, mantendo a interface dos repositórios e o pool de seis conexões. Conexão tem prazo de 15 segundos e cada operação, inclusive validação do pool e `SET`, de 35 segundos. Uma conexão expirada é fechada e descartada. Não há repetição automática de gravações: após timeout o resultado deve ser conferido.
+- A criação de schema é executada apenas na primeira inicialização bem-sucedida de cada schema no processo; abrir repositórios para fotos e consultas não repete DDL. A trava do cache não é mantida durante I/O.
+- Fotos públicas continuam verificando domínio, módulo, publicação do produto e vínculo da imagem. Não consultam financeiro, estoque nem configurações de apresentação para cada foto.
+- Testar expiração com PostgreSQL indisponível/lento, descarte e substituição da conexão, transações e SSR de uma thread. A manutenção temporária de `cortarcusto.site` deve ser retirada após deploy e validação; não manter configurações de incidente como parte da instalação normal.

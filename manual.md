@@ -552,3 +552,7 @@ A conta de editor de templates entra pela tela de login e abre apenas **Template
 ## Domínios próprios sem planos
 
 O cadastro, a autorização de HTTPS e a abertura de domínios próprios não consultam assinaturas, versões de planos ou cotas comerciais. A tela mostra apenas a quantidade de domínios cadastrados, sem “de 1000”. Um domínio precisa ter vínculo único, DNS e propriedade verificados, conta ativa e Portfólio disponível conforme a administração de módulos. A permissão legada de gerenciar planos não é concedida às sessões nem aos integrantes. As tabelas e migrações antigas permanecem apenas como histórico compatível, sem controlar o acesso ao recurso.
+
+## Domínio próprio do portfólio
+
+O domínio conectado abre apenas o portfólio público, diretamente na raiz do endereço. Por exemplo, `https://cortarcusto.site/` substitui o endereço público com `/p/slug`. Login, configurações e administração continuam em `https://numamatsu.site/`; não use o domínio do portfólio para acessar o painel.

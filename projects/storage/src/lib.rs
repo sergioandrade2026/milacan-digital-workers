@@ -1,7 +1,8 @@
 //! Shared, server-only PostgreSQL infrastructure. No SQLite fallback.
-use postgres::{types::ToSql, Client};
+mod client;
+use client::{Client, Manager};
+use postgres::types::ToSql;
 use postgres_native_tls::MakeTlsConnector;
-use r2d2_postgres::PostgresConnectionManager;
 use std::{
     cell::{Cell, RefCell},
     ops::Deref,
@@ -19,6 +20,7 @@ pub enum Error {
     Database(postgres::Error),
     Configuration(String),
     Busy,
+    Timeout,
     NoRows,
     Conversion,
 }
@@ -34,6 +36,9 @@ impl std::fmt::Display for Error {
                 }
             }
             Self::Configuration(e) => f.write_str(e),
+            Self::Timeout => f.write_str(
+                "PostgreSQL response deadline exceeded; operation outcome may be unknown",
+            ),
             Self::Busy => f.write_str("Catálogo ocupado. Aguarde antes de tentar novamente."),
             Self::NoRows => f.write_str("Record not found"),
             Self::Conversion => f.write_str("Unexpected database value"),
@@ -178,12 +183,11 @@ impl<T> OptionalExtension<T> for Result<T> {
     }
 }
 
-type Manager = PostgresConnectionManager<MakeTlsConnector>;
 #[derive(Debug)]
 struct ConnectionErrors;
-impl r2d2::HandleError<postgres::Error> for ConnectionErrors {
-    fn handle_error(&self, error: postgres::Error) {
-        eprintln!("PostgreSQL connection: {}", Error::Database(error));
+impl r2d2::HandleError<Error> for ConnectionErrors {
+    fn handle_error(&self, error: Error) {
+        eprintln!("PostgreSQL connection: {error}");
     }
 }
 type Pooled = r2d2::PooledConnection<Manager>;
@@ -211,7 +215,7 @@ fn blocking<T: Send>(operation: impl FnOnce() -> T + Send) -> T {
     }
 }
 /// A remote PostgreSQL server must never silently fall back to cleartext transport.
-fn enforce_tls(config: &mut postgres::Config) {
+fn enforce_tls(config: &mut tokio_postgres::Config) {
     use postgres::config::{Host, SslMode};
     let local = !config.get_hosts().is_empty()
         && config.get_hosts().iter().all(|host| match host {
@@ -235,7 +239,7 @@ fn pool() -> Result<&'static r2d2::Pool<Manager>> {
     let url = std::env::var("DATABASE_TEST_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .map_err(|_| Error::Configuration("DATABASE_URL is required".into()))?;
-    let mut config: postgres::Config = url
+    let mut config: tokio_postgres::Config = url
         .parse()
         .map_err(|_| Error::Configuration("Invalid DATABASE_URL".into()))?;
     enforce_tls(&mut config);
@@ -248,7 +252,7 @@ fn pool() -> Result<&'static r2d2::Pool<Manager>> {
         .add_root_certificate(supabase_ca)
         .build()
         .map_err(|_| Error::Configuration("Cannot initialize TLS".into()))?;
-    let manager = PostgresConnectionManager::new(config, MakeTlsConnector::new(tls));
+    let manager = Manager::new(config, MakeTlsConnector::new(tls));
     let size = if std::env::var("DATABASE_TEST_URL").is_ok() {
         64
     } else {
@@ -287,13 +291,28 @@ impl Connection {
         if !valid_schema(schema) {
             return Err(Error::Configuration("Invalid database schema".into()));
         }
-        blocking(|| {
-            let mut client = pool()?
-                .get()
-                .map_err(|_| Error::Configuration("PostgreSQL pool exhausted".into()))?;
-            client.batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema};"))?;
-            Ok::<_, Error>(())
-        })?;
+        // Schema creation belongs to first initialization, not every photo/query.
+        // Never hold this bookkeeping lock while waiting for database I/O.
+        static INITIALIZED: OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+            OnceLock::new();
+        let initialized = INITIALIZED.get_or_init(Default::default);
+        let known = initialized
+            .lock()
+            .map_err(|_| Error::Configuration("Schema initialization lock poisoned".into()))?
+            .contains(schema);
+        if !known {
+            blocking(|| {
+                let mut client = pool()?
+                    .get()
+                    .map_err(|_| Error::Configuration("PostgreSQL pool exhausted".into()))?;
+                client.batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema};"))?;
+                Ok::<_, Error>(())
+            })?;
+            initialized
+                .lock()
+                .map_err(|_| Error::Configuration("Schema initialization lock poisoned".into()))?
+                .insert(schema.into());
+        }
         Ok(Self {
             client: RefCell::new(None),
             lock_scope: "core".into(),
@@ -350,12 +369,7 @@ impl Connection {
         &self,
         sql: &str,
         values: Vec<Value>,
-        f: impl FnOnce(
-                &mut Client,
-                &postgres::Statement,
-                &[&(dyn ToSql + Sync)],
-            ) -> std::result::Result<T, postgres::Error>
-            + Send,
+        f: impl FnOnce(&mut Client, &postgres::Statement, &[&(dyn ToSql + Sync)]) -> Result<T> + Send,
     ) -> Result<T> {
         self.with_client(|client| {
             let statement = client.prepare(sql)?;
@@ -378,7 +392,7 @@ impl Connection {
                 })
                 .collect::<Result<_>>()?;
             let refs: Vec<&(dyn ToSql + Sync)> = boxed.iter().map(|v| v.as_ref()).collect();
-            Ok(f(client, &statement, &refs)?)
+            f(client, &statement, &refs)
         })
     }
     pub fn query_row<T>(
@@ -594,12 +608,12 @@ mod tests {
     #[test]
     fn remote_database_always_requires_verified_tls() {
         use postgres::config::SslMode;
-        let mut remote: postgres::Config = "postgresql://user@example.com/db?sslmode=disable"
+        let mut remote: tokio_postgres::Config = "postgresql://user@example.com/db?sslmode=disable"
             .parse()
             .unwrap();
         super::enforce_tls(&mut remote);
         assert_eq!(remote.get_ssl_mode(), SslMode::Require);
-        let mut local: postgres::Config = "postgresql://user@127.0.0.1/db?sslmode=disable"
+        let mut local: tokio_postgres::Config = "postgresql://user@127.0.0.1/db?sslmode=disable"
             .parse()
             .unwrap();
         super::enforce_tls(&mut local);
