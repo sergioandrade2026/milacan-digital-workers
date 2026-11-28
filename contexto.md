@@ -201,3 +201,9 @@ O cadastro, a autorização de HTTPS e a abertura de domínios próprios não co
 - A criação de schema é executada apenas na primeira inicialização bem-sucedida de cada schema no processo; abrir repositórios para fotos e consultas não repete DDL. A trava do cache não é mantida durante I/O.
 - Fotos públicas continuam verificando domínio, módulo, publicação do produto e vínculo da imagem. Não consultam financeiro, estoque nem configurações de apresentação para cada foto.
 - Testar expiração com PostgreSQL indisponível/lento, descarte e substituição da conexão, transações e SSR de uma thread. A manutenção temporária de `cortarcusto.site` deve ser retirada após deploy e validação; não manter configurações de incidente como parte da instalação normal.
+
+## Fotos públicas sem bloqueio do SSR — 27/11/2026
+
+- A validação em produção encontrou cerca de 30 segundos de espera antes do primeiro byte do portfólio com 12 fotos. `PublicPhoto` não deve resolver consultas SQL nem incorporar imagens base64 no HTML do servidor. Renderizar `img` com URL da miniatura protegida e usar o carregamento nativo do navegador.
+- `GET /api/v1/portfolio/photo?slug=...&item=...&image=...` verifica domínio, módulo, produto ativo e publicado e vínculo da imagem antes de responder WebP. Dados inválidos, produtos privados e imagens de outra conta respondem 404. Manter `no-store` para respeitar alterações de publicação.
+- A leitura de imagens roda fora dos trabalhadores SSR, com no máximo três leituras simultâneas. A espera pela fila é assíncrona, preservando capacidade do banco e a resposta do painel e do n8n. As APIs privadas de upload/prévia base64 são preservadas.

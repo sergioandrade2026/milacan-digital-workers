@@ -50,6 +50,9 @@ impl Repository {
     pub fn photo(&self, account: &str, id: &str) -> Result<Photo, String> {
         super::media::photo(self, account, id)
     }
+    pub fn photo_bytes(&self, account: &str, id: &str) -> Result<Vec<u8>, String> {
+        super::media::photo_bytes(self, account, id)
+    }
 }
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), String> {

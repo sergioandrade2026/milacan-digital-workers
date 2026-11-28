@@ -413,15 +413,11 @@ fn PublicPhoto(
     #[props(default = false)] eager: bool,
     #[props(default = "aspect-[4/3] w-full bg-white object-contain".into())] class: String,
 ) -> Element {
-    let data = use_server_future(use_reactive(
-        (&slug, &item, &image),
-        |(slug, item, image)| super::api::public_photo(slug, item, image),
-    ))?;
+    // The browser loads protected thumbnails independently of the HTML response.
+    // Resolving every photo during SSR serializes database round trips for the page.
+    let source = format!("/api/v1/portfolio/photo?slug={slug}&item={item}&image={image}");
     rsx! {
-        match &*data.read() {
-            Some(Ok(photo)) => rsx! { img { class, src: photo.preview.clone(), alt, loading: if eager { "eager" } else { "lazy" }, decoding: "async" } },
-            _ => rsx! { div { class: "grid place-items-center bg-black/5 {class}", span { class: "p-3 text-center text-xs text-portfolio-ink/50", "Imagem indisponível" } } },
-        }
+        img { class, src: source, alt, loading: if eager { "eager" } else { "lazy" }, decoding: "async" }
     }
 }
 

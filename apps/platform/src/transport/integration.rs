@@ -715,6 +715,39 @@ async fn verify_public_portfolio_pages(
             .preview
             .starts_with("data:image/webp;base64,")
     );
+    let photo_context = |item: &str, image: &str| {
+        let request = context("", "");
+        request.parts_mut().uri =
+            format!("/api/v1/portfolio/photo?slug=public-first&item={item}&image={image}")
+                .parse()
+                .unwrap();
+        request
+    };
+    let response = photo_context(&ids[0], &images[0])
+        .scope(api::photo_image())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["content-type"], "image/webp");
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let bytes = dioxus::server::axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    assert!(bytes.starts_with(b"RIFF"));
+    for invalid_query in [
+        "",
+        "?slug=public-first&item=invalid&image=invalid",
+        "?slug=public-first&slug=public-second&item=invalid&image=invalid",
+    ] {
+        let request = context("", "");
+        request.parts_mut().uri = format!("/api/v1/portfolio/photo{invalid_query}")
+            .parse()
+            .unwrap();
+        assert_eq!(
+            request.scope(api::photo_image()).await.unwrap().status(),
+            404
+        );
+    }
     for (item, image) in [
         (&ids[2], &images[2]),
         (&ids[0], &images[4]),
@@ -724,6 +757,14 @@ async fn verify_public_portfolio_pages(
             api::public_photo("public-first".into(), item.clone(), image.clone())
                 .await
                 .is_err()
+        );
+        assert_eq!(
+            photo_context(item, image)
+                .scope(api::photo_image())
+                .await
+                .unwrap()
+                .status(),
+            404
         );
     }
     {

@@ -130,6 +130,13 @@ impl Repository {
     }
 }
 pub fn photo(repo: &Repository, account: &str, id: &str) -> Result<Photo, String> {
+    let bytes = photo_bytes(repo, account, id)?;
+    Ok(Photo {
+        id: id.into(),
+        preview: format!("data:image/webp;base64,{}", STANDARD.encode(bytes)),
+    })
+}
+pub fn photo_bytes(repo: &Repository, account: &str, id: &str) -> Result<Vec<u8>, String> {
     valid_id(account)?;
     valid_id(id)?;
     let path: String = repo
@@ -164,11 +171,7 @@ pub fn photo(repo: &Repository, account: &str, id: &str) -> Result<Photo, String
             let _ = std::fs::remove_file(repo.root.join(legacy));
         }
     }
-    let bytes = checked_read(repo, &thumbnail, MAX_IMAGE_BYTES)?;
-    Ok(Photo {
-        id: id.into(),
-        preview: format!("data:image/webp;base64,{}", STANDARD.encode(bytes)),
-    })
+    checked_read(repo, &thumbnail, MAX_IMAGE_BYTES)
 }
 fn checked_read(
     repo: &Repository,

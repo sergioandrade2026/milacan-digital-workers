@@ -292,6 +292,74 @@ pub async fn public_photo(
     r.photo(&account, &image).map_err(ServerFnError::new)
 }
 
+/// A thumbnail request must not perform synchronous database work on an SSR thread.
+#[cfg(feature = "server")]
+#[get("/api/v1/portfolio/photo")]
+pub async fn photo_image() -> Result<dioxus::server::axum::response::Response, ServerFnError> {
+    use dioxus::server::axum::{body::Body, response::Response};
+    let context = crate::transport::security::context()?;
+    let uri = context.parts_mut().uri.to_string();
+    let parsed =
+        reqwest::Url::parse(&format!("http://localhost{uri}")).map_err(ServerFnError::new)?;
+    let pairs: Vec<_> = parsed.query_pairs().collect();
+    let parameter = |name: &str| {
+        let mut values = pairs.iter().filter(|(key, _)| key == name);
+        let value = values.next().map(|(_, value)| value.to_string());
+        if values.next().is_some() {
+            None
+        } else {
+            value
+        }
+    };
+    let request = parameter("slug")
+        .zip(parameter("item"))
+        .zip(parameter("image"))
+        .filter(|((slug, item), image)| {
+            !slug.is_empty()
+                && slug.len() <= 100
+                && slug
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                && numamatsu_portfolio::catalog::domain::valid_id(item).is_ok()
+                && numamatsu_portfolio::catalog::domain::valid_id(image).is_ok()
+        });
+    let bytes = if let Some(((slug, item), image)) = request {
+        // Keep pool capacity available for the panel and other modules. Waiting
+        // for admission yields the SSR thread instead of blocking it.
+        static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+        let permit = READS.acquire().await.map_err(ServerFnError::new)?;
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            runtime.block_on(context.scope(async move {
+                let (account, repo) = publication_access(&slug)?;
+                let visible = repo.item(&account, &item).map_err(ServerFnError::new)?;
+                if !visible.active || !visible.published || !visible.images.contains(&image) {
+                    return Err(ServerFnError::new("Imagem indisponível."));
+                }
+                repo.photo_bytes(&account, &image)
+                    .map_err(ServerFnError::new)
+            }))
+        })
+        .await
+        .ok()
+        .and_then(Result::ok)
+    } else {
+        None
+    };
+    let (status, content_type, body) = match bytes {
+        Some(bytes) => (200, "image/webp", bytes),
+        None => (404, "text/plain; charset=utf-8", Vec::new()),
+    };
+    Ok(Response::builder()
+        .status(status)
+        .header("content-type", content_type)
+        .header("cache-control", "no-store")
+        .header("x-content-type-options", "nosniff")
+        .body(Body::from(body))
+        .expect("static image response"))
+}
+
 #[server]
 pub async fn public_item_view(
     slug: String,
