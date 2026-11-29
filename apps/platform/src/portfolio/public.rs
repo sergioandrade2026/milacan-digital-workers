@@ -124,14 +124,52 @@ pub(crate) fn PublicCatalog(
     #[props(default)] category: Option<String>,
 ) -> Element {
     let mut search = use_signal(String::new);
+    let mut hash_category = use_signal(|| None::<String>);
+    let mut filter_id = use_signal(|| None::<String>);
+    let fixed_category = category.is_some();
+    use_effect(move || {
+        if !preview && !fixed_category {
+            filter_id.set(Some(format!("category-{}", catalog_observer_id())));
+        }
+    });
+    let filter_categories = categories.clone();
+    use_effect(move || {
+        let Some(id) = filter_id() else {
+            return;
+        };
+        let categories = filter_categories.clone();
+        spawn(async move {
+            let script = format!(
+                "await ({})({id:?}, await dioxus.recv(), dioxus);",
+                include_str!("../../assets/catalog-categories.js")
+            );
+            let mut evaluator = document::eval(&script);
+            if evaluator.send(categories).is_err() {
+                return;
+            }
+            while let Ok(selected) = evaluator.recv::<Option<String>>().await {
+                if *hash_category.peek() != selected {
+                    hash_category.set(selected);
+                }
+            }
+        });
+    });
+    let category = category.or(hash_category());
     let title = category
         .as_ref()
         .and_then(|id| categories.iter().find(|c| &c.id == id))
         .map(|c| c.name.clone())
-        .unwrap_or_else(|| "Nosso catálogo".into());
+        .unwrap_or_else(|| {
+            if category.as_deref() == Some("") {
+                "Categoria não encontrada".into()
+            } else {
+                "Nosso catálogo".into()
+            }
+        });
     let key = format!("{slug}:{category:?}:{}", search());
     rsx! {
         section { id: if embedded { None } else { Some("catalogo") }, class: if embedded { "min-w-0 w-full py-4" } else { "site-container min-w-0 py-8 sm:py-12" },
+            span { id: filter_id(), hidden: true }
             h2 { class: "site-title mb-6 text-2xl tracking-tight text-portfolio-ink sm:text-3xl", "{title}" }
             if !preview {
                 label { class: "mb-6 block", "Buscar produtos e serviços"
