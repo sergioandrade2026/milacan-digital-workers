@@ -130,6 +130,52 @@ pub type Rendered = (
     Vec<numamatsu_portfolio::catalog::domain::Category>,
     Vec<numamatsu_portfolio::catalog::domain::Item>,
 );
+#[cfg(feature = "server")]
+fn document_items(
+    repo: &numamatsu_portfolio::infrastructure::database::Repository,
+    account: &str,
+    document: &Document,
+) -> Result<Vec<numamatsu_portfolio::catalog::domain::Item>, ServerFnError> {
+    fn scopes(nodes: &[Node], out: &mut std::collections::BTreeSet<Option<String>>) {
+        for node in nodes {
+            match node {
+                Node::Catalog | Node::ItemDetails => {
+                    out.insert(None);
+                }
+                Node::CategoryCatalog { category } if !category.is_empty() => {
+                    out.insert(Some(category.clone()));
+                }
+                Node::Element { children, .. } => scopes(children, out),
+                _ => {}
+            }
+        }
+    }
+    let mut categories = std::collections::BTreeSet::new();
+    scopes(&document.nodes, &mut categories);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut items = Vec::new();
+    for category in categories {
+        let page = repo
+            .items_page(
+                account,
+                &numamatsu_portfolio::catalog::domain::PageQuery {
+                    category,
+                    limit: numamatsu_portfolio::catalog::domain::PUBLIC_CATALOG_PAGE_SIZE,
+                    ..Default::default()
+                },
+                true,
+                None,
+                &[],
+            )
+            .map_err(ServerFnError::new)?;
+        items.extend(
+            page.items
+                .into_iter()
+                .filter(|item| seen.insert(item.id.clone())),
+        );
+    }
+    Ok(items)
+}
 #[server]
 pub async fn preview_document(template: String, page: String) -> Result<Rendered, ServerFnError> {
     let (db, session) = crate::transport::security::read()?;
@@ -165,7 +211,7 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
         .ok_or_else(|| ServerFnError::new("Página indisponível."))?;
     fn has_catalog(nodes: &[Node]) -> bool {
         nodes.iter().any(|node| match node {
-            Node::Catalog | Node::ItemDetails => true,
+            Node::Catalog | Node::CategoryCatalog { .. } | Node::ItemDetails => true,
             Node::Element { children, .. } => has_catalog(children),
             _ => false,
         })
@@ -179,10 +225,7 @@ pub async fn preview_document(template: String, page: String) -> Result<Rendered
     let mut items: Vec<numamatsu_portfolio::catalog::domain::Item> = if admin || !catalog {
         vec![]
     } else {
-        let mut source = repo
-            .items_page(&account, &Default::default(), true, None, &[])
-            .map_err(ServerFnError::new)?
-            .items;
+        let mut source = document_items(&repo, &account, &document)?;
         crate::wms::publication::apply(&account, &mut settings, &mut source);
         crate::finance::publication::apply(&account, &mut settings, &mut source);
         source
@@ -228,10 +271,7 @@ pub async fn public_document(
         return Ok(None);
     }
     let categories = repo.categories(&account).map_err(ServerFnError::new)?;
-    let mut source = repo
-        .items_page(&account, &Default::default(), true, None, &[])
-        .map_err(ServerFnError::new)?
-        .items;
+    let mut source = document_items(&repo, &account, &document)?;
     crate::wms::publication::apply(&account, &mut settings, &mut source);
     crate::finance::publication::apply(&account, &mut settings, &mut source);
     let items = source
@@ -264,4 +304,21 @@ pub async fn preview_snapshot(template: String, page: String) -> Result<String, 
         &photos,
         &asset!("/assets/template-tailwind.js").to_string(),
     )
+}
+
+#[server]
+pub async fn catalog_categories(
+    admin: bool,
+) -> Result<Vec<numamatsu_portfolio::catalog::domain::Category>, ServerFnError> {
+    let (mut account, repo) = repository(None, admin)?;
+    if admin {
+        let db = numamatsu_core::runtime::database::Database::configured()
+            .map_err(ServerFnError::new)?;
+        let Some(company) = numamatsu_core::company::selected(&db).map_err(ServerFnError::new)?
+        else {
+            return Ok(Vec::new());
+        };
+        account = company;
+    }
+    repo.categories(&account).map_err(ServerFnError::new)
 }

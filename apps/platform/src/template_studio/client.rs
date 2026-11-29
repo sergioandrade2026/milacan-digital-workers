@@ -128,6 +128,13 @@ pub fn CustomerTemplates(
 }
 #[component]
 fn CustomerFields(info: DesignInfo, ready: bool, onapplied: EventHandler<String>) -> Element {
+    let category_data = use_server_future(|| super::api::catalog_categories(false))?;
+    let category_options = category_data
+        .read()
+        .as_ref()
+        .and_then(|result| result.as_ref().ok())
+        .cloned()
+        .unwrap_or_default();
     let key = info.design.id.clone();
     let data = use_server_future(use_reactive((&key,), |(key,)| super::api::values(key)))?;
     let loaded = data.suspend()?;
@@ -181,7 +188,7 @@ fn CustomerFields(info: DesignInfo, ready: bool, onapplied: EventHandler<String>
                             .fields
                             .iter()
                             .filter(|f| {
-                                f.source == "custom" && info.pages.iter().any(|p| p.ids.contains(&f.id))
+                                matches!(f.source.as_str(), "custom" | "category_catalog") && info.pages.iter().any(|p| p.ids.contains(&f.id))
                             })
                         {
                             {
@@ -194,7 +201,13 @@ fn CustomerFields(info: DesignInfo, ready: bool, onapplied: EventHandler<String>
                                         if field.required {
                                             " *"
                                         }
-                                        if field.kind == "multiline" {
+                                        if field.source == "category_catalog" {
+                                            select { required: true, value,
+                                                onchange: move |e| { values.write().insert(change.clone(), e.value()); },
+                                                option { value: "", "Selecione a categoria desta lista" }
+                                                for category in &category_options { option { value: category.id.clone(), "{category.name}" } }
+                                            }
+                                        } else if field.kind == "multiline" {
                                             textarea {
                                                 rows: 5,
                                                 maxlength: 12000,
@@ -221,7 +234,7 @@ fn CustomerFields(info: DesignInfo, ready: bool, onapplied: EventHandler<String>
                             }
                         }
                     }
-                    if !info.design.fields.iter().any(|f| f.source == "custom") {
+                    if !info.design.fields.iter().any(|f| matches!(f.source.as_str(), "custom" | "category_catalog")) {
                         p { class: "mt-4 text-sm text-slate-500",
                             "Este template utiliza os dados do seu Portfólio automaticamente."
                         }

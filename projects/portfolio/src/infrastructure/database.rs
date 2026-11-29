@@ -115,6 +115,134 @@ mod tests {
     use super::*;
     use crate::catalog::domain::{Category, Item};
     use numamatsu_storage::params;
+    #[test]
+    fn category_pages_filter_before_limit_and_keep_subcategories_and_accounts_separate() {
+        use crate::catalog::domain::PageQuery;
+        let mut connection = numamatsu_storage::test_connection("category_pages").unwrap();
+        migrate(&mut connection).unwrap();
+        let repo = Repository {
+            connection,
+            root: std::env::temp_dir(),
+        };
+        let account = "a".repeat(32);
+        let other = "b".repeat(32);
+        let category = "c".repeat(32);
+        let child = "d".repeat(32);
+        let different = "e".repeat(32);
+        let foreign = "f".repeat(32);
+        for (owner, id, parent) in [
+            (&account, &category, None),
+            (&account, &child, Some(&category)),
+            (&account, &different, None),
+            (&other, &foreign, None),
+        ] {
+            repo.connection
+                .execute(
+                    "INSERT INTO categories(account,id,name,parent) VALUES($1,$2,$2,$3)",
+                    params![owner, id, parent],
+                )
+                .unwrap();
+        }
+        for n in 0..83 {
+            let item = Item {
+                id: format!("{n:032x}"),
+                name: format!("Mesa {n}"),
+                category_id: if !(53..81).contains(&n) {
+                    category.clone()
+                } else {
+                    different.clone()
+                },
+                subcategory_id: if n < 53 && n % 2 == 1 {
+                    Some(child.clone())
+                } else {
+                    None
+                },
+                kind: if n == 0 {
+                    "service".into()
+                } else {
+                    "product".into()
+                },
+                published: n != 81,
+                active: n != 82,
+                ..Item::new()
+            };
+            repo.connection
+                .execute(
+                    "INSERT INTO items(account,id,data) VALUES($1,$2,$3)",
+                    params![account, item.id, serde_json::to_string(&item).unwrap()],
+                )
+                .unwrap();
+        }
+        let alien = Item {
+            id: "9".repeat(32),
+            name: "Foreign".into(),
+            category_id: foreign.clone(),
+            ..Item::new()
+        };
+        repo.connection
+            .execute(
+                "INSERT INTO items(account,id,data) VALUES($1,$2,$3)",
+                params![other, alien.id, serde_json::to_string(&alien).unwrap()],
+            )
+            .unwrap();
+        let mut query = PageQuery {
+            category: Some(category.clone()),
+            limit: 24,
+            ..Default::default()
+        };
+        let mut counts = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        loop {
+            let page = repo.items_page(&account, &query, true, None, &[]).unwrap();
+            counts.push(page.items.len());
+            for item in page.items {
+                assert_eq!(item.category_id, category);
+                assert!(item.active && item.published);
+                assert!(seen.insert(item.id));
+            }
+            if let Some(cursor) = page.next_cursor {
+                query.cursor = Some(cursor);
+            } else {
+                break;
+            }
+        }
+        assert_eq!(counts, vec![24, 24, 5]);
+        assert_eq!(seen.len(), 53);
+        let child_query = PageQuery {
+            category: Some(child.clone()),
+            limit: 24,
+            ..Default::default()
+        };
+        let page = repo
+            .items_page(&account, &child_query, true, None, &[])
+            .unwrap();
+        assert_eq!(page.items.len(), 24);
+        assert!(page
+            .items
+            .iter()
+            .all(|item| item.subcategory_id.as_ref() == Some(&child)));
+        assert!(page.next_cursor.is_some());
+        let foreign_query = PageQuery {
+            category: Some(foreign),
+            limit: 24,
+            ..Default::default()
+        };
+        assert!(repo
+            .items_page(&account, &foreign_query, true, None, &[])
+            .unwrap()
+            .items
+            .is_empty());
+        let intersected = PageQuery {
+            category: Some(category),
+            limit: 24,
+            ..Default::default()
+        };
+        assert!(repo
+            .items_page(&account, &intersected, true, Some(&[different]), &[])
+            .unwrap()
+            .items
+            .is_empty());
+    }
 
     #[test]
     fn keyset_pages_bound_rows_preserve_filters_and_find_old_products() {

@@ -148,6 +148,40 @@ fn build(data: &Rendered, photos: &[String], script: &str) -> String {
                         out.push_str(&format!("<span class=\"mt-8 inline-block rounded-xl bg-slate-900 px-6 py-4 text-white\">{}</span></article></div></main>",if data.1.finance_enabled {"Comprar"}else{"Entrar em contato →"}));
                     }
                 }
+                Node::CategoryCatalog { category } => {
+                    let mut allowed = std::collections::BTreeSet::from([category.clone()]);
+                    loop {
+                        let previous = allowed.len();
+                        for child in &data.2 {
+                            if child
+                                .parent_id
+                                .as_ref()
+                                .is_some_and(|parent| allowed.contains(parent))
+                            {
+                                allowed.insert(child.id.clone());
+                            }
+                        }
+                        if previous == allowed.len() {
+                            break;
+                        }
+                    }
+                    out.push_str("<div class=\"grid gap-5 sm:grid-cols-2 lg:grid-cols-3\">");
+                    for item in data
+                        .3
+                        .iter()
+                        .filter(|item| {
+                            allowed.contains(&item.category_id)
+                                || item
+                                    .subcategory_id
+                                    .as_ref()
+                                    .is_some_and(|id| allowed.contains(id))
+                        })
+                        .take(3)
+                    {
+                        out.push_str(&format!("<article class=\"rounded-2xl border bg-white p-5 text-slate-900\"><h3>{}</h3></article>",escape(&item.name)));
+                    }
+                    out.push_str("</div>");
+                }
                 Node::Catalog => {
                     out.push_str("<div class=\"grid gap-5 sm:grid-cols-2 lg:grid-cols-3\">");
                     let names: Vec<&str> = data.3.iter().take(3).map(|i| i.name.as_str()).collect();

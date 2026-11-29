@@ -273,6 +273,13 @@ pub fn AdminTemplates() -> Element {
 
 #[component]
 fn DesignEditor(initial: DesignInfo, onchanged: EventHandler<()>) -> Element {
+    let category_data = use_server_future(|| super::api::catalog_categories(true))?;
+    let category_options = category_data
+        .read()
+        .as_ref()
+        .and_then(|result| result.as_ref().ok())
+        .cloned()
+        .unwrap_or_default();
     let mut design = use_signal(|| initial.design.clone());
     let mut editing = use_signal(|| None::<Page>);
     let mut message = use_signal(String::new);
@@ -313,7 +320,7 @@ fn DesignEditor(initial: DesignInfo, onchanged: EventHandler<()>) -> Element {
                             "Para links entre páginas, use o nome do arquivo, como sobre.html, ou o slug, como /sobre. A plataforma ajusta o endereço para cada cliente."
                         }
                         li {
-                            "A origem Catálogo mostra os produtos e serviços publicados. A origem Menu de páginas cria os links de navegação."
+                            "A origem Catálogo mostra todos os produtos e serviços publicados. Lista por categoria exige selecionar a categoria, como Mesas ou Cadeiras. Cada lista carrega 24 itens por vez ao rolar. Use um ID em um contêiner, como div ou section. Menu de páginas cria os links de navegação."
                         }
                         li {
                             "Confira a prévia e disponibilize. IDs ausentes são ignorados e aparecem como aviso. Scripts enviados no HTML não são importados."
@@ -423,7 +430,14 @@ fn DesignEditor(initial: DesignInfo, onchanged: EventHandler<()>) -> Element {
                                             "Preenchimento"
                                             select {
                                                 value: field.source,
-                                                onchange: move |e| design.write().fields[index].source = e.value(),
+                                                onchange: move |e| {
+                                                    let source = e.value();
+                                                    let mut draft = design.write();
+                                                    let field = &mut draft.fields[index];
+                                                    if field.source == "category_catalog" || source == "category_catalog" { field.default_value.clear(); }
+                                                    if source == "category_catalog" { field.kind = "text".into(); }
+                                                    field.source = source;
+                                                },
                                                 option { value: "custom", "Preenchido pelo cliente" }
                                                 option { value: "title", "Nome do Portfólio" }
                                                 option { value: "about", "Sobre do Portfólio" }
@@ -432,11 +446,20 @@ fn DesignEditor(initial: DesignInfo, onchanged: EventHandler<()>) -> Element {
                                                 option { value: "catalog",
                                                     "Catálogo de produtos e serviços"
                                                 }
+                                                option { value: "category_catalog", "Lista de produtos e serviços por categoria" }
                                                 option { value: "navigation", "Menu de páginas" }
                                                 option { value: "item", "Dados do produto ou serviço" }
                                             }
                                         }
-                                        label { class: "sm:col-span-2",
+                                        if field.source == "category_catalog" {
+                                            label { class: "sm:col-span-2", "Categoria da lista"
+                                                select { value: field.default_value.clone(), onchange: move |e| design.write().fields[index].default_value = e.value(),
+                                                    option { value: "", "Selecione a categoria" }
+                                                    for category in &category_options { option { value: category.id.clone(), "{category.name}" } }
+                                                }
+                                                span { class: "text-xs text-slate-500", "Inclui produtos e serviços publicados da categoria e de suas subcategorias. O cliente também pode definir essa categoria ao personalizar o template." }
+                                            }
+                                        } else { label { class: "sm:col-span-2",
                                             "Valor inicial (opcional)"
                                             textarea {
                                                 rows: 2,
@@ -444,7 +467,7 @@ fn DesignEditor(initial: DesignInfo, onchanged: EventHandler<()>) -> Element {
                                                 value: field.default_value,
                                                 oninput: move |e| design.write().fields[index].default_value = e.value(),
                                             }
-                                        }
+                                        } }
                                     }
                                     div { class: "mt-3 flex flex-wrap items-center justify-between gap-3",
                                         label { class: "check",

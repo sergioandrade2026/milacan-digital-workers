@@ -556,3 +556,10 @@ O cadastro, a autorização de HTTPS e a abertura de domínios próprios não co
 ## Domínio próprio do portfólio
 
 O domínio conectado abre apenas o portfólio público, diretamente na raiz do endereço. Por exemplo, `https://cortarcusto.site/` substitui o endereço público com `/p/slug`. Login, configurações e administração continuam em `https://numamatsu.site/`; não use o domínio do portfólio para acessar o painel.
+
+## Listas por categoria e rolagem automática — 28/11/2026
+
+- No editor de templates, escolha um ID de contêiner da página (por exemplo, `<div id="lista-mesas"></div>`) e a origem **Lista de produtos e serviços por categoria**. Surge o campo **Categoria da lista**. Selecione Mesas, Cadeiras ou outra categoria cadastrada. Use IDs diferentes para listas que precisam de categorias distintas.
+- A personalização do template também permite selecionar a categoria de cada lista. Uma página `mesas.html`, com slug `mesas`, pode apresentar somente os produtos e serviços publicados da categoria Mesas e de suas subcategorias. A origem Catálogo continua exibindo a lista geral.
+- O site público carrega 24 itens por lote. Ao chegar perto do final, acrescenta os próximos 24, com um indicador de semicírculo girando no centro inferior. Os itens já carregados permanecem; falhas exibem Tentar novamente. Navegadores sem observador de interseção recebem Carregar mais. A paginação administrativa continua em 12 itens e os lotes do contexto n8n continuam independentes.
+- O filtro de categoria é aplicado no SQL antes de LIMIT, com paginação por cursor. A categoria pertence à conta do portfólio; produtos privados, inativos e de outras contas não entram. Uma lista sem categoria válida fica vazia, sem recorrer ao catálogo geral. Publicação, preços e estoque continuam respeitando os módulos e filtros existentes.

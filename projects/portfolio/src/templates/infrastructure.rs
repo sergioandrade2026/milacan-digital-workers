@@ -309,7 +309,7 @@ impl Repository {
             .collect();
         let mut clean = BTreeMap::new();
         for field in &design.fields {
-            if field.source != "custom" {
+            if !matches!(field.source.as_str(), "custom" | "category_catalog") {
                 continue;
             }
             let bound = bound_ids.contains(field.id.as_str());
@@ -319,7 +319,24 @@ impl Repository {
                 &field.label,
                 field.required && bound,
             )?;
-            if matches!(field.kind.as_str(), "image" | "link") && !safe_url(&value) {
+            if field.source == "category_catalog" && bound {
+                valid_id(&value)
+                    .map_err(|_| format!("Selecione uma categoria em {}.", field.label))?;
+                let exists: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM categories WHERE account=$1 AND id=$2)",
+                        params![account, value],
+                        |r| r.get(0),
+                    )
+                    .map_err(error)?;
+                if !exists {
+                    return Err(format!("Categoria indisponível em {}.", field.label));
+                }
+            }
+            if field.source != "category_catalog"
+                && matches!(field.kind.as_str(), "image" | "link")
+                && !safe_url(&value)
+            {
                 return Err(format!(
                     "Use um endereço HTTPS ou caminho interno em {}.",
                     field.label

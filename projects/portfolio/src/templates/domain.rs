@@ -56,6 +56,9 @@ pub enum Node {
         children: Vec<Node>,
     },
     Catalog,
+    CategoryCatalog {
+        category: String,
+    },
     ItemDetails,
     Navigation,
 }
@@ -327,6 +330,7 @@ impl Design {
                         | "contact"
                         | "whatsapp"
                         | "catalog"
+                        | "category_catalog"
                         | "navigation"
                         | "item"
                 )
@@ -334,7 +338,16 @@ impl Design {
                 return Err("Tipo de campo ou origem inválidos.".into());
             }
             field.default_value = text(&field.default_value, 12000, "Valor inicial", false)?;
-            if matches!(field.kind.as_str(), "image" | "link") && !safe_url(&field.default_value) {
+            if field.source == "category_catalog" {
+                field.kind = "text".into();
+                if !field.default_value.is_empty() {
+                    crate::catalog::domain::valid_id(&field.default_value)?;
+                }
+            }
+            if field.source != "category_catalog"
+                && matches!(field.kind.as_str(), "image" | "link")
+                && !safe_url(&field.default_value)
+            {
                 return Err(
                     "Use um endereço HTTPS ou um caminho interno nas imagens e links.".into(),
                 );
@@ -410,6 +423,15 @@ pub fn populate(
                     };
                     match field.source.as_str() {
                         "catalog" => *children = vec![Node::Catalog],
+                        "category_catalog" => {
+                            let category = values
+                                .get(&field.id)
+                                .filter(|value| crate::catalog::domain::valid_id(value).is_ok())
+                                .unwrap_or(&field.default_value);
+                            *children = vec![Node::CategoryCatalog {
+                                category: category.clone(),
+                            }];
+                        }
                         "item" => *children = vec![Node::ItemDetails],
                         "navigation" => *children = vec![Node::Navigation],
                         _ => match field.kind.as_str() {

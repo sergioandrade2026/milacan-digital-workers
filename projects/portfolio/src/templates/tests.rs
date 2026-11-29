@@ -422,3 +422,125 @@ fn item_detail_model_is_unique_scoped_and_added_to_existing_defaults_once() {
         1
     );
 }
+
+#[test]
+fn category_binding_preserves_container_and_uses_selection_or_default_without_a_general_fallback() {
+    let mut category = field("lista-mesas", "category_catalog", true);
+    category.default_value = "c".repeat(32);
+    let design = Design {
+        name: "Categorias".into(),
+        fields: vec![category],
+        ..Default::default()
+    }
+    .validate()
+    .unwrap();
+    let mut nodes = super::compiler::compile(
+        "<section id='lista-mesas' class='grid grid-cols-4'><p>Static example</p></section>",
+    )
+    .unwrap()
+    .nodes;
+    populate(
+        &mut nodes,
+        &design,
+        &BTreeMap::new(),
+        &Settings::default(),
+        &[],
+    );
+    let serialized = serde_json::to_string(&nodes).unwrap();
+    assert!(serialized.contains("CategoryCatalog"));
+    assert!(serialized.contains(&"c".repeat(32)));
+    assert!(serialized.contains("grid-cols-4"));
+    assert!(!serialized.contains("Static example"));
+    let mut nodes = super::compiler::compile("<div id='lista-mesas'></div>")
+        .unwrap()
+        .nodes;
+    populate(
+        &mut nodes,
+        &design,
+        &BTreeMap::from([("lista-mesas".into(), "d".repeat(32))]),
+        &Settings::default(),
+        &[],
+    );
+    assert!(serde_json::to_string(&nodes)
+        .unwrap()
+        .contains(&"d".repeat(32)));
+    let mut nodes = super::compiler::compile("<div id='lista-mesas'></div>")
+        .unwrap()
+        .nodes;
+    populate(
+        &mut nodes,
+        &design,
+        &BTreeMap::from([("lista-mesas".into(), "Old text field".into())]),
+        &Settings::default(),
+        &[],
+    );
+    assert!(serde_json::to_string(&nodes)
+        .unwrap()
+        .contains(&"c".repeat(32)));
+    assert_eq!(
+        serde_json::from_str::<Node>("\"Catalog\"").unwrap(),
+        Node::Catalog
+    );
+}
+
+#[test]
+fn applying_a_category_list_requires_an_existing_category_of_the_account() {
+    use crate::catalog::domain::Category;
+    let mut repo = repo();
+    let account = "a".repeat(32);
+    let other = "b".repeat(32);
+    repo.save_settings(
+        &account,
+        Settings {
+            slug: "category-page".into(),
+            logo: "Company".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    repo.save_category(
+        &account,
+        Category {
+            name: "Mesas".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let own = repo.categories(&account).unwrap()[0].id.clone();
+    repo.save_category(
+        &other,
+        Category {
+            name: "Foreign".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let foreign = repo.categories(&other).unwrap()[0].id.clone();
+    let id = repo
+        .save_template(Design {
+            name: "Category lists".into(),
+            fields: vec![field("list", "category_catalog", true)],
+            ..Default::default()
+        })
+        .unwrap();
+    repo.save_template_page(&id, page("Home", "", "index.html", "<div id='list'></div>"))
+        .unwrap();
+    repo.set_template_enabled(&id, true).unwrap();
+    assert!(repo.apply_template(&account, &id, BTreeMap::new()).is_err());
+    assert!(repo
+        .apply_template(&account, &id, BTreeMap::from([("list".into(), foreign)]))
+        .is_err());
+    repo.apply_template(
+        &account,
+        &id,
+        BTreeMap::from([("list".into(), own.clone())]),
+    )
+    .unwrap();
+    let document = repo
+        .template_document(&account, &id, "", &repo.settings(&account).unwrap(), false)
+        .unwrap()
+        .unwrap();
+    assert!(serde_json::to_string(&document.nodes)
+        .unwrap()
+        .contains(&own));
+}

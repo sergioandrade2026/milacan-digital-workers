@@ -121,99 +121,243 @@ pub(crate) fn PublicCatalog(
     items: Vec<Item>,
     #[props(default = false)] preview: bool,
     #[props(default = false)] embedded: bool,
+    #[props(default)] category: Option<String>,
 ) -> Element {
-    let mut cursor = use_signal(|| None::<String>);
-    let mut previous = use_signal(Vec::<Option<String>>::new);
     let mut search = use_signal(String::new);
-    let data = use_server_future(use_reactive(
-        (&slug, &items, &preview),
-        move |(slug, items, preview)| {
-            let query = numamatsu_portfolio::catalog::domain::PageQuery {
-                cursor: cursor(),
-                search: search(),
-                ..Default::default()
-            };
-            async move {
-                if preview {
-                    Ok(numamatsu_portfolio::catalog::domain::ItemPage {
-                        items,
-                        next_cursor: None,
-                    })
-                } else {
-                    super::api::public_items(slug, query).await
+    let title = category
+        .as_ref()
+        .and_then(|id| categories.iter().find(|c| &c.id == id))
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "Nosso catálogo".into());
+    let key = format!("{slug}:{category:?}:{}", search());
+    rsx! {
+        section { id: if embedded { None } else { Some("catalogo") }, class: if embedded { "min-w-0 w-full py-4" } else { "site-container min-w-0 py-8 sm:py-12" },
+            h2 { class: "site-title mb-6 text-2xl tracking-tight text-portfolio-ink sm:text-3xl", "{title}" }
+            if !preview {
+                label { class: "mb-6 block", "Buscar produtos e serviços"
+                    input { r#type: "search", value: search(), oninput: move |event| search.set(event.value()) }
                 }
+            }
+            CatalogRows { key: "{key}", slug, category, search: search(), categories, initial_items: items, preview }
+        }
+    }
+}
+
+async fn append_catalog_page(
+    slug: String,
+    category: Option<String>,
+    search: String,
+    mut rows: Signal<Vec<Item>>,
+    mut next: Signal<Option<String>>,
+    mut busy: Signal<bool>,
+    mut error: Signal<String>,
+) {
+    use numamatsu_portfolio::catalog::domain::{PageQuery, PUBLIC_CATALOG_PAGE_SIZE};
+    if busy() || next().is_none() {
+        return;
+    }
+    busy.set(true);
+    error.set(String::new());
+    let result = super::api::public_items(
+        slug,
+        PageQuery {
+            category,
+            search,
+            cursor: next(),
+            limit: PUBLIC_CATALOG_PAGE_SIZE,
+            ..Default::default()
+        },
+    )
+    .await;
+    match result {
+        Ok(page) => {
+            let mut seen: std::collections::BTreeSet<String> =
+                rows.read().iter().map(|item| item.id.clone()).collect();
+            rows.write().extend(
+                page.items
+                    .into_iter()
+                    .filter(|item| seen.insert(item.id.clone())),
+            );
+            next.set(page.next_cursor);
+        }
+        Err(_) => error.set("Não foi possível carregar mais itens. Tente novamente.".into()),
+    }
+    busy.set(false);
+}
+
+fn catalog_observer_id() -> String {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    format!(
+        "catalog-loader-{}",
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    )
+}
+
+#[component]
+fn CatalogRows(
+    slug: String,
+    category: Option<String>,
+    search: String,
+    categories: Vec<Category>,
+    initial_items: Vec<Item>,
+    preview: bool,
+) -> Element {
+    use numamatsu_portfolio::catalog::domain::{ItemPage, PageQuery, PUBLIC_CATALOG_PAGE_SIZE};
+    let first = use_server_future(use_reactive(
+        (
+            &slug,
+            &category,
+            &search,
+            &initial_items,
+            &categories,
+            &preview,
+        ),
+        |(slug, category, search, items, categories, preview)| async move {
+            if preview || category.as_deref() == Some("") {
+                let allowed = category.as_ref().map(|id| {
+                    let mut ids = std::collections::BTreeSet::from([id.clone()]);
+                    loop {
+                        let before = ids.len();
+                        for child in &categories {
+                            if child
+                                .parent_id
+                                .as_ref()
+                                .is_some_and(|parent| ids.contains(parent))
+                            {
+                                ids.insert(child.id.clone());
+                            }
+                        }
+                        if ids.len() == before {
+                            break;
+                        }
+                    }
+                    ids
+                });
+                Ok(ItemPage {
+                    items: items
+                        .into_iter()
+                        .filter(|item| {
+                            allowed.as_ref().is_none_or(|ids| {
+                                ids.contains(&item.category_id)
+                                    || item
+                                        .subcategory_id
+                                        .as_ref()
+                                        .is_some_and(|id| ids.contains(id))
+                            })
+                        })
+                        .take(PUBLIC_CATALOG_PAGE_SIZE as usize)
+                        .collect(),
+                    next_cursor: None,
+                })
+            } else {
+                super::api::public_items(
+                    slug,
+                    PageQuery {
+                        category,
+                        search,
+                        limit: PUBLIC_CATALOG_PAGE_SIZE,
+                        ..Default::default()
+                    },
+                )
+                .await
             }
         },
     ))?;
-    let loaded = data.suspend()?;
-    let page = match loaded() {
+    let loaded = first.suspend()?;
+    let initial = match loaded() {
         Ok(page) => page,
         Err(error) => return rsx! { numamatsu_ui::Notice { message: error.to_string() } },
     };
-    let items = page.items;
-    let groups: Vec<_> = categories
-        .iter()
-        .filter(|category| category.parent_id.is_none())
-        .map(|category| {
-            let category_items: Vec<_> = items
-                .iter()
-                .filter(|item| item.category_id == category.id)
-                .cloned()
-                .collect();
-            (category, category_items)
-        })
-        .filter(|(_, category_items)| !category_items.is_empty())
-        .collect();
+    let mut rows = use_signal(|| initial.items);
+    let mut next = use_signal(|| initial.next_cursor);
+    let busy = use_signal(|| false);
+    let error = use_signal(String::new);
+    let mut manual = use_signal(|| false);
+    let mut observer_id = use_signal(|| None::<String>);
+    use_effect(move || observer_id.set(Some(catalog_observer_id())));
+    let observer_slug = slug.clone();
+    let observer_category = category.clone();
+    let observer_search = search.clone();
+    use_effect(move || {
+        let Some(id) = observer_id() else {
+            return;
+        };
+        if preview {
+            return;
+        }
+        let slug = observer_slug.clone();
+        let category = observer_category.clone();
+        let search = observer_search.clone();
+        spawn(async move {
+            let script = format!(
+                "await ({})({id:?}, dioxus);",
+                include_str!("../../assets/catalog-pagination.js")
+            );
+            let mut evaluator = document::eval(&script);
+            while let Ok(event) = evaluator.recv::<String>().await {
+                if event == "manual" {
+                    manual.set(true);
+                    break;
+                }
+                append_catalog_page(
+                    slug.clone(),
+                    category.clone(),
+                    search.clone(),
+                    rows,
+                    next,
+                    busy,
+                    error,
+                )
+                .await;
+                let more = next().is_some() && error().is_empty();
+                if evaluator.send(more).is_err() || !more {
+                    break;
+                }
+            }
+        });
+    });
+    use_effect(move || {
+        if let Some(Ok(page)) = first.read().as_ref() {
+            rows.set(page.items.clone());
+            next.set(page.next_cursor.clone());
+        }
+    });
+    let retry_slug = slug.clone();
+    let retry_category = category.clone();
+    let retry_search = search.clone();
     rsx! {
-        main { id: if embedded { None } else { Some("catalogo") }, class: "site-container min-w-0 py-8 sm:py-12",
-            div { class: "mb-8 flex flex-wrap items-end justify-between gap-3",
-                div {
-                    p { class: "site-eyebrow text-portfolio-accent", "CONHEÇA NOSSO TRABALHO" }
-                    h2 { class: "site-title m-0 text-2xl tracking-tight text-portfolio-ink sm:text-3xl", "Nosso catálogo" }
-                }
-                span { class: "text-xs text-portfolio-ink/60", if items.len() == 1 { "1 item" } else { "{items.len()} itens" } }
+        div { class: "grid min-w-0 gap-5", style: "grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))", aria_busy: busy(),
+            for item in rows() {
+                PublicItemCard { key: "{item.id}", slug: slug.clone(), item, preview }
             }
-            if !preview {
-                label { "Buscar produtos e serviços"
-                    input { r#type: "search", value: search(), oninput: move |e| {
-                        cursor.set(None); previous.write().clear(); search.set(e.value());
-                    } }
+        }
+        if rows.read().is_empty() {
+            p { class: "py-12 text-center text-sm text-portfolio-ink/60", "Novidades em breve." }
+        }
+        div { id: observer_id(), class: "flex min-h-12 w-full flex-col items-center justify-center gap-3 py-4", aria_live: "polite",
+            if busy() {
+                div { role: "status", aria_label: "Carregando mais produtos e serviços",
+                    span { class: "block size-7 animate-spin rounded-full border-[3px] border-current border-l-transparent border-t-transparent text-portfolio-accent motion-reduce:animate-none" }
+                    span { class: "sr-only", "Carregando mais itens…" }
                 }
             }
-            div { class: "min-w-0 space-y-10 sm:space-y-14",
-                for (category, category_items) in groups {
-                    section { key: "{category.id}", class: "min-w-0", aria_label: category.name.clone(),
-                        div { class: "mb-4 flex flex-wrap items-baseline justify-between gap-2",
-                            h2 { class: "site-title m-0 text-xl tracking-tight text-portfolio-ink sm:text-2xl", "{category.name}" }
-                            span { class: "text-xs text-portfolio-ink/60", if category_items.len() == 1 { "1 item" } else { "{category_items.len()} itens · Deslize para ver mais" } }
-                        }
-                        div {
-                            class: "grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-4 overflow-x-auto overscroll-x-contain rounded-sm px-1 pt-1 pb-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-portfolio-accent sm:auto-cols-[45%] sm:gap-5 lg:auto-cols-[31%] lg:gap-6",
-                            role: "region",
-                            aria_label: format!("Itens de {}", category.name),
-                            tabindex: 0,
-                            for item in category_items {
-                                div { key: "{item.id}", class: "flex min-w-0 snap-start *:w-full",
-                                    PublicItemCard { slug: slug.clone(), item, preview }
-                                }
-                            }
-                        }
+            if !error().is_empty() {
+                p { role: "alert", "{error}" }
+                button { class: "button secondary", onclick: move |_| {
+                    if manual() {
+                        let slug = retry_slug.clone();
+                        let category = retry_category.clone();
+                        let search = retry_search.clone();
+                        spawn(async move { append_catalog_page(slug,category,search,rows,next,busy,error).await; });
+                    } else {
+                        observer_id.set(Some(catalog_observer_id()));
                     }
-                }
-            }
-            if !preview {
-                nav { class: "actions", aria_label: "Páginas do catálogo",
-                    button { class: "button secondary", disabled: previous.read().is_empty(), onclick: move |_| {
-                        if let Some(prior) = previous.write().pop() { cursor.set(prior); }
-                    }, "Anterior" }
-                    button { class: "button secondary", disabled: page.next_cursor.is_none(), onclick: {
-                        let next = page.next_cursor.clone();
-                        move |_| { if let Some(next) = next.clone() { previous.write().push(cursor()); cursor.set(Some(next)); } }
-                    }, "Próxima" }
-                }
-            }
-            if items.is_empty() {
-                p { class: "site-panel py-12 text-center text-sm text-portfolio-ink/60", "Novidades em breve." }
+                }, "Tentar novamente" }
+            } else if manual() && next().is_some() {
+                button { class: "button secondary", disabled: busy(), onclick: move |_| {
+                    let slug=slug.clone(); let category=category.clone(); let search=search.clone();
+                    async move { append_catalog_page(slug,category,search,rows,next,busy,error).await; }
+                }, "Carregar mais" }
             }
         }
     }

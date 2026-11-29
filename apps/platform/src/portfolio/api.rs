@@ -220,8 +220,11 @@ pub async fn public_information(slug: String) -> Result<(Settings, String), Serv
 #[server]
 pub async fn public_items(
     slug: String,
-    query: numamatsu_portfolio::catalog::domain::PageQuery,
+    mut query: numamatsu_portfolio::catalog::domain::PageQuery,
 ) -> Result<numamatsu_portfolio::catalog::domain::ItemPage, ServerFnError> {
+    query.limit = query
+        .limit
+        .min(numamatsu_portfolio::catalog::domain::PUBLIC_CATALOG_PAGE_SIZE);
     let (mut settings, account, repo) = publication(&slug)?;
     let mut page = repo
         .items_page(&account, &query, true, None, &[])

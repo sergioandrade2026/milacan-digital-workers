@@ -19,14 +19,16 @@ impl Repository {
         let excluded = serde_json::to_string(excluded).map_err(error)?;
         let limit = i64::from(query.limit) + 1;
         let mut rows = self.connection.prepare(
-            "SELECT created_at,id,data FROM items WHERE account=$1 AND (created_at,id)<($2,$3) \
+            "WITH RECURSIVE selected_categories(id) AS (SELECT id FROM categories WHERE account=$1 AND id=$12 UNION SELECT c.id FROM categories c JOIN selected_categories s ON c.parent=s.id WHERE c.account=$1) \
+             SELECT created_at,id,data FROM items WHERE account=$1 AND (created_at,id)<($2,$3) \
              AND ($4=0 OR (data::jsonb->>'active'='true' AND data::jsonb->>'published'='true')) \
              AND ($5=0 OR data::jsonb->>'category_id' IN (SELECT jsonb_array_elements_text($6::text::jsonb))) \
+             AND ($12='' OR data::jsonb->>'category_id' IN (SELECT id FROM selected_categories) OR data::jsonb->>'subcategory_id' IN (SELECT id FROM selected_categories)) \
              AND id NOT IN (SELECT jsonb_array_elements_text($7::text::jsonb)) \
              AND ($9<>'' OR $8='' OR strpos(lower(data::jsonb->>'name'),lower($8))>0 OR strpos(lower($8),lower(data::jsonb->>'name'))>0 OR id=$8) \
              AND ($9='' OR id=$9 OR id=(SELECT item_id FROM portfolio_item_aliases WHERE account=$1 AND old_id=$9)) \
              ORDER BY created_at DESC,id DESC LIMIT $10 OFFSET $11"
-        ).map_err(error)?.query_map(params![account,sequence,cursor_id,published_only,category_filter,categories,excluded,query.search.trim(),query.id.trim(),limit,i64::from(query.offset)],
+        ).map_err(error)?.query_map(params![account,sequence,cursor_id,published_only,category_filter,categories,excluded,query.search.trim(),query.id.trim(),limit,i64::from(query.offset),query.category.as_deref().unwrap_or("")],
             |r| Ok((r.get::<_, i64>(0)?,r.get::<_, String>(1)?,r.get::<_, String>(2)?))
         ).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
         let has_more = rows.len() > query.limit as usize;

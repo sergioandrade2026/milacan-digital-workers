@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
 pub const MAX_ITEM_IMAGES: usize = 12;
 pub const CATALOG_PAGE_SIZE: u32 = 12;
+pub const PUBLIC_CATALOG_PAGE_SIZE: u32 = 24;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PageQuery {
     pub cursor: Option<String>,
+    pub category: Option<String>,
     pub search: String,
     pub id: String,
     pub limit: u32,
@@ -14,6 +16,7 @@ impl Default for PageQuery {
     fn default() -> Self {
         Self {
             cursor: None,
+            category: None,
             search: String::new(),
             id: String::new(),
             limit: CATALOG_PAGE_SIZE,
@@ -31,6 +34,9 @@ impl PageQuery {
             || self.id.len() > 100
         {
             return Err("Consulta de catálogo inválida.".into());
+        }
+        if let Some(category) = &self.category {
+            valid_id(category)?;
         }
         match &self.cursor {
             None => Ok((i64::MAX, "~".into())),

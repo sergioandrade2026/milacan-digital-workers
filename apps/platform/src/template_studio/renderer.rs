@@ -151,13 +151,14 @@ fn render_node(
 ) -> VNode {
     match node {
         Node::Text(value)=>text(value),
-        Node::Catalog=>rsx!{
-            section { class: "rounded-2xl bg-portfolio-surface text-portfolio-ink",
+        Node::Catalog | Node::CategoryCatalog { .. }=>rsx!{
+            section { class: "col-span-full min-w-0 w-full rounded-2xl bg-portfolio-surface text-portfolio-ink", style: "grid-column:1 / -1",
                 crate::portfolio::public::PublicCatalog {
                     slug: settings.slug.clone(),
                     categories: categories.to_vec(),
                     items: items.to_vec(),
                     embedded: true,
+                    category: match node {Node::CategoryCatalog{category}=>Some(category.clone()),_=>None},
                     preview: preview.is_some(),
                 }
             }
