@@ -138,7 +138,19 @@ pub(crate) fn PublicCatalog(
                     input { r#type: "search", value: search(), oninput: move |event| search.set(event.value()) }
                 }
             }
-            CatalogRows { key: "{key}", slug, category, search: search(), categories, initial_items: items, preview }
+            SuspenseBoundary {
+                fallback: |_| rsx! {
+                    div { role: "status", aria_label: "Buscando produtos e serviços", class: "flex min-h-12 items-center justify-center gap-3 py-4",
+                        span { class: "block size-7 animate-spin rounded-full border-[3px] border-current border-l-transparent border-t-transparent text-portfolio-accent motion-reduce:animate-none" }
+                        span { "Buscando produtos e serviços…" }
+                    }
+                },
+                // Keys are reconciled in fragments. A keyed one-item list gives
+                // each query its own cursor, requests and scroll observer.
+                for catalog_key in [key] {
+                    CatalogRows { key: "{catalog_key}", slug: slug.clone(), category: category.clone(), search: search(), categories: categories.clone(), initial_items: items.clone(), preview }
+                }
+            }
         }
     }
 }

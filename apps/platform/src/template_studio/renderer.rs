@@ -202,7 +202,10 @@ fn render_node(
                 }else{Attribute::new(name,value,None,false)})
             }).collect::<Vec<_>>().into_boxed_slice();
             let nodes=if numamatsu_portfolio::templates::domain::void_tag(tag){Vec::new()}else{
-                vec![DynamicNode::Fragment(children.iter().map(|n|render_node(n,document,settings,categories,items,preview)).collect::<Vec<_>>())]
+                let children=children.iter().map(|n|render_node(n,document,settings,categories,items,preview)).collect::<Vec<_>>();
+                // Dioxus fragments must be nonempty: removing an empty fragment
+                // during a search/suspense transition would panic in the VDOM.
+                vec![if children.is_empty(){DynamicNode::Placeholder(Default::default())}else{DynamicNode::Fragment(children)}]
             };
             VNode::new(None,template,nodes.into_boxed_slice(),Box::new([attrs]))
         }
@@ -305,6 +308,52 @@ pub fn CustomPublicPage(slug: String, page: String) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_template_elements_can_be_removed_and_restored() {
+        fn example(show: std::rc::Rc<std::cell::Cell<bool>>) -> Element {
+            if !show.get() {
+                return rsx! { p { "Carregando catálogo" } };
+            }
+            let document = Document {
+                title: "Empty template elements".into(),
+                pages: vec![],
+                nodes: vec![Node::Element {
+                    tag: "main".into(),
+                    attrs: Default::default(),
+                    children: ["div", "span", "section", "svg"]
+                        .into_iter()
+                        .map(|tag| Node::Element {
+                            tag: tag.into(),
+                            attrs: Default::default(),
+                            children: vec![],
+                        })
+                        .collect(),
+                }],
+            };
+            Ok(render_node(
+                &document.nodes[0],
+                &document,
+                &Settings::default(),
+                &[],
+                &[],
+                &None,
+            ))
+        }
+        let show = std::rc::Rc::new(std::cell::Cell::new(true));
+        let mut dom = VirtualDom::new_with_props(example, show.clone());
+        dom.rebuild_in_place();
+        assert!(dioxus_ssr::render(&dom).contains("<main"));
+        for _ in 0..2 {
+            show.set(false);
+            dom.mark_dirty(ScopeId::APP);
+            dom.render_immediate_to_vec();
+            assert!(dioxus_ssr::render(&dom).contains("Carregando catálogo"));
+            show.set(true);
+            dom.mark_dirty(ScopeId::APP);
+            dom.render_immediate_to_vec();
+            assert!(dioxus_ssr::render(&dom).contains("<main"));
+        }
+    }
     #[test]
     fn compiled_html_renders_as_dioxus_and_customer_content_remains_text() {
         fn example() -> Element {
