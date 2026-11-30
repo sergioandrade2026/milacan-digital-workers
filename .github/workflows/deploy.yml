@@ -31,7 +31,7 @@ jobs:
     env:
       DATABASE_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/numamatsu_test?sslmode=disable
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: rustfmt, clippy
@@ -61,7 +61,7 @@ jobs:
       SETUP_N8N_CONTEXT: ${{ vars.SETUP_N8N_CONTEXT || 'false' }}
       SETUP_CUSTOM_DOMAINS: ${{ vars.SETUP_CUSTOM_DOMAINS || 'false' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate the new deployment target
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
