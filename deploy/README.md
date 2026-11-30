@@ -5,7 +5,7 @@
 > O IP, banco e domínio abaixo não são configurações herdadas do novo repositório.
 
 O destino é `ubuntu@34.230.211.207`, com Docker e Nginx Proxy Manager.
-O proxy de `numamatsu.site` encaminha para `127.0.0.1:8080`; o n8n usa a porta 5678.
+O proxy de `milacandigitalworkers.site` encaminha para `127.0.0.1:8080`; o n8n usa a porta 5678.
 O deploy não altera credenciais ou configurações do n8n nem do Proxy Manager. A única associação ao n8n é a rede local de consulta de contexto, sem reinício.
 
 ## Atualizar pelo GitHub
@@ -31,7 +31,7 @@ Em `/opt/apps/numamatsu`:
 - `compose.yaml`: contêiner da aplicação.
 - `.env`: tag imutável da imagem, identificada pelo commit.
 - `app.env`: `DATABASE_URL`, `NUMAMATSU_DATABASE_SCHEMA=numamatsu`,
-  `NUMAMATSU_ORIGIN=https://numamatsu.site`, `NUMAMATSU_LOCAL_MAIL=0` e
+  `NUMAMATSU_ORIGIN=https://milacandigitalworkers.site`, `NUMAMATSU_LOCAL_MAIL=0` e
   `NUMAMATSU_REQUIRE_EMAIL_VERIFICATION=0`. Arquivo privado, fora do Git.
 - `data/`: arquivos persistentes de imagens e demais arquivos locais.
 - `deployed-revision`: último commit publicado com saúde verificada.
@@ -117,4 +117,4 @@ contêiner da aplicação.
 
 Meta e WhatsApp são configurados diretamente no site da Meta e no n8n. A plataforma não recebe webhooks Meta nem envia mensagens. Configure somente a chave de leitura e os filtros do contexto em **Módulos → Atendente Comercial → Configurar**.
 
-A composição cria a rede `milacan-context` e o alias `milacan-platform`. O deploy conecta o único n8n oficial com domínio `n8n.numamatsu.site` após o healthcheck. Não altera tokens, volumes ou app Meta e não reinicia o n8n. Se não identificar um contêiner único, emite aviso e mantém a alternativa HTTPS. Detalhes e JSON em [integração n8n](../integrations/n8n/README.md).
+A composição cria a rede `milacan-context` e o alias `milacan-platform`. O deploy conecta o único n8n oficial com domínio `n8n.milacandigitalworkers.site` após o healthcheck. Não altera tokens, volumes ou app Meta e não reinicia o n8n. Se não identificar um contêiner único, emite aviso e mantém a alternativa HTTPS. Detalhes e JSON em [integração n8n](../integrations/n8n/README.md).

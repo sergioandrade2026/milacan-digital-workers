@@ -18,13 +18,13 @@ for container in json.load(sys.stdin):
     for key in ("N8N_HOST","N8N_EDITOR_BASE_URL","WEBHOOK_URL"):
         value=env.get(key,"")
         try:
-            matches |= urlsplit(value if "://" in value else "https://"+value).hostname=="n8n.numamatsu.site"
+            matches |= urlsplit(value if "://" in value else "https://"+value).hostname=="n8n.milacandigitalworkers.site"
         except ValueError:
             pass
     if matches:
         found.append(container)
 if len(found)!=1:
-    sys.exit("Expected one official n8n container for n8n.numamatsu.site. No network change was made.")
+    sys.exit("Expected one official n8n container for n8n.milacandigitalworkers.site. No network change was made.")
 container=found[0]
 if not re.fullmatch(r"[a-f0-9]{64}",container.get("Id","")):
     sys.exit("Invalid container ID.")

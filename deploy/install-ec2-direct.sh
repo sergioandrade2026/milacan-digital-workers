@@ -3,7 +3,7 @@ set -euo pipefail
 
 # First installation or update; preserves databases and uploaded images.
 package="${1:-$HOME/numamatsu-linux.tar.gz}"
-origin="${2:-https://numamatsu.site}"
+origin="${2:-https://milacandigitalworkers.site}"
 bind_ip=0.0.0.0
 if [[ "$origin" == https://* ]]; then
     bind_ip=127.0.0.1

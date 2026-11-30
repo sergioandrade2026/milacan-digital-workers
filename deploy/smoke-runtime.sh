@@ -83,7 +83,7 @@ done
 for page in / /entrar /cadastro; do
     curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:$port$page" >/dev/null
 done
-curl --fail --silent --show-error --max-time 10 -H 'Host: numamatsu.site' "http://127.0.0.1:$port/" >/dev/null
+curl --fail --silent --show-error --max-time 10 -H 'Host: milacandigitalworkers.site' "http://127.0.0.1:$port/" >/dev/null
 # Confirm the application actually established an encrypted PostgreSQL session.
 [ "$(docker exec "$db" psql -U postgres -tAc 'SELECT EXISTS(SELECT 1 FROM pg_stat_ssl WHERE ssl)')" = t ]
 # Even an explicitly plaintext URL must not bypass the application's remote-TLS policy.

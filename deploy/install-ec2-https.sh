@@ -24,13 +24,13 @@ if sudo ufw status | grep -q '^Status: active'; then
     sudo ufw allow 80/tcp
     sudo ufw allow 443/tcp
 fi
-curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --max-time 10 --output /dev/null https://numamatsu.site/
+curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --max-time 10 --output /dev/null https://milacandigitalworkers.site/
 backup="$HOME/projeto/platform.env.before-https-$(date -u +%Y%m%d-%H%M%S)"
 cp -p "$HOME/projeto/platform.env" "$backup"
 python3 - <<'PY'
 from pathlib import Path
 path = Path.home() / 'projeto/platform.env'
-values = {'IP': '127.0.0.1', 'PORT': '8080', 'NUMAMATSU_ORIGIN': 'https://numamatsu.site'}
+values = {'IP': '127.0.0.1', 'PORT': '8080', 'NUMAMATSU_ORIGIN': 'https://milacandigitalworkers.site'}
 lines = path.read_text().splitlines()
 updated = []
 for line in lines:
@@ -40,11 +40,11 @@ updated.extend(f'{key}={value}' for key, value in values.items())
 path.write_text('\n'.join(updated) + '\n')
 PY
 sudo systemctl restart numamatsu-direct
-if ! curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 10 --output /dev/null https://numamatsu.site/; then
+if ! curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 10 --output /dev/null https://milacandigitalworkers.site/; then
     cp -p "$backup" "$HOME/projeto/platform.env"
     sudo systemctl restart numamatsu-direct
     echo 'Falha na verificacao; configuracao da aplicacao restaurada.' >&2
     exit 1
 fi
 sudo systemctl is-active numamatsu-direct caddy
-printf 'HTTPS ativo: https://numamatsu.site; aplicacao restrita a 127.0.0.1:8080.\n'
+printf 'HTTPS ativo: https://milacandigitalworkers.site; aplicacao restrita a 127.0.0.1:8080.\n'

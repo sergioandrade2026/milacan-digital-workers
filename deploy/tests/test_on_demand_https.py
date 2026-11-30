@@ -55,11 +55,11 @@ class OnDemandHttpsTests(unittest.TestCase):
   ask http://127.0.0.1:{port}/ask
  }}
 }}
-https://numamatsu.site:{tls_port} {{
+https://milacandigitalworkers.site:{tls_port} {{
  tls internal
  respond "MAIN"
 }}
-https://n8n.numamatsu.site:{tls_port} {{
+https://n8n.milacandigitalworkers.site:{tls_port} {{
  tls internal
  respond "N8N"
 }}
@@ -94,7 +94,7 @@ https://:{tls_port} {{
 
                     # The CA file is created before the asynchronous site certificates.
                     # Wait for both explicit sites before testing on-demand issuance.
-                    for host, body in [('numamatsu.site', b'MAIN'), ('n8n.numamatsu.site', b'N8N')]:
+                    for host, body in [('milacandigitalworkers.site', b'MAIN'), ('n8n.milacandigitalworkers.site', b'N8N')]:
                         deadline = time.monotonic() + 10
                         while True:
                             try:
@@ -113,12 +113,12 @@ https://:{tls_port} {{
                     self.assertIn(('DNS', 'approved.customer.test'), cert['subjectAltName'])
                     self.assertIn('not-authorized.customer.test', asked)
                     self.assertIn('approved.customer.test', asked)
-                    self.assertNotIn('numamatsu.site', asked)
-                    self.assertNotIn('n8n.numamatsu.site', asked)
+                    self.assertNotIn('milacandigitalworkers.site', asked)
+                    self.assertNotIn('n8n.milacandigitalworkers.site', asked)
                     allowed.clear()
                     self.assertEqual(request('approved.customer.test')[0], 404)
-                    self.assertEqual(request('numamatsu.site')[:2], (200, b'MAIN'))
-                    self.assertEqual(request('n8n.numamatsu.site')[:2], (200, b'N8N'))
+                    self.assertEqual(request('milacandigitalworkers.site')[:2], (200, b'MAIN'))
+                    self.assertEqual(request('n8n.milacandigitalworkers.site')[:2], (200, b'N8N'))
                 except Exception:
                     print((root / 'caddy.log').read_text())
                     raise

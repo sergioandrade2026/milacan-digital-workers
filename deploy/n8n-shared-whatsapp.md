@@ -28,7 +28,7 @@ No nó **Buscar contexto Milacan**:
 
 - Method: **POST**.
 - URL interna: `http://milacan-platform:8080/api/v1/attendant/solicitar-contexto-service`.
-- Alternativa HTTPS: `https://numamatsu.site/api/v1/attendant/solicitar-contexto-service`.
+- Alternativa HTTPS: `https://milacandigitalworkers.site/api/v1/attendant/solicitar-contexto-service`.
 - Authentication: **Generic Credential Type → Header Auth**.
 - Na nova credencial Header Auth: **Name = Authorization**, **Value = Bearer CHAVE_DA_PLATAFORMA**. Existe um espaço entre Bearer e a chave `nms_…`. Não usar o token da Meta nesse campo.
 - Send Body: desligado. Response Format: **JSON**. Sem cabeçalho de empresa, telefone ou `x-numamatsu-webhook-key`.
@@ -41,7 +41,7 @@ O texto do agente vem de `$('WhatsApp Trigger').item.json.messages[0].text.body`
 
 ## Mesma máquina, contêineres diferentes
 
-`localhost` dentro do n8n aponta para o próprio contêiner do n8n. A composição da plataforma cria a rede Docker `milacan-context` e o alias `milacan-platform`. Após o healthcheck, o deploy conecta a essa rede somente o único contêiner oficial n8n com domínio `n8n.numamatsu.site`, sem alterar credenciais ou reiniciá-lo. Ausência ou ambiguidade apenas gera aviso e mantém a URL HTTPS utilizável.
+`localhost` dentro do n8n aponta para o próprio contêiner do n8n. A composição da plataforma cria a rede Docker `milacan-context` e o alias `milacan-platform`. Após o healthcheck, o deploy conecta a essa rede somente o único contêiner oficial n8n com domínio `n8n.milacandigitalworkers.site`, sem alterar credenciais ou reiniciá-lo. Ausência ou ambiguidade apenas gera aviso e mantém a URL HTTPS utilizável.
 
 Para preservar a rede quando o contêiner do n8n for recriado, acrescente na composição do n8n uma rede externa `milacan-context` ao serviço, mantendo também suas redes atuais. Não retire sua rede de proxy. Alternativamente, use a URL HTTPS, que não depende dessa associação. A porta da plataforma permanece publicada somente em loopback; não abrir 8080 na internet. A autenticação por chave continua obrigatória na rede interna.
 

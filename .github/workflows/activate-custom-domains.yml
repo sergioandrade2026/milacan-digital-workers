@@ -47,4 +47,4 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mkdir -p '$staging' && chmod 700 '$staging'"
           scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes deploy/activate-custom-domains.sh deploy/configure-custom-domains.sh deploy/build-custom-domain-config.py deploy/check-custom-domain-config.py deploy/numamatsu-domains.caddy "$destination:$staging/"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "bash '$staging/activate-custom-domains.sh'"
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 https://numamatsu.site/ >/dev/null
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 https://milacandigitalworkers.site/ >/dev/null

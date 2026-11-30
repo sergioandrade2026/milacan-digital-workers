@@ -38,4 +38,4 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mkdir -p '$staging' && chmod 700 '$staging'"
           scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes deploy/recover-site.sh deploy/recover-custom-domains.sh "$destination:$staging/"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "bash '$staging/recover-site.sh' 'ca8bf3fa41131c8d07516698b217aaac29ef2fec' '$GITHUB_SHA'"
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 https://numamatsu.site/ >/dev/null
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 https://milacandigitalworkers.site/ >/dev/null

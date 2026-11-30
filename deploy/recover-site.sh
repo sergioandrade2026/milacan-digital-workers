@@ -28,5 +28,5 @@ else
     docker compose up -d --pull never
 fi
 curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --max-time 10 http://127.0.0.1:8080/ >/dev/null
-curl --fail --silent --show-error --retry 5 --retry-delay 2 --max-time 15 https://numamatsu.site/ >/dev/null
+curl --fail --silent --show-error --retry 5 --retry-delay 2 --max-time 15 https://milacandigitalworkers.site/ >/dev/null
 echo 'Primary site responded successfully after recovery.'

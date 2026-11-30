@@ -58,7 +58,7 @@ probe() {
     local code
     code=$(curl --silent --show-error --connect-timeout 5 --max-time 15 \
         --resolve "$host:443:127.0.0.1" --output /dev/null --write-out '%{http_code}' "https://$host/")
-    if [ "$host" = numamatsu.site ]; then
+    if [ "$host" = milacandigitalworkers.site ]; then
         case "$code" in 2??|3??) ;; *) echo "Primary site is not healthy ($code)." >&2; return 1;; esac
     fi
     case "$code" in 2??|3??|401|403) printf '%s' "$code";; *) echo "Protected site check failed: $host ($code)" >&2; return 1;; esac

@@ -7,7 +7,7 @@ import unittest
 
 DEPLOY = pathlib.Path(__file__).resolve().parents[1]
 CADDY = os.environ.get('CADDY_TEST_BIN', shutil.which('caddy') or 'caddy')
-ORIGINAL = 'numamatsu.site {\n reverse_proxy 127.0.0.1:8080\n}\nn8n.numamatsu.site {\n reverse_proxy 127.0.0.1:5678\n}\n'
+ORIGINAL = 'milacandigitalworkers.site {\n reverse_proxy 127.0.0.1:8080\n}\nn8n.milacandigitalworkers.site {\n reverse_proxy 127.0.0.1:5678\n}\n'
 
 
 class ActivationTests(unittest.TestCase):
@@ -54,7 +54,7 @@ fault=os.environ.get('ACTIVATION_TEST_FAULT','')
 reloaded=(pathlib.Path(os.environ['ACTIVATION_TEST_ROOT'])/'reloads').exists()
 url=sys.argv[-1]
 if 'allow-tls?' in url:print('200' if fault=='ask' else '403',end='')
-elif (fault=='primary' and reloaded and url=='https://numamatsu.site/') or (fault=='n8n' and reloaded and url=='https://n8n.numamatsu.site/'):print('502',end='')
+elif (fault=='primary' and reloaded and url=='https://milacandigitalworkers.site/') or (fault=='n8n' and reloaded and url=='https://n8n.milacandigitalworkers.site/'):print('502',end='')
 else:print('200',end='')
 ''')
         for path in binary.iterdir():
@@ -85,8 +85,8 @@ else:print('200',end='')
 
     def test_existing_relative_imports_resolve_from_the_live_config_directory(self):
         root,proxy,scripts,env=self.fixture()
-        (proxy/'Caddyfile').write_text('numamatsu.site {\n reverse_proxy 127.0.0.1:8080\n}\nimport n8n.caddy\n')
-        (proxy/'n8n.caddy').write_text('n8n.numamatsu.site {\n reverse_proxy 127.0.0.1:5678\n}\n')
+        (proxy/'Caddyfile').write_text('milacandigitalworkers.site {\n reverse_proxy 127.0.0.1:8080\n}\nimport n8n.caddy\n')
+        (proxy/'n8n.caddy').write_text('n8n.milacandigitalworkers.site {\n reverse_proxy 127.0.0.1:5678\n}\n')
         result=self.run_installer(scripts,env)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('import n8n.caddy',(proxy/'Caddyfile').read_text())
@@ -98,7 +98,7 @@ else:print('200',end='')
         self.assertEqual(first.returncode, 0, first.stderr)
         active = (proxy / 'Caddyfile').read_text()
         self.assertIn('on_demand_tls', active)
-        self.assertIn('n8n.numamatsu.site', active)
+        self.assertIn('n8n.milacandigitalworkers.site', active)
         second = self.run_installer(scripts, env)
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual((proxy / 'Caddyfile').read_text(), active)

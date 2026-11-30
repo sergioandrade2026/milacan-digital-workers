@@ -13,7 +13,7 @@ def protected_routes(config):
             matches = value.get('match', [])
             for match in matches if isinstance(matches, list) else []:
                 names = match.get('host', [])
-                protected = [name for name in names if name == 'numamatsu.site' or name.endswith('.numamatsu.site')]
+                protected = [name for name in names if name == 'milacandigitalworkers.site' or name.endswith('.milacandigitalworkers.site')]
                 if protected:
                     hosts.update(protected)
                     routes.append(json.dumps(value, sort_keys=True))
@@ -31,8 +31,8 @@ def check(before, after):
     new_routes, _ = protected_routes(after)
     if not old_routes.issubset(new_routes):
         raise ValueError('Existing platform virtual hosts changed; activation cancelled.')
-    if 'numamatsu.site' not in hosts:
-        raise ValueError('An explicit numamatsu.site virtual host is required before activation.')
+    if 'milacandigitalworkers.site' not in hosts:
+        raise ValueError('An explicit milacandigitalworkers.site virtual host is required before activation.')
     policies = after.get('apps', {}).get('tls', {}).get('automation', {}).get('policies', [])
     for host in hosts:
         for policy in policies:

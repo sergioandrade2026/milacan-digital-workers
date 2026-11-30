@@ -31,7 +31,7 @@ else:sys.exit(1)
             attached = (root / 'attached').read_text() if (root / 'attached').exists() else None
             return result, attached
 
-    def container(self, identifier='a', image='n8nio/n8n:latest', host='n8n.numamatsu.site', connected=False):
+    def container(self, identifier='a', image='n8nio/n8n:latest', host='n8n.milacandigitalworkers.site', connected=False):
         return {'Id': identifier * 64, 'Config': {'Image': image, 'Env': ['N8N_HOST=' + host, 'SECRET=must-not-be-printed']},
                 'NetworkSettings': {'Networks': {'milacan-context': {}} if connected else {}}}
 

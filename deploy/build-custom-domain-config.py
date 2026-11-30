@@ -22,7 +22,7 @@ def build(text: str, fragment: str) -> str:
         text = re.sub(r'(?m)^[ \t]*' + re.escape(managed) + r'[ \t]*$', 'import ' + fragment, text)
     else:
         text += '\nimport ' + fragment + '\n'
-    return text.replace('respond "Acesse https://numamatsu.site" 421', 'redir https://{host}{uri} 308')
+    return text.replace('respond "Acesse https://milacandigitalworkers.site" 421', 'redir https://{host}{uri} 308')
 
 
 if __name__ == '__main__':

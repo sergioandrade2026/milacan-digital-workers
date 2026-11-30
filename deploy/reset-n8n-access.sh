@@ -11,7 +11,7 @@ mapfile -t containers < <(docker ps --quiet --no-trunc)
 selected=$(docker inspect "${containers[@]}" | python3 -c '
 import json,re,sys
 from urllib.parse import urlsplit
-expected="n8n.numamatsu.site"
+expected="n8n.milacandigitalworkers.site"
 found=[]
 for c in json.load(sys.stdin):
     config=c.get("Config",{})
@@ -31,11 +31,11 @@ for c in json.load(sys.stdin):
     if matches:
         found.append(c["Id"])
 if len(found)!=1:
-    sys.exit("Expected exactly one official n8n container configured for n8n.numamatsu.site; found "+str(len(found))+". Nothing was reset.")
+    sys.exit("Expected exactly one official n8n container configured for n8n.milacandigitalworkers.site; found "+str(len(found))+". Nothing was reset.")
 print(found[0])
 ')
 [[ "$selected" =~ ^[a-f0-9]{64}$ ]] || { echo 'Invalid container ID.' >&2; exit 1; }
-echo 'Resetting initial owner registration for n8n.numamatsu.site.'
+echo 'Resetting initial owner registration for n8n.milacandigitalworkers.site.'
 docker exec "$selected" n8n user-management:reset
 docker restart "$selected" >/dev/null
 # Verify locally rather than exposing the service or disabling TLS on the public site.
@@ -49,7 +49,7 @@ const req=http.get({hostname:"127.0.0.1",port:process.env.N8N_PORT||5678,path:ba
  });
 });req.on("error",()=>process.exit(1));req.on("timeout",()=>{req.destroy();process.exit(1)});
 ' >/dev/null 2>&1; then
-        echo 'Verified: n8n is ready to register a new owner at https://n8n.numamatsu.site/setup'
+        echo 'Verified: n8n is ready to register a new owner at https://n8n.milacandigitalworkers.site/setup'
         exit 0
     fi
     sleep 2
