@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   reset:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'sergioandrade2026/milacan-digital-workers' && vars.LEGACY_MAINTENANCE_ENABLED == 'true' && (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production

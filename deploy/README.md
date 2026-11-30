@@ -1,5 +1,9 @@
 # Operação e deploy
 
+> Este documento preserva o contexto histórico da instalação de origem.
+> Para `milacan-digital-workers`, use [Novo destino e CI/CD](NEW_TARGET.md).
+> O IP, banco e domínio abaixo não são configurações herdadas do novo repositório.
+
 O destino é `ubuntu@34.230.211.207`, com Docker e Nginx Proxy Manager.
 O proxy de `numamatsu.site` encaminha para `127.0.0.1:8080`; o n8n usa a porta 5678.
 O deploy não altera credenciais ou configurações do n8n nem do Proxy Manager. A única associação ao n8n é a rede local de consulta de contexto, sem reinício.

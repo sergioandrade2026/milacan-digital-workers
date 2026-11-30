@@ -1,4 +1,4 @@
-name: Verify and deploy EC2
+name: Milacan Digital Workers CI/CD
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: numamatsu-${{ github.ref }}
+  group: milacan-digital-workers-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -51,13 +51,24 @@ jobs:
       - run: cargo check -p numamatsu-platform --no-default-features --features web --target wasm32-unknown-unknown --locked
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'sergioandrade2026/milacan-digital-workers' && vars.CD_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: production
+    env:
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+      SETUP_N8N_CONTEXT: ${{ vars.SETUP_N8N_CONTEXT || 'false' }}
+      SETUP_CUSTOM_DOMAINS: ${{ vars.SETUP_CUSTOM_DOMAINS || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate the new deployment target
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: bash deploy/validate-ci-target.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           targets: wasm32-unknown-unknown
@@ -104,8 +115,8 @@ jobs:
           printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
           destination="$EC2_USER@$EC2_HOST"
-          staging="/home/$EC2_USER/deploy-$GITHUB_SHA"
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mkdir -p '$staging' && chmod 700 '$staging'"
-          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/numamatsu-image.tar.gz" deploy/compose.yaml deploy/deploy-container.sh deploy/connect-n8n-context.sh deploy/configure-custom-domains.sh deploy/activate-custom-domains.sh deploy/build-custom-domain-config.py deploy/check-custom-domain-config.py deploy/numamatsu-domains.caddy "$destination:$staging/"
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "bash '$staging/deploy-container.sh' '$GITHUB_SHA' '$staging/numamatsu-image.tar.gz'"
-          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://numamatsu.site/ >/dev/null
+          staging=$(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "mktemp -d /tmp/milacan-digital-workers-$GITHUB_SHA.XXXXXXXX")
+          [[ "$staging" =~ ^/tmp/milacan-digital-workers-[a-f0-9]{40}\.[A-Za-z0-9]+$ ]] || { echo 'Invalid remote staging directory'; exit 1; }
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$RUNNER_TEMP/numamatsu-image.tar.gz" deploy/compose.yaml deploy/deploy-container.sh deploy/validate-ci-target.sh deploy/connect-n8n-context.sh deploy/configure-custom-domains.sh deploy/activate-custom-domains.sh deploy/build-custom-domain-config.py deploy/check-custom-domain-config.py deploy/numamatsu-domains.caddy "$destination:$staging/"
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$destination" "NUMAMATSU_SETUP_N8N_CONTEXT='$SETUP_N8N_CONTEXT' NUMAMATSU_SETUP_CUSTOM_DOMAINS='$SETUP_CUSTOM_DOMAINS' bash '$staging/deploy-container.sh' '$GITHUB_SHA' '$staging/numamatsu-image.tar.gz'"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "${PUBLIC_ORIGIN%/}/" >/dev/null

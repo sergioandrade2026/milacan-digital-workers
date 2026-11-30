@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   activate:
+    if: github.repository == 'sergioandrade2026/milacan-digital-workers' && vars.LEGACY_MAINTENANCE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 10

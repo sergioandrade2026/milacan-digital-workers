@@ -56,10 +56,12 @@ test "$ready" = 1
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8080/ >/dev/null
 # Optional proxy setup must never trigger an application/schema downgrade.
 trap - ERR
-if ! bash "$(dirname "$0")/connect-n8n-context.sh"; then
+if [ "${NUMAMATSU_SETUP_N8N_CONTEXT:-false}" = true ] && ! bash "$(dirname "$0")/connect-n8n-context.sh"; then
     echo "::warning::n8n context network was not attached; use the HTTPS context API URL until configured."
 fi
-if NUMAMATSU_DEPLOY_LOCK_HELD=1 bash "$(dirname "$0")/activate-custom-domains.sh"; then
+if [ "${NUMAMATSU_SETUP_CUSTOM_DOMAINS:-false}" != true ]; then
+    echo 'Custom-domain provisioning is not enabled for this deployment target.'
+elif NUMAMATSU_DEPLOY_LOCK_HELD=1 bash "$(dirname "$0")/activate-custom-domains.sh"; then
     :
 else
     activation_result=$?
