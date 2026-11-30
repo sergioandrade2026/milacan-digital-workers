@@ -9,6 +9,8 @@ network="numamatsu-smoke-$suffix"
 db="numamatsu-smoke-db-$suffix"
 app="numamatsu-smoke-app-$suffix"
 port="${NUMAMATSU_SMOKE_PORT:-18080}"
+smoke_origin="http://localhost:$port"
+smoke_host="localhost:$port"
 [[ "$port" =~ ^[0-9]+$ ]] && (( port > 0 && port <= 65535 ))
 created_db=0
 created_app=0
@@ -71,7 +73,7 @@ docker run -d --name "$app" --network "$network" \
     -p "127.0.0.1:$port:8080" \
     -e 'DATABASE_URL=postgresql://postgres:postgres@numamatsu-smoke-db:5432/postgres?sslmode=require' \
     -e SSL_CERT_FILE=/run/smoke-ca.crt \
-    -e "NUMAMATSU_ORIGIN=http://localhost:$port" "$image" >/dev/null
+    -e "NUMAMATSU_ORIGIN=$smoke_origin" "$image" >/dev/null
 created_app=1
 ready=0
 for attempt in $(seq 1 30); do
@@ -83,7 +85,9 @@ done
 for page in / /entrar /cadastro; do
     curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:$port$page" >/dev/null
 done
-curl --fail --silent --show-error --max-time 10 -H 'Host: milacandigitalworkers.site' "http://127.0.0.1:$port/" >/dev/null
+curl --fail --silent --show-error --max-time 10 -H "Host: $smoke_host" "http://127.0.0.1:$port/" >/dev/null
+# Unregistered domains must not be served as the platform's primary site.
+[ "$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' -H 'Host: unknown-runtime-smoke.invalid' "http://127.0.0.1:$port/")" = 421 ]
 # Confirm the application actually established an encrypted PostgreSQL session.
 [ "$(docker exec "$db" psql -U postgres -tAc 'SELECT EXISTS(SELECT 1 FROM pg_stat_ssl WHERE ssl)')" = t ]
 # Even an explicitly plaintext URL must not bypass the application's remote-TLS policy.
