@@ -2724,7 +2724,7 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "url",
 ]
 
@@ -2745,7 +2745,7 @@ dependencies = [
  "numamatsu-storage",
  "rand 0.8.8",
  "serde",
- "sha2 0.10.9",
+ "sha2 0.11.1",
 ]
 
 [[package]]
@@ -2762,7 +2762,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "time",
  "tokio",
  "tokio-rustls",
@@ -2816,7 +2816,7 @@ dependencies = [
  "postgres",
  "postgres-native-tls",
  "r2d2",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "tokio",
  "tokio-postgres",
 ]
